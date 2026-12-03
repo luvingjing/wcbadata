@@ -8,9 +8,17 @@ const RANK_PAGE = "https://www.cba.net.cn/wcbapxb/index.jhtml?competitionId=56&s
 
 const asData = (r) => r?.data ?? null;
 const asArray = (v) => Array.isArray(v) ? v : [];
+// Only return arrays attached to an explicitly requested property. Traverse arrays
+// as containers, but never mistake an arbitrary nested array for the target dataset.
 const findArray = (v, keys, depth=0) => {
-  if (depth > 5 || v == null || typeof v !== "object") return [];
-  if (Array.isArray(v)) return v;
+  if (depth > 8 || v == null || typeof v !== "object") return [];
+  if (Array.isArray(v)) {
+    for (const item of v) {
+      const got = findArray(item, keys, depth+1);
+      if (got.length) return got;
+    }
+    return [];
+  }
   for (const k of keys) if (Array.isArray(v[k])) return v[k];
   for (const x of Object.values(v)) {
     const got = findArray(x, keys, depth+1);
@@ -97,13 +105,23 @@ export async function collectWcbaSeason(db) {
   const latestSchedule = await safeCapture("latest_match_schedule","match_lastly_schedule",SCHEDULE_PAGE,{competitionId:COMPETITION_ID});
   const latestPlayer = await safeCapture("player_latest_match","match_lastly",PLAYER_PAGE,{competitionId:COMPETITION_ID});
   const latestRank = await safeCapture("latest_match","match_lastly",RANK_PAGE,{competitionId:COMPETITION_ID});
-  const phaseId = String(findValue(asData(latestPlayer) || asData(latestSchedule) || asData(latestRank),["currentPhaseId"]) ??
-    findValue(asArray(asData(phaseRes))[0],["phaseId","id"]) ?? "1");
-  const currentRound = findValue(asData(latestSchedule) || asData(latestRank),["currentMatchRound"]);
+  const phaseIdValue =
+    findValue(asData(latestPlayer),["currentPhaseId","phaseId"]) ??
+    findValue(asData(latestSchedule),["currentPhaseId","phaseId"]) ??
+    findValue(asData(latestRank),["currentPhaseId","phaseId"]) ??
+    findValue(asData(phaseRes),["phaseId","id"]);
+  // Do not invent a phase ID when the official response does not provide one.
+  const phaseId = phaseIdValue === undefined || phaseIdValue === null ? "" : String(phaseIdValue);
+  // Inspect both independent responses. A non-empty schedule payload must not mask
+  // currentMatchRound in the latest-rank payload.
+  const currentRound =
+    findValue(asData(latestSchedule),["currentMatchRound"]) ??
+    findValue(asData(latestRank),["currentMatchRound"]);
 
   // 2. 赛程菜单。官方接口若要求 roundId，仅将它作为技术分页/筛选参数；
   // 遍历菜单中的所有真实 roundId 汇总比赛，前台展示按日期，不展示官方轮次。
-  const scheduleMenus = await safeCapture("schedule_menus","schedule_menus",SCHEDULE_PAGE,{competitionId:COMPETITION_ID,phaseId});
+  const scheduleMenus = await safeCapture("schedule_menus","schedule_menus",SCHEDULE_PAGE,
+    phaseId ? {competitionId:COMPETITION_ID,phaseId} : {competitionId:COMPETITION_ID});
   const scheduleData = asData(scheduleMenus);
   const rounds = findArray(scheduleData,["rounds"]);
   let scheduleResults = [];
@@ -129,7 +147,7 @@ export async function collectWcbaSeason(db) {
   // lastlymatch -> matchmenus -> rounds 首尾 roundId -> playerbasicpage。
   // 官方源码在 handleRounds('init') 中将第一轮和最后一轮分别作为 roundSta/roundEnd。
   const playerMenus = await safeCapture("player_match_menus","match_menus",PLAYER_PAGE,{
-    competitionId:COMPETITION_ID,seasonId:SEASON_ID,phaseId
+    competitionId:COMPETITION_ID,seasonId:SEASON_ID,...(phaseId ? {phaseId} : {})
   });
   const playerMenuData = asData(playerMenus);
   const playerRounds = findArray(playerMenuData,["rounds"]);
@@ -155,6 +173,11 @@ export async function collectWcbaSeason(db) {
   const playerPageLimit = 50;
   const seenPlayerPages = new Set();
   for (let page = 1; page <= playerPageLimit; page++) {
+    if (!phaseId) {
+      errors++;
+      results.push({label:"player_basic",key:"player_basic",ok:false,error:"官方响应未提供可验证的 phaseId；为避免使用猜测参数，跳过球员列表请求"});
+      break;
+    }
     const playersRes = await safeCapture("players_page_"+page,"player_basic",PLAYER_PAGE,{
       competitionId:COMPETITION_ID,seasonId:SEASON_ID,phaseId,teamId:"0",foreign:"0",
       position:"",roundSta,roundEnd,countType:"1",
@@ -199,12 +222,16 @@ export async function collectWcbaSeason(db) {
     await safeCapture("match_score_process_"+gameId,"match_score_process",detailPage,{gameId:String(gameId)});
   }
 
-  const status = snapshotsSaved>0 ? "partial" : "failed";
+  // Keep the run open while player detail batches are pending.
+  const status = snapshotsSaved === 0 ? "failed" : errors > 0 ? "partial" : (playerIds.length ? "running" : "completed");
   await db.prepare("UPDATE sync_runs SET status=?,records_read=?,records_written=?,message=?,finished_at=CURRENT_TIMESTAMP WHERE id=?")
     .bind(status,recordsDetected,snapshotsSaved,JSON.stringify({results,duplicates,phaseId,currentRound,scheduleRounds:rounds.length,playerIds}).slice(0,4000),runId).run();
   return {season,runId,status,recordsDetected,snapshotsSaved,duplicates,errors,phaseId,currentRound,
     scheduleRoundsCollected:rounds.length,
-    playerIdsCollected:playerIds.length,results};
+    matchesFound:scheduleResults.length,
+    playerIdsCollected:playerIds.length,
+    playerIds,
+    results};
 }
 
 
@@ -271,7 +298,7 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
   }
   const nextOffset = offset + batch.length;
   const done = nextOffset >= ids.length;
-  await db.prepare("UPDATE sync_runs SET records_read=COALESCE(records_read,0)+?,records_written=COALESCE(records_written,0)+?,message=?,status=?,finished_at=CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?")
-    .bind(recordsDetected,snapshotsSaved,JSON.stringify({playerBatch:{offset,nextOffset,total:ids.length,errors}}).slice(0,4000),done ? "partial" : "running",done ? 1 : 0,Number(runId)).run();
+  await db.prepare("UPDATE sync_runs SET records_read=COALESCE(records_read,0)+?,records_written=COALESCE(records_written,0)+?,message=?,status=CASE WHEN ?=0 THEN 'running' WHEN status='partial' OR ?>0 THEN 'partial' ELSE 'completed' END,finished_at=CASE WHEN ?=1 THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?")
+    .bind(recordsDetected,snapshotsSaved,JSON.stringify({playerBatch:{offset,nextOffset,total:ids.length,errors}}).slice(0,4000),done?1:0,errors,done?1:0,Number(runId)).run();
   return {runId:Number(runId),offset,nextOffset,total:ids.length,batchSize:batch.length,done,status:done?(errors?"partial":"completed"):"running",snapshotsSaved,reused,recordsDetected,errors,results};
 }
