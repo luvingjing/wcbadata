@@ -180,7 +180,7 @@ export default {async fetch(req,env){
     return withCors(json({ok:true,decision}),req,env)
    }
    if(u.pathname==="/api/admin/players/update"&&req.method==="POST"){
-    const b=await req.json(),id=Number(b.id),zh=str(b.name_zh,120),latin=normalizeRomanizedName(str(b.name_latin,120),!!zh),pos=normalizePosition(b.position),birthday=str(b.birthday,20)||null;
+    const b=await req.json(),id=Number(b.id),zh=str(b.name_zh,120),latinRaw=str(b.name_latin,120),latin=normalizeRomanizedName(latinRaw,!!zh&&latinRaw.split(/\\s+/).length>=3),pos=normalizePosition(b.position),birthday=str(b.birthday,20)||null;
     if(!Number.isInteger(id)||!latin)return withCors(json({error:"球员 ID 和拼音/罗马字母姓名必填"},400),req,env);
     if(b.position&&!pos)return withCors(json({error:"位置只能是 PG、SG、SF、PF、CENTER"},400),req,env);
     await env.DB.prepare("UPDATE players SET name=?,name_zh=?,name_latin=?,birthday=?,position=?,profile_status='complete',photo_key=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(zh||latin,zh||null,latin,birthday,pos,"assets/images/players/"+playerPhotoName(zh||latin,latin)+".webp",id).run();
@@ -234,10 +234,11 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
     return withCors(json(result),req,env)
    }
    if(u.pathname==="/api/admin/players/normalize-names"&&req.method==="POST"){
-    const rows=await all(env.DB,"SELECT p.id,p.name,p.name_zh,p.name_latin FROM players p WHERE EXISTS(SELECT 1 FROM player_external_ids e WHERE e.player_id=p.id AND e.source='wcba') AND COALESCE(p.name_latin,'')<>''");
+    const rows=await all(env.DB,"SELECT p.id,p.name,p.name_zh,p.name_latin,p.nationality FROM players p WHERE EXISTS(SELECT 1 FROM player_external_ids e WHERE e.player_id=p.id AND e.source='wcba') AND COALESCE(p.name_latin,'')<>''");
     let updated=0;
     for(const p of rows.data){
-      const latin=normalizeRomanizedName(p.name_latin,!!p.name_zh);
+      const isChinesePlayer=/中国|china|chinese/i.test(String(p.nationality||""))||(!p.nationality&&!!p.name_zh&&p.name_latin.split(/\\s+/).length>=3);
+      const latin=normalizeRomanizedName(p.name_latin,isChinesePlayer);
       const display=p.name_zh||latin;
       if(latin!==p.name_latin||(display&&display!==p.name)){
         await env.DB.prepare("UPDATE players SET name_latin=?,name=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(latin,display,p.id).run();
