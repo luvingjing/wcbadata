@@ -29,7 +29,8 @@
       "official_match_id": "official-match-id",
       "official_game_id": "official-game-id",
       "phase_id": "regular",
-      "round_id": "1",
+      "round_id": null,
+      "round_label": "第19轮",
       "match_date": "2025-11-01 19:30:00",
       "status": "finished",
       "home_official_team_id": "official-team-id",
@@ -61,7 +62,7 @@
 - `stats` 是保留原始指标名称的 JSON 对象。不要把场均数据误当成单场数据。
 - 单次文件最大 1 MiB；球队最多 100、球员 3000、比赛 1000、球员赛季统计 10000、排名 10000。Pages Functions API 会按每批 100 条 SQL 分批写入；单次导入 SQL 操作上限为 10000 条。超过上限需按赛季阶段拆分文件。
 - 导入时 D1 会保存任务状态。原始 JSON 不会自动归档到对象存储。
-- 重复导入以官方 ID upsert。缺失的记录不会自动删除，避免局部文件误删赛季数据。
+- 重复导入以官方 ID upsert。缺失的记录不会自动删除，避免局部文件误删赛季数据。`round_label` 是可选人工维护字段，不从官方接口推导；官方 `round_id` 仅作为来源技术字段，可为空。重复导入不会覆盖已人工填写的 `round_label`。
 - 当前没有开启自动抓取。已发现的 WCBA 接口路径尚未通过真实响应完成字段核验；在验证请求参数、响应结构和单场球员统计来源前，不执行自动采集。
 
 ## 球员身份与资料标准（强制）
@@ -123,3 +124,13 @@ Pages Functions 管理接口（均要求 `Authorization: Bearer ADMIN_TOKEN`）�
 - 管理接口 `POST /api/admin/wcba/collect` 会采集赛段菜单、赛程菜单、最近比赛、最近赛程、赛程列表、球员基础资料、WCBA 球队排名及相关榜单接口，并把原始 JSON 响应和 SHA-256 摘要写入 D1 的 `raw_api_snapshots`。
 - 该阶段只保存原始响应，不会猜测字段或把未经映射的数据写入比赛/球员统计表。字段映射完成后再做标准化入库。
 - 需先按顺序应用 `0001` 至 `0004` 数据库迁移，并部署 Cloudflare Pages Functions，再由已授权管理员触发采集。前端通过 `/api/sync-status` 显示最近一次采集状态。
+
+
+## 比赛轮次人工维护
+
+- 比赛的主要时间索引是 `match_date`，前台按比赛日期展示，不要求官方提供轮次。
+- `round_id` 是官方接口内部的技术字段，不作为用户可见轮次，也不作为比赛入库的必填条件。
+- `round_label` 是后台维护人员手动填写的显示标签，例如“第19轮”；可以为空、修改或清空。
+- 管理后台“人工安排比赛轮次”支持勾选多场比赛后批量设置同一个轮次，也支持批量清空。
+- 数据采集即使需要通过官方 `roundId` 参数分批请求，也只把它当作接口查询参数；汇总后按比赛日期组织，不把该参数当成业务轮次。
+- 首次部署需应用数据库迁移 `migrations/0005_manual_match_round.sql`，为 `matches` 表增加 `round_label`。
