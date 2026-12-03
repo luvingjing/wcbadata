@@ -212,7 +212,7 @@ export async function collectWcbaSeason(db) {
  * Process a bounded player batch in its own Pages Function invocation.
  * Successful snapshots are reused; failed/missing requests are retried.
  */
-export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId, batchSize = 5 }) {
+export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId, batchSize = 5, phaseId = "1" }) {
   if (!Array.isArray(playerIds) || !playerIds.length) throw new Error("player_ids 必须是非空数组");
   if (!Number.isInteger(offset) || offset < 0 || offset >= playerIds.length) throw new Error("offset 超出球员列表范围");
   if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 5) throw new Error("batch_size 必须为 1–5");
@@ -228,7 +228,7 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
     for (const dataType of ["1","2"]) {
       const countTypes = dataType === "1" ? ["0","1","2"] : ["1"];
       for (const countType of countTypes) requests.push({
-        key:"player_statistics",params:{seasonId:SEASON_ID,phaseId:"1",playerId,dataType,countType},
+        key:"player_statistics",params:{seasonId:SEASON_ID,phaseId:String(phaseId),playerId,dataType,countType},
         label:"player_stats_"+playerId+"_d"+dataType+"_c"+countType
       });
     }
