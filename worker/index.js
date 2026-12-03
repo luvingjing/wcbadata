@@ -80,8 +80,7 @@ export default {async fetch(req,env){
     const review=await first(env.DB,"SELECT * FROM player_identity_reviews WHERE id=? AND status='pending'",[reviewId]);
     if(!review)return withCors(json({error:"审核记录不存在或已处理"},404),req,env);
     if(decision==="same"){
-      const keep=Number(body.keep_player_id||review.player_a_id),remove=keep===review.player_a_id?review.player_b_id:review.player_a_id;
-      if(keep!==review.player_a_id&&keep!==review.player_b_id)return withCors(json({error:"保留的球员 ID 不属于此审核组"},400),req,env);
+      const keep=Math.min(Number(review.player_a_id),Number(review.player_b_id)),remove=Math.max(Number(review.player_a_id),Number(review.player_b_id));
       const statements=[
        env.DB.prepare("INSERT INTO player_match_stats(match_id,player_id,team_id,stats_json,source_status,updated_at) SELECT match_id,?,team_id,stats_json,source_status,CURRENT_TIMESTAMP FROM player_match_stats WHERE player_id=? ON CONFLICT(match_id,player_id) DO UPDATE SET team_id=COALESCE(excluded.team_id,player_match_stats.team_id),stats_json=CASE WHEN player_match_stats.stats_json='{}' THEN excluded.stats_json ELSE player_match_stats.stats_json END").bind(keep,remove),
        env.DB.prepare("DELETE FROM player_match_stats WHERE player_id=?").bind(remove),
