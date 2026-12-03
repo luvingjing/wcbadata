@@ -133,7 +133,8 @@ export async function collectWcbaSeason(db) {
   const seenPlayerPages = new Set();
   for (let page = 1; page <= playerPageLimit; page++) {
     const playersRes = await safeCapture("players_page_"+page,"player_basic",PLAYER_PAGE,{
-      competitionId:COMPETITION_ID,phaseId,teamId:"0",foreign:"0",countType:"1",
+      competitionId:COMPETITION_ID,phaseId,teamId:"0",foreign:"0",
+      position:"",roundSta:"",roundEnd:"",countType:"1",
       page:String(page),size:String(playerPageSize),sort:"pts"
     });
     if (!playersRes?.ok) break;
