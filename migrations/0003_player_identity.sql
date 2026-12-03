@@ -31,3 +31,7 @@ CREATE TABLE IF NOT EXISTS player_identity_reviews (
   UNIQUE(player_a_id, player_b_id)
 );
 CREATE INDEX IF NOT EXISTS idx_player_identity_reviews_status ON player_identity_reviews(status, risk_level);
+
+ALTER TABLE players ADD COLUMN merged_into_player_id INTEGER REFERENCES players(id);
+ALTER TABLE players ADD COLUMN identity_status TEXT NOT NULL DEFAULT 'active';
+CREATE INDEX IF NOT EXISTS idx_players_identity_status ON players(identity_status);
