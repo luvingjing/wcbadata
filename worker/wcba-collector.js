@@ -123,18 +123,30 @@ export async function collectWcbaSeason(db) {
     results.push({label:"schedules",key:"schedules",ok:false,error:"官方赛程菜单未返回可用轮次 ID；未猜测参数"});
   }
 
-  // 3. WCBA 球员列表。foreign 留空，不主动排除外籍球员；分页只使用源码已确认的参数。
-  // 若接口仍返回 404/非预期结构，保留错误，不以其他联赛接口替代。
+  // 3. 按 WCBA 球员页面源码复现初始化顺序：
+  // lastlymatch -> matchmenus -> rounds 首尾 roundId -> playerbasicpage。
+  // 官方源码在 handleRounds('init') 中将第一轮和最后一轮分别作为 roundSta/roundEnd。
+  const playerMenus = await safeCapture("player_match_menus","match_menus",PLAYER_PAGE,{
+    competitionId:COMPETITION_ID,seasonId:SEASON_ID,phaseId
+  });
+  const playerRounds = findArray(asData(playerMenus),["rounds"]);
+  const roundIds = playerRounds
+    .map(round => round?.roundId)
+    .filter(id => id !== undefined && id !== null && String(id) !== "")
+    .map(String);
+  const roundSta = roundIds.length ? roundIds[0] : "";
+  const roundEnd = roundIds.length ? roundIds[roundIds.length-1] : "";
+
+  // 4. WCBA 球员列表。参数及调用顺序按上传的官方 /wcbasjzx 页面源码。
+  // 若菜单没有返回真实轮次，保留空值并记录，不猜测轮次。
   const playerRows = [];
-  // Match the WCBA player page's actual defaults: teamId='0' means all teams,
-  // foreign='0' means all player types, page size is 10, and pts is the default sort.
   const playerPageSize = 10;
   const playerPageLimit = 50;
   const seenPlayerPages = new Set();
   for (let page = 1; page <= playerPageLimit; page++) {
     const playersRes = await safeCapture("players_page_"+page,"player_basic",PLAYER_PAGE,{
-      competitionId:COMPETITION_ID,phaseId,teamId:"0",foreign:"0",
-      position:"",roundSta:"",roundEnd:"",countType:"1",
+      competitionId:COMPETITION_ID,seasonId:SEASON_ID,phaseId,teamId:"0",foreign:"0",
+      position:"",roundSta,roundEnd,countType:"1",
       page:String(page),size:String(playerPageSize),sort:"pts"
     });
     if (!playersRes?.ok) break;
@@ -152,7 +164,7 @@ export async function collectWcbaSeason(db) {
   }
   const playerIds = [...new Set(playerRows.map(x=>x.playerId ?? x.id).filter(x=>x!==undefined && x!==null).map(String))];
 
-  // 4. 球员详情及赛季统计：遍历列表实际返回的全部球员 ID，不设置前 5 人截断。
+  // 5. 球员详情及赛季统计：遍历列表实际返回的全部球员 ID，不设置前 5 人截断。
   for (const playerId of playerIds) {
     const playerSource = "https://www.cba.net.cn/wcbaqyzhsj/index.jhtml?competitionId=56&seasonId=2286&playerId="+encodeURIComponent(playerId);
     await safeCapture("player_header_"+playerId,"player_header",playerSource,{seasonId:SEASON_ID,playerId});
@@ -166,7 +178,7 @@ export async function collectWcbaSeason(db) {
     }
   }
 
-  // 5. 球队排名使用官方最新赛程/比赛返回的 currentMatchRound。
+  // 6. 球队排名使用官方最新赛程/比赛返回的 currentMatchRound。
   if (currentRound !== undefined) {
     await safeCapture("team_standings","team_rank_wcba",RANK_PAGE,{competitionId:COMPETITION_ID,round:String(currentRound)});
   } else {
@@ -176,7 +188,7 @@ export async function collectWcbaSeason(db) {
   await safeCapture("team_rank_extra","team_rank_extra",RANK_PAGE,{});
   await safeCapture("home_rank","team_rank_home",RANK_PAGE,{competitionId:COMPETITION_ID});
 
-  // 6. 比赛详情：遍历赛程中所有具有真实比赛 ID 的比赛，不再只采集前三场。
+  // 7. 比赛详情：遍历赛程中所有具有真实比赛 ID 的比赛，不再只采集前三场。
   for (const game of scheduleResults) {
     const matchId = game.matchId ?? game.id;
     const gameId = game.gameId;
