@@ -175,20 +175,8 @@ export async function collectWcbaSeason(db) {
   }
   const playerIds = [...new Set(playerRows.map(x=>x.playerId ?? x.id).filter(x=>x!==undefined && x!==null).map(String))];
 
-  // 5. 球员详情及赛季统计：遍历列表实际返回的全部球员 ID，不设置前 5 人截断。
-  for (const playerId of playerIds) {
-    const playerSource = "https://www.cba.net.cn/wcbaqyzhsj/index.jhtml?competitionId=56&seasonId=2286&playerId="+encodeURIComponent(playerId);
-    await safeCapture("player_header_"+playerId,"player_header",playerSource,{seasonId:SEASON_ID,playerId});
-    for (const dataType of ["1","2"]) {
-      const countTypes = dataType==="1" ? ["0","1","2"] : ["1"];
-      for (const countType of countTypes) {
-        await safeCapture("player_stats_"+playerId+"_d"+dataType+"_c"+countType,"player_statistics",playerSource,{
-          seasonId:SEASON_ID,phaseId,playerId,dataType,countType
-        });
-      }
-    }
-  }
-
+  // 5. 球员详情统计改为独立的短批次请求，避免一次执行累计数百个子请求。
+  // 由管理页面在本次采集完成后按 5 个球员一批调用 /api/admin/wcba/collect。
   // 6. 球队排名使用官方最新赛程/比赛返回的 currentMatchRound。
   if (currentRound !== undefined) {
     await safeCapture("team_standings","team_rank_wcba",RANK_PAGE,{competitionId:COMPETITION_ID,round:String(currentRound)});
@@ -217,4 +205,73 @@ export async function collectWcbaSeason(db) {
   return {season,runId,status,recordsDetected,snapshotsSaved,duplicates,errors,phaseId,currentRound,
     scheduleRoundsCollected:rounds.length,
     playerIdsCollected:playerIds.length,results};
+}
+
+
+/**
+ * Process a bounded player batch in its own Pages Function invocation.
+ * Successful snapshots are reused; failed/missing requests are retried.
+ */
+export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId, batchSize = 5 }) {
+  if (!Array.isArray(playerIds) || !playerIds.length) throw new Error("player_ids 必须是非空数组");
+  if (!Number.isInteger(offset) || offset < 0 || offset >= playerIds.length) throw new Error("offset 超出球员列表范围");
+  if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 5) throw new Error("batch_size 必须为 1–5");
+  if (!Number.isInteger(Number(runId)) || Number(runId) <= 0) throw new Error("run_id 无效");
+  const ids = [...new Set(playerIds.map(x => String(x)).filter(Boolean))];
+  const batch = ids.slice(offset, offset + batchSize);
+  const results = [];
+  let snapshotsSaved = 0, reused = 0, errors = 0, recordsDetected = 0;
+
+  for (const playerId of batch) {
+    const sourcePage = "https://www.cba.net.cn/wcbaqyzhsj/index.jhtml?competitionId=56&seasonId=2286&playerId=" + encodeURIComponent(playerId);
+    const requests = [{key:"player_header",params:{seasonId:SEASON_ID,playerId},label:"player_header_"+playerId}];
+    for (const dataType of ["1","2"]) {
+      const countTypes = dataType === "1" ? ["0","1","2"] : ["1"];
+      for (const countType of countTypes) requests.push({
+        key:"player_statistics",params:{seasonId:SEASON_ID,phaseId:"1",playerId,dataType,countType},
+        label:"player_stats_"+playerId+"_d"+dataType+"_c"+countType
+      });
+    }
+    for (const req of requests) {
+      try {
+        const requestJson = JSON.stringify(req.params);
+        const pathLike = req.key === "player_header" ? "%/cbamatch/player/playerheader%" : "%/cbamatch/player/playerstatistics%";
+        const prior = await db.prepare("SELECT id,parse_status FROM raw_api_snapshots WHERE endpoint LIKE ? AND request_params=? ORDER BY id DESC LIMIT 1")
+          .bind(pathLike, requestJson).first();
+        if (prior?.parse_status === "captured") {
+          reused++;
+          results.push({label:req.label,key:req.key,ok:true,reused:true,snapshotId:prior.id,recordsDetected:0});
+          continue;
+        }
+        const result = await probeWcbaEndpoint({key:req.key,params:req.params,sourcePage});
+        const raw = result.jsonValid ? JSON.stringify(result.data) : JSON.stringify({nonJsonResponse:result.rawBody.slice(0,100000)});
+        if (raw.length > 900000) throw new Error("响应超过 D1 单条安全存储限制，未保存");
+        const digest = await sha256(raw);
+        const duplicate = await db.prepare("SELECT id FROM raw_api_snapshots WHERE endpoint=? AND request_params=? AND response_sha256=? LIMIT 1")
+          .bind(result.endpoint,requestJson,digest).first();
+        let snapshotId = duplicate?.id ?? null;
+        if (duplicate) reused++;
+        else {
+          const status = result.ok ? "captured" : "http_error";
+          const message = result.ok ? "WCBA 原始响应已保存；待字段映射" : "HTTP "+result.httpStatus+"；业务状态="+String(result.data?.status)+"；响应已保存供诊断";
+          const ins = await db.prepare("INSERT INTO raw_api_snapshots(endpoint,request_params,object_key,response_sha256,parse_status,parse_message,raw_json) VALUES(?,?,?,?,?,?,?)")
+            .bind(result.endpoint,requestJson,"d1-json:"+req.label,digest,status,message,raw).run();
+          snapshotId = ins.meta?.last_row_id;
+          snapshotsSaved++;
+        }
+        const count = result.ok ? countArrays(result.data) : 0;
+        recordsDetected += count;
+        if (!result.ok) errors++;
+        results.push({label:req.label,key:req.key,ok:result.ok,httpStatus:result.httpStatus,apiStatus:result.data?.status,snapshotId,recordsDetected:count,...(!result.ok?{error:"接口未成功；HTTP "+result.httpStatus+"；业务状态="+String(result.data?.status)}:{})});
+      } catch (e) {
+        errors++;
+        results.push({label:req.label,key:req.key,ok:false,error:String(e?.message||e).slice(0,300)});
+      }
+    }
+  }
+  const nextOffset = offset + batch.length;
+  const done = nextOffset >= ids.length;
+  await db.prepare("UPDATE sync_runs SET records_read=COALESCE(records_read,0)+?,records_written=COALESCE(records_written,0)+?,message=?,status=?,finished_at=CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?")
+    .bind(recordsDetected,snapshotsSaved,JSON.stringify({playerBatch:{offset,nextOffset,total:ids.length,errors}}).slice(0,4000),done ? (errors ? "partial" : "completed") : "running",done ? 1 : 0,Number(runId)).run();
+  return {runId:Number(runId),offset,nextOffset,total:ids.length,batchSize:batch.length,done,status:done?(errors?"partial":"completed"):"running",snapshotsSaved,reused,recordsDetected,errors,results};
 }
