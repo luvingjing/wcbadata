@@ -39,7 +39,7 @@ function validateImport(p){
  for(const [i,x] of arr(p.matches).entries())if(!str(x.official_match_id)||!str(x.home_official_team_id)||!str(x.away_official_team_id))throw new Error("matches["+i+"] 缺少比赛 ID 或主客队官方 ID");
 }
 async function buildImportStatements(db,p){
- const season=p.season, competitionId=competitionId.toLowerCase()==="wcba"?"56":competitionId, stmts=[];
+ const season=p.season, competitionId=str(season.competition_id).toLowerCase()==="wcba"?"56":str(season.competition_id), stmts=[];
  const add=(sql,...args)=>{if(stmts.length>=10000)throw new Error("单次导入 SQL 操作超过 10000 条，请按赛季阶段拆分");stmts.push(db.prepare(sql).bind(...args))};
  add("INSERT INTO seasons(name,competition_id,official_season_id,start_date,end_date,is_current) VALUES(?,?,?,?,?,?) ON CONFLICT(competition_id,official_season_id) DO UPDATE SET name=excluded.name,start_date=excluded.start_date,end_date=excluded.end_date,is_current=excluded.is_current",str(season.name),competitionId,str(season.official_season_id),str(season.start_date)||null,str(season.end_date)||null,season.is_current?1:0);
  const seasonId="(SELECT id FROM seasons WHERE competition_id=? AND official_season_id=?)";
