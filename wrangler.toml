@@ -1,6 +1,6 @@
-name = "wcba-api"
-main = "worker/index.js"
+name = "wcbadata"
 compatibility_date = "2026-12-03"
+pages_build_output_dir = "."
 
 [[d1_databases]]
 binding = "DB"
@@ -9,5 +9,4 @@ database_id = "fec1c488-cbdd-47b7-a9cb-eeffa05ea46a"
 migrations_dir = "migrations"
 
 [vars]
-# Optional: exact Pages custom domain origin. pages.dev origins are allowed by default.
 ALLOWED_ORIGIN = ""
