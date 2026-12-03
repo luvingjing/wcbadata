@@ -31,7 +31,7 @@ function validateImport(p){
  const sourceEndpoint=str(p.source?.endpoint,1000);
  let sourceUrl;
  try{sourceUrl=new URL(sourceEndpoint)}catch{throw new Error("数据来源必须提供可验证的 WCBA 官网网址")}
- if(sourceCode!=="wcba"||str(p.season.competition_id).toLowerCase()!=="wcba"||sourceUrl.protocol!=="https:"||sourceUrl.hostname.toLowerCase()!=="www.cba.net.cn"&&sourceUrl.hostname.toLowerCase()!=="cba.net.cn"||!sourceUrl.pathname.toLowerCase().startsWith("/wcba")||sourceUrl.searchParams.has("competitionId")&&sourceUrl.searchParams.get("competitionId")!=="56")throw new Error("数据来源不符合 WCBA 白名单：仅允许 HTTPS cba.net.cn/wcba 路径、WCBA competitionId=56 和 competition_id=wcba；NBL/CBA 其他赛事禁止导入");
+ if(sourceCode!=="wcba"||!["wcba","56"].includes(str(p.season.competition_id).toLowerCase())||sourceUrl.protocol!=="https:"||sourceUrl.hostname.toLowerCase()!=="www.cba.net.cn"&&sourceUrl.hostname.toLowerCase()!=="cba.net.cn"||!sourceUrl.pathname.toLowerCase().startsWith("/wcba")||sourceUrl.searchParams.has("competitionId")&&sourceUrl.searchParams.get("competitionId")!=="56")throw new Error("数据来源不符合 WCBA 白名单：仅允许 HTTPS cba.net.cn/wcba 路径、WCBA competitionId=56 和 competition_id=wcba；NBL/CBA 其他赛事禁止导入");
  for(const k of ["teams","players","matches","player_season_stats","standings","rankings"])if(p[k]!==undefined&&!Array.isArray(p[k]))throw new Error(k+" 必须是数组");
  if(arr(p.teams).length>100||arr(p.players).length>3000||arr(p.matches).length>1000||arr(p.player_season_stats).length>10000||arr(p.standings).length>100||arr(p.rankings).length>10000)throw new Error("记录数量超过单次导入限制");
  for(const [i,x] of arr(p.teams).entries())if(!str(x.official_team_id)||!str(x.name))throw new Error("teams["+i+"] 缺少 official_team_id 或 name");
@@ -39,11 +39,11 @@ function validateImport(p){
  for(const [i,x] of arr(p.matches).entries())if(!str(x.official_match_id)||!str(x.home_official_team_id)||!str(x.away_official_team_id))throw new Error("matches["+i+"] 缺少比赛 ID 或主客队官方 ID");
 }
 async function buildImportStatements(db,p){
- const season=p.season, stmts=[];
+ const season=p.season, competitionId=competitionId.toLowerCase()==="wcba"?"56":competitionId, stmts=[];
  const add=(sql,...args)=>{if(stmts.length>=10000)throw new Error("单次导入 SQL 操作超过 10000 条，请按赛季阶段拆分");stmts.push(db.prepare(sql).bind(...args))};
- add("INSERT INTO seasons(name,competition_id,official_season_id,start_date,end_date,is_current) VALUES(?,?,?,?,?,?) ON CONFLICT(competition_id,official_season_id) DO UPDATE SET name=excluded.name,start_date=excluded.start_date,end_date=excluded.end_date,is_current=excluded.is_current",str(season.name),str(season.competition_id),str(season.official_season_id),str(season.start_date)||null,str(season.end_date)||null,season.is_current?1:0);
+ add("INSERT INTO seasons(name,competition_id,official_season_id,start_date,end_date,is_current) VALUES(?,?,?,?,?,?) ON CONFLICT(competition_id,official_season_id) DO UPDATE SET name=excluded.name,start_date=excluded.start_date,end_date=excluded.end_date,is_current=excluded.is_current",str(season.name),competitionId,str(season.official_season_id),str(season.start_date)||null,str(season.end_date)||null,season.is_current?1:0);
  const seasonId="(SELECT id FROM seasons WHERE competition_id=? AND official_season_id=?)";
- const sargs=[str(season.competition_id),str(season.official_season_id)];
+ const sargs=[competitionId,str(season.official_season_id)];
  for(const t of arr(p.teams)){add("INSERT INTO teams(official_team_id,name,short_name,city,logo_key) VALUES(?,?,?,?,?) ON CONFLICT(official_team_id) DO UPDATE SET name=excluded.name,short_name=excluded.short_name,city=excluded.city,logo_key=excluded.logo_key",str(t.official_team_id),str(t.name),str(t.short_name)||null,str(t.city)||null,"assets/images/teams/"+str(t.name)+".webp");add("INSERT OR IGNORE INTO team_seasons(season_id,team_id) VALUES("+seasonId+",(SELECT id FROM teams WHERE official_team_id=?))",...sargs,str(t.official_team_id))}
  const sourceCode=str(p.source?.code)||"wcba";
  const playerIdMap=new Map();
@@ -189,7 +189,7 @@ export default {async fetch(req,env){
    }
    if(u.pathname==="/api/admin/matches"&&req.method==="GET"){
     const officialSeasonId=str(u.searchParams.get("officialSeasonId"),30)||"2286";
-    const seasonRow=await first(env.DB,"SELECT id FROM seasons WHERE competition_id='wcba' AND official_season_id=?",[officialSeasonId]);
+    const seasonRow=await first(env.DB,"SELECT id FROM seasons WHERE competition_id='56' AND official_season_id=?",[officialSeasonId]);
     if(!seasonRow)return withCors(json({error:"找不到该 WCBA 赛季"},404),req,env);
     const rows=await all(env.DB,"SELECT m.id,m.official_match_id,m.match_date,m.round_label,m.status,m.home_score,m.away_score,h.name home_team,a.name away_team FROM matches m LEFT JOIN teams h ON h.id=m.home_team_id LEFT JOIN teams a ON a.id=m.away_team_id WHERE m.season_id=? ORDER BY m.match_date ASC,m.id ASC LIMIT 500",[seasonRow.id]);
     return withCors(json(rows),req,env)
