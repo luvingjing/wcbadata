@@ -1,4 +1,4 @@
-// Set the deployed Worker URL here. Empty means same-origin API.
+// Pages Functions serves the API on the same origin.
 const API_BASE_URL = "";
 const $ = (id) => document.getElementById(id);
 const api = async (path) => {
@@ -21,7 +21,7 @@ async function loadSeasons() {
     const active = seasons.find(s => s.is_current) || seasons[0];
     if (active) { $("seasonSelect").value = active.id; currentSeason = active.id; await loadSeason(); }
     else { showEmpty("数据库已连接，等待导入官方赛季数据"); $("dataStatus").textContent = "数据库已连接"; }
-  } catch { showEmpty("API 暂不可用，请检查 Worker 部署和 API 地址"); $("dataStatus").textContent = "API 未连接"; }
+  } catch { showEmpty("Pages Functions API 暂不可用，请检查 Pages 部署和 D1 绑定"); $("dataStatus").textContent = "API 未连接"; }
 }
 async function loadSeason() {
   if (!currentSeason) return;
@@ -41,7 +41,7 @@ async function loadSeason() {
     $("standingsList").innerHTML = (standings?.data || []).map(r => `<div class="standing-row"><b>${r.rank||"—"}</b> ${teamLabel(r.team,r.logo_key)} <span>${r.wins??0} 胜 / ${r.losses??0} 负</span></div>`).join("") || "该赛季暂无排名数据";
     const run = sync?.data?.latestRun;
     $("dataStatus").textContent = run ? (run.status === "completed" ? "官方数据已采集" : run.status === "partial" ? "部分接口采集成功" : run.status === "running" ? "正在采集官方数据" : "采集未成功") : "数据库已连接，等待采集";
-  } catch { showEmpty("读取数据失败，请检查 API 配置"); }
+  } catch { showEmpty("读取数据失败，请检查 Pages Functions API 和 D1 绑定"); }
 }
 async function searchPlayers() {
   if (!currentSeason) return;
