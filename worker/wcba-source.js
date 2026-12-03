@@ -38,7 +38,14 @@ export async function probeWcbaEndpoint({ key, params = {}, sourcePage }) {
   const query = new URLSearchParams();
   for (const [name, value] of Object.entries(params)) {
     if (!spec.params.includes(name)) throw new Error("接口 " + key + " 不接受参数 " + name);
-    if (value !== null && value !== undefined && (String(value) !== "" || (key === "schedules" && name === "teamId"))) query.set(name, String(value));
+    // jQuery $.getJSON 会把空字符串参数也序列化为 name=。
+    // WCBA playerbasicpage 页面源码明确发送 position/roundSta/roundEnd，
+    // 即使值为空也必须保留，避免与官方请求参数集合不一致。
+    if (value !== null && value !== undefined &&
+        (String(value) !== "" || (key === "schedules" && name === "teamId") ||
+         (key === "player_basic" && ["position","roundSta","roundEnd"].includes(name)))) {
+      query.set(name, String(value));
+    }
   }
   if (spec.needsCompetition) {
     const supplied = query.get("competitionId");
