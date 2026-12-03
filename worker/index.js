@@ -145,9 +145,10 @@ export default {async fetch(req,env){
     return withCors(json({ok:true}),req,env)
    }
    if(u.pathname==="/api/admin/matches"&&req.method==="GET"){
-    const seasonId=Number(u.searchParams.get("seasonId"));
-    if(!Number.isSafeInteger(seasonId)||seasonId<1)return withCors(json({error:"seasonId 无效"},400),req,env);
-    const rows=await all(env.DB,"SELECT m.id,m.official_match_id,m.match_date,m.round_label,m.status,m.home_score,m.away_score,h.name home_team,a.name away_team FROM matches m LEFT JOIN teams h ON h.id=m.home_team_id LEFT JOIN teams a ON a.id=m.away_team_id WHERE m.season_id=? ORDER BY m.match_date ASC,m.id ASC LIMIT 500",[seasonId]);
+    const officialSeasonId=str(u.searchParams.get("officialSeasonId"),30)||"2286";
+    const seasonRow=await first(env.DB,"SELECT id FROM seasons WHERE competition_id='wcba' AND official_season_id=?",[officialSeasonId]);
+    if(!seasonRow)return withCors(json({error:"找不到该 WCBA 赛季"},404),req,env);
+    const rows=await all(env.DB,"SELECT m.id,m.official_match_id,m.match_date,m.round_label,m.status,m.home_score,m.away_score,h.name home_team,a.name away_team FROM matches m LEFT JOIN teams h ON h.id=m.home_team_id LEFT JOIN teams a ON a.id=m.away_team_id WHERE m.season_id=? ORDER BY m.match_date ASC,m.id ASC LIMIT 500",[seasonRow.id]);
     return withCors(json(rows),req,env)
    }
    if(u.pathname==="/api/admin/matches/round"&&req.method==="POST"){
