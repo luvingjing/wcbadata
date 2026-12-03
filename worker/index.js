@@ -212,7 +212,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
     const spec=WCBA_ENDPOINTS[key];
     if(!spec)return withCors(json({error:"必须提供已登记的 WCBA 接口 key"},400),req,env);
     const limit=Math.min(50,Math.max(1,Number(u.searchParams.get("limit")||20)));
-    const rows=await all(env.DB,"SELECT id,endpoint,request_params,fetched_at,parse_status,parse_message,response_sha256 FROM raw_api_snapshots WHERE endpoint LIKE ? ORDER BY id DESC LIMIT "+limit,["%"+spec.path]);
+    const rows=await all(env.DB,"SELECT id,endpoint,request_params,fetched_at,parse_status,parse_message,response_sha256 FROM raw_api_snapshots WHERE endpoint LIKE ? ORDER BY id DESC LIMIT "+limit,["%"+spec.path+"%"]);
     return withCors(json({data:rows.data}),req,env)
    }
    if(u.pathname==="/api/admin/wcba/snapshot"&&req.method==="GET"){
