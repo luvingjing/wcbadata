@@ -1,4 +1,5 @@
 import { normalizeRomanizedName } from "./name-normalizer.js";
+import { normalizePosition } from "./position-normalizer.js";
 import { probeWcbaEndpoint } from "./wcba-source.js";
 
 const SEASON_ID = "2286";
@@ -19,8 +20,7 @@ async function upsertWcbaPlayerProfile(db, payload) {
   const countryName = String(info.countryName || "").trim();
   const isChinesePlayer = /中国|china|chinese/i.test(countryName) || (!countryName && !!nameZh);
   const latin = normalizeRomanizedName(latinRaw || nameZh, isChinesePlayer) || null;
-  const positionRaw = String(info.position || "").trim().toUpperCase();
-  const position = ({G:"G",F:"F",C:"C",PG:"PG",SG:"SG",SF:"SF",PF:"PF"})[positionRaw] || null;
+  const position = normalizePosition(info.position);
   const height = Number(info.height), weight = Number(info.weight);
   const heightCm = Number.isFinite(height) && height > 0 ? height : null;
   const weightKg = Number.isFinite(weight) && weight > 0 ? weight : null;
