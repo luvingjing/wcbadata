@@ -1,6 +1,7 @@
 import { WCBA_ENDPOINTS, probeWcbaEndpoint } from "./wcba-source.js";
 import { collectWcbaSeason, collectWcbaPlayerBatch, backfillWcbaPlayerProfiles } from "./wcba-collector.js";
 import { normalizeRomanizedName } from "./name-normalizer.js";
+import { normalizePosition } from "./position-normalizer.js";
 // WCBA Stats API and protected ingestion endpoint.
 const json=(data,status=200,headers={})=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...headers}});
 const cors=(req,env)=>{const h=new Headers({"access-control-allow-methods":"GET,HEAD,POST,OPTIONS","access-control-allow-headers":"Content-Type,Authorization","access-control-max-age":"86400","vary":"Origin"});const o=req.headers.get("Origin");const allowed=env.ALLOWED_ORIGIN||"";if(o&&(/^https:\/\/[a-z0-9-]+\.pages\.dev$/i.test(o)||o===allowed))h.set("access-control-allow-origin",o);return h};
@@ -12,7 +13,7 @@ const str=(v,max=200)=>typeof v==="string"?v.trim().slice(0,max):"";
 const arr=(v)=>Array.isArray(v)?v:[];
 const safeJson=v=>JSON.stringify(v??{});
 const playerPhotoName=(zh,latin)=>{const base=str(zh,120),raw=str(latin,120),suffix=raw.replace(/[^a-zA-Z -]/g,"").trim().replace(/\s+/g,"-");return ((base.toLowerCase()===raw.toLowerCase()?suffix:base+(suffix?"-"+suffix:""))).replace(/-+$/,"").replace(/[\\/?%*:|"<>]/g,"")};
-const normalizePosition=v=>{const x=str(v,40).toLowerCase().replace(/[\s_-]/g,"");const map={pg:"PG",pointguard:"PG","组织后卫":"PG","控球后卫":"PG",sg:"SG",shootingguard:"SG","得分后卫":"SG",sf:"SF",smallforward:"SF","小前锋":"SF",pf:"PF",powerforward:"PF","大前锋":"PF",c:"CENTER",center:"CENTER","中锋":"CENTER"};return map[x]||null};
+
 const normName=v=>str(v,120).toLowerCase().replace(/[\s·•.\-']/g,"");
 
 const cookieValue=(req,name)=>{const raw=req.headers.get("Cookie")||"";for(const part of raw.split(";")){const i=part.indexOf("=");if(i>0&&part.slice(0,i).trim()===name)return decodeURIComponent(part.slice(i+1).trim())}return ""};
@@ -182,7 +183,7 @@ export default {async fetch(req,env){
    if(u.pathname==="/api/admin/players/update"&&req.method==="POST"){
     const b=await req.json(),id=Number(b.id),zh=str(b.name_zh,120),latinRaw=str(b.name_latin,120),latin=normalizeRomanizedName(latinRaw,!!zh&&latinRaw.split(/\s+/).length>=3),pos=normalizePosition(b.position),birthday=str(b.birthday,20)||null;
     if(!Number.isInteger(id)||!latin)return withCors(json({error:"球员 ID 和拼音/罗马字母姓名必填"},400),req,env);
-    if(b.position&&!pos)return withCors(json({error:"位置只能是 PG、SG、SF、PF、CENTER"},400),req,env);
+    if(b.position&&!pos)return withCors(json({error:"位置格式无效；支持 PG、SG、G、SF、F、PF、CENTER 及规范化组合位置"},400),req,env);
     await env.DB.prepare("UPDATE players SET name=?,name_zh=?,name_latin=?,birthday=?,position=?,profile_status='complete',photo_key=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(zh||latin,zh||null,latin,birthday,pos,"assets/images/players/"+playerPhotoName(zh||latin,latin)+".webp",id).run();
     return withCors(json({ok:true}),req,env)
    }
