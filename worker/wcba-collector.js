@@ -131,8 +131,10 @@ export async function collectWcbaSeason(db) {
     competitionId:COMPETITION_ID,seasonId:SEASON_ID,phaseId
   });
   const playerRounds = findArray(asData(playerMenus),["rounds"]);
+  // 官方源码明确将接口返回的 val.roundId 复制到页面内部的 val.id；
+  // 因此原始 JSON 中应读取 roundId，而不是页面处理后的 id。
   const roundIds = playerRounds
-    .map(round => round?.id)
+    .map(round => round?.roundId)
     .filter(id => id !== undefined && id !== null && String(id) !== "")
     .map(String);
   const roundSta = roundIds.length ? roundIds[0] : "";
