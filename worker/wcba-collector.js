@@ -108,7 +108,7 @@ export async function collectWcbaSeason(db) {
   if (rounds.length) {
     for (const round of rounds) {
       if (round?.roundId === undefined || round?.roundId === null) continue;
-      const r = await safeCapture("schedule_round_"+String(round.roundId),"schedules",SCHEDULE_PAGE,{competitionId:COMPETITION_ID,phaseId,roundId:String(round.roundId)});
+      const r = await safeCapture("schedule_round_"+String(round.roundId),"schedules",SCHEDULE_PAGE,{competitionId:COMPETITION_ID,phaseId,roundId:String(round.roundId),teamId:""});
       if (r) scheduleResults.push(...findArray(asData(r),["list","rows","records","matches","matchList","data"]));
     }
     const seenGames = new Set();
