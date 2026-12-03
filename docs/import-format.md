@@ -2,12 +2,14 @@
 
 当前版本采用**人工核验后导入**，不会自动猜测 WCBA 官网接口字段。先从官方页面或已验证数据源取得 JSON，再转换为本文件规定的格式。管理页面为 `/admin.html`，Worker 需设置 Secret `ADMIN_TOKEN`。不要把密钥写进 GitHub 文件。
 
+**来源白名单（强制）**：导入 JSON 的 `source.code` 必须为 `wcba`，`source.endpoint` 必须是 `cba.net.cn` 或 `www.cba.net.cn` 域名下、路径包含 `/wcba` 的网址。`/nbl`、`/cba` 或其他路径一律拒绝；不能只凭域名相同认定为 WCBA。
+
 ## 最小结构
 
 ```json
 {
   "schema_version": 1,
-  "source": {"code": "wcba", "name": "WCBA official data", "endpoint": "manual-verified"},
+  "source": {"code": "wcba", "name": "WCBA official data", "endpoint": "https://www.cba.net.cn/wcbasy/index.jhtml?competitionId=56&seasonId=2092"},
   "season": {
     "name": "2025-2026赛季",
     "competition_id": "wcba",
