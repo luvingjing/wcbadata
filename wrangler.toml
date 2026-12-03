@@ -8,10 +8,6 @@ database_name = "wcba-db"
 database_id = "fec1c488-cbdd-47b7-a9cb-eeffa05ea46a"
 migrations_dir = "migrations"
 
-[[r2_buckets]]
-binding = "MEDIA"
-bucket_name = "wcba-media"
-
 [vars]
 # Optional: exact Pages custom domain origin. pages.dev origins are allowed by default.
 ALLOWED_ORIGIN = ""
