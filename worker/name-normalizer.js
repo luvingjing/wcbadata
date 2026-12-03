@@ -1,10 +1,16 @@
+import { pinyin } from "pinyin-pro";
 const COMPOUND_SURNAMES = ["ouyang","situ","simeng","shangguan","zhuge","xiahou","huangfu","linghu","murong","yuwen","sima","zhongli","dongfang","duanmu","gongyang","gongye","zongzheng","puyang","chunyu","shanyu","taishu","zhongsun","wenren","zhangsun","weichi","tuoba"];
 const SINGLE_SURNAMES = ["zhao","qian","sun","li","zhou","wu","zheng","wang","feng","chen","chu","wei","jiang","shen","han","yang","zhu","qin","xu","he","lv","shi","zhang","kong","cao","yan","hua","jin","tao","xie","zou","yu","bai","dou","su","pan","ge","fan","peng","lang","lu","ma","miao","fang","ren","yuan","liu","bao","tang","fei","lian","xue","lei","ni","teng","yin","luo","bi","hao","an","fu","gu","meng","ping","huang","yao","shao","zhan","mao","pang","xiong","shu","qu","xiang","du","ruan","lan","min","xi","ji","jia","lu","lou","jiang","tong","guo","mei","sheng","lin","diao","zhong","qiu","luo","gao","xia","cai","tian","hu","ling","huo","wan","ke","guan","mo","fang","miao","ding","deng","yu","hong","bao","zhu","zuo","shi","cui","cheng","xing","pei","rong","xun","yang","hui","zhen","feng","duan","fu","jiao","ba","hou","ning","zong","jing","zhan","long","ye","xing","liang","nie","chao","ao","xin","rao","liao","geng","wen","kang","song","jiang","fan","tan","zeng"];
 const titleToken = value => value ? value[0].toUpperCase() + value.slice(1).toLowerCase() : "";
 const titleSegment = value => value.replace(/[A-Za-zÀ-ÖØ-öø-ÿ]+/gu, titleToken);
 export function normalizeRomanizedName(value, isChineseName = false) {
-  const raw = String(value ?? "").normalize("NFKC").trim();
+  let raw = String(value ?? "").normalize("NFKC").trim();
   if (!raw) return "";
+  const containsHan = /[\\u3400-\\u9fff]/.test(raw);
+  if (containsHan) {
+    raw = pinyin(raw, { toneType: "none" });
+    isChineseName = true;
+  }
   if (!isChineseName) return raw.split(/(\s+)/).map(part => /^\s+$/.test(part) ? part : titleSegment(part)).join("");
   const words = raw.toLowerCase().match(/[a-z]+/g) || [];
   if (!words.length) return raw;
