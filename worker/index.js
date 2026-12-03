@@ -144,6 +144,25 @@ export default {async fetch(req,env){
     await env.DB.prepare("UPDATE players SET name=?,name_zh=?,name_latin=?,birthday=?,position=?,profile_status='complete',photo_key=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(zh||latin,zh||null,latin,birthday,pos,"assets/images/players/"+playerPhotoName(zh||latin,latin)+".webp",id).run();
     return withCors(json({ok:true}),req,env)
    }
+   if(u.pathname==="/api/admin/matches"&&req.method==="GET"){
+    const seasonId=Number(u.searchParams.get("seasonId"));
+    if(!Number.isSafeInteger(seasonId)||seasonId<1)return withCors(json({error:"seasonId 无效"},400),req,env);
+    const rows=await all(env.DB,"SELECT m.id,m.official_match_id,m.match_date,m.round_label,m.status,m.home_score,m.away_score,h.name home_team,a.name away_team FROM matches m LEFT JOIN teams h ON h.id=m.home_team_id LEFT JOIN teams a ON a.id=m.away_team_id WHERE m.season_id=? ORDER BY m.match_date ASC,m.id ASC LIMIT 500",[seasonId]);
+    return withCors(json(rows),req,env)
+   }
+   if(u.pathname==="/api/admin/matches/round"&&req.method==="POST"){
+    const body=await req.json().catch(()=>({}));
+    const ids=Array.isArray(body.match_ids)?[...new Set(body.match_ids.map(Number).filter(x=>Number.isSafeInteger(x)&&x>0))]:[];
+    const label=body.round_label===null||body.round_label===""?null:str(body.round_label,40);
+    if(!ids.length||ids.length>200)return withCors(json({error:"请选择 1 至 200 场比赛"},400),req,env);
+    if(body.round_label!==null&&body.round_label!==""&&!label)return withCors(json({error:"轮次名称无效"},400),req,env);
+    const placeholders=ids.map(()=>"?").join(",");
+    const found=await first(env.DB,"SELECT COUNT(*) count FROM matches WHERE id IN ("+placeholders+")",ids);
+    if(Number(found?.count||0)!==ids.length)return withCors(json({error:"部分比赛不存在，未执行修改"},404),req,env);
+    const statements=ids.map(id=>env.DB.prepare("UPDATE matches SET round_label=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(label,id));
+    await env.DB.batch(statements);
+    return withCors(json({ok:true,updated:ids.length,round_label:label}),req,env)
+   }
    if(u.pathname==="/api/admin/status"&&req.method==="GET"){
 const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,status,processed,errors,message,started_at,finished_at FROM import_jobs ORDER BY id DESC LIMIT 20"),all(env.DB,"SELECT id,name,endpoint,verification_status,checked_at,notes FROM data_sources ORDER BY id DESC"),all(env.DB,"SELECT id,endpoint,object_key,fetched_at,parse_status,parse_message FROM raw_api_snapshots ORDER BY id DESC LIMIT 20")]);return withCors(json({jobs:jobs.data,sources:sources.data,snapshots:snaps.data}),req,env)}
    if(u.pathname==="/api/admin/wcba/endpoints"&&req.method==="GET"){
@@ -181,7 +200,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
   else if(u.pathname==="/api/sync-status"){const s=sid(u);const [run,snaps]=await Promise.all([first(env.DB,"SELECT id,status,records_read,records_written,message,started_at,finished_at FROM sync_runs WHERE season_id=? ORDER BY id DESC LIMIT 1",[s]),first(env.DB,"SELECT COUNT(*) count FROM raw_api_snapshots WHERE endpoint LIKE '%/datahub/%'")]);r=json({data:{latestRun:run||null,snapshots:snaps?.count||0}})}
   else if(u.pathname==="/api/teams")r=json(await all(env.DB,"SELECT t.id,t.name,t.short_name,t.city,t.logo_key FROM teams t JOIN team_seasons ts ON ts.team_id=t.id WHERE ts.season_id=? ORDER BY t.name",[sid(u)]));
   else if(u.pathname==="/api/summary"){const s=sid(u);const [m,t,p,x]=await Promise.all([first(env.DB,"SELECT COUNT(*) count FROM matches WHERE season_id=?",[s]),first(env.DB,"SELECT COUNT(*) count FROM team_seasons WHERE season_id=?",[s]),first(env.DB,"SELECT COUNT(DISTINCT player_id) count FROM player_season_stats WHERE season_id=?",[s]),first(env.DB,"SELECT MAX(updated_at) updated_at FROM matches WHERE season_id=?",[s])]);r=json({data:{matches:m?.count||0,teams:t?.count||0,players:p?.count||0,updated_at:x?.updated_at||null}})}
-  else if(u.pathname==="/api/schedule"){let q="SELECT m.id,m.match_date,m.status,m.home_score,m.away_score,h.name home_team,h.logo_key home_logo,a.name away_team,a.logo_key away_logo,m.venue FROM matches m LEFT JOIN teams h ON h.id=m.home_team_id LEFT JOIN teams a ON a.id=m.away_team_id WHERE m.season_id=?";const a=[sid(u)],d=u.searchParams.get("date"),t=u.searchParams.get("teamId");if(d){q+=" AND substr(m.match_date,1,10)=?";a.push(d)}if(t){q+=" AND (m.home_team_id=? OR m.away_team_id=?)";a.push(t,t)}r=json(await all(env.DB,q+" ORDER BY m.match_date DESC LIMIT 200",a))}
+  else if(u.pathname==="/api/schedule"){let q="SELECT m.id,m.match_date,m.round_label,m.status,m.home_score,m.away_score,h.name home_team,h.logo_key home_logo,a.name away_team,a.logo_key away_logo,m.venue FROM matches m LEFT JOIN teams h ON h.id=m.home_team_id LEFT JOIN teams a ON a.id=m.away_team_id WHERE m.season_id=?";const a=[sid(u)],d=u.searchParams.get("date"),t=u.searchParams.get("teamId");if(d){q+=" AND substr(m.match_date,1,10)=?";a.push(d)}if(t){q+=" AND (m.home_team_id=? OR m.away_team_id=?)";a.push(t,t)}r=json(await all(env.DB,q+" ORDER BY m.match_date DESC LIMIT 200",a))}
   else if(u.pathname==="/api/standings")r=json(await all(env.DB,"SELECT s.rank,t.id team_id,t.name team,t.logo_key,s.wins,s.losses,s.stats_json FROM team_standings s JOIN teams t ON t.id=s.team_id WHERE s.season_id=? ORDER BY s.rank",[sid(u)]));
   else if(u.pathname==="/api/players"){const q=(u.searchParams.get("q")||"").trim().slice(0,80);r=json(await all(env.DB,"SELECT p.id,p.name,p.name_zh,p.name_latin,p.jersey_number,p.position,p.photo_key,t.name team FROM players p JOIN player_season_stats ps ON ps.player_id=p.id LEFT JOIN teams t ON t.id=ps.team_id WHERE p.identity_status='active' AND ps.season_id=? AND (?='' OR p.name LIKE ? OR COALESCE(p.name_zh,'') LIKE ? OR COALESCE(p.name_latin,'') LIKE ?) GROUP BY p.id ORDER BY p.name LIMIT 100",[sid(u),q,"%"+q+"%","%"+q+"%","%"+q+"%"]))}
   else if(u.pathname==="/api/rankings"){const c=(u.searchParams.get("category")||"pts").slice(0,40);r=json(await all(env.DB,"SELECT r.rank,r.value,r.stats_json,p.id player_id,p.name,p.photo_key,t.name team FROM player_rankings r JOIN players p ON p.id=r.player_id LEFT JOIN teams t ON t.id=(SELECT ps.team_id FROM player_season_stats ps WHERE ps.season_id=r.season_id AND ps.player_id=p.id LIMIT 1) WHERE r.season_id=? AND r.category=? ORDER BY r.rank LIMIT 100",[sid(u),c]))}
