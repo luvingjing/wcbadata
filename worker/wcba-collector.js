@@ -12,7 +12,7 @@ const SOURCES = [
   ["home_rank","team_rank_home","https://www.cba.net.cn/wcbasy/index.jhtml?competitionId=56&seasonId=2286",{}]
 ];
 
-const sha256 = async (text) => {
+const detectArrayCount = (value, depth=0) => {\n  if (depth>6 || value==null) return 0;\n  if (Array.isArray(value)) return value.length;\n  if (typeof value!=="object") return 0;\n  let best=0;\n  for (const [key,item] of Object.entries(value)) {\n    if (["list","rows","records","result","data","items","playerList","matchList"].includes(key) || Array.isArray(item)) best=Math.max(best,detectArrayCount(item,depth+1));\n    else if (item && typeof item==="object") best=Math.max(best,detectArrayCount(item,depth+1));\n  }\n  return best;\n};\n\nconst sha256 = async (text) => {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join("");
 };
