@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <meta name="description" content="WCBA 球员名录，按赛季查看球员姓名、号码、位置和所属球队。">
+  <title>球员名录 · WCBA Stats</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <style>
+    .directory-hero{padding:48px 0 26px}.directory-hero h1{font-size:clamp(30px,4vw,44px);margin:0;letter-spacing:-.04em}.directory-hero p{color:var(--muted);margin:9px 0 0}.directory-tools{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:17px 20px;border-bottom:1px solid var(--line)}.directory-tools .search input{width:min(34vw,260px)}.directory-meta{color:var(--muted);font-size:12px}.directory-grid{padding:18px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}.directory-grid .player-card{min-height:72px}.directory-grid .player-card strong{font-size:13px;line-height:1.5;overflow-wrap:anywhere}.directory-grid .player-card small{display:block;margin-top:4px}.directory-state{padding:38px 16px;text-align:center;color:var(--muted)}.topbar nav a.active{color:var(--text)}@media(max-width:760px){.directory-tools{align-items:flex-start;flex-direction:column}.directory-tools .search{width:100%}.directory-tools .search input{width:100%}.directory-grid{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px;gap:8px}.directory-grid .player-card{padding:9px;gap:8px}.directory-grid .avatar{width:34px;height:34px;flex-basis:34px}}
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="WCBA Stats 首页"><span class="brand-mark">W</span><span>WCBA<span class="muted">STATS</span></span></a>
+    <nav><a href="/#overview">数据总览</a><a href="/#schedule">赛程</a><a href="/#standings">积分榜</a><a class="active" href="/players.html">球员</a></nav>
+    <span class="season-wrap"><select id="seasonSelect" aria-label="选择赛季"><option value="">选择赛季</option></select></span>
+  </header>
+  <main>
+    <section class="directory-hero">
+      <p class="eyebrow">PLAYER DIRECTORY</p>
+      <h1>WCBA 球员名录</h1>
+      <p>按赛季浏览球员档案，支持中文名和英文名搜索。</p>
+    </section>
+    <section class="panel">
+      <div class="directory-tools">
+        <div><strong>球员列表</strong><div class="directory-meta" id="directoryCount">正在读取球员数据…</div></div>
+        <label class="search"><span>⌕</span><input id="playerSearch" type="search" placeholder="搜索球员姓名 / 英文名 / 球队" autocomplete="off"></label>
+      </div>
+      <div id="playerList" class="directory-grid"><div class="directory-state">正在加载…</div></div>
+    </section>
+    <footer><span>WCBA STATS</span><span>球员资料以已入库的官方来源数据为准 · <a href="https://www.cba.net.cn/" target="_blank" rel="noreferrer">WCBA 官方网站 ↗</a></span></footer>
+  </main>
+  <script src="/assets/players.js" defer></script>
+</body>
+</html>
