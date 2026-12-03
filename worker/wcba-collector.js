@@ -99,10 +99,10 @@ const sha256 = async (value) => {
 };
 
 export async function collectWcbaSeason(db) {
-  const season = {name:"2026-2027赛季",competition_id:"wcba",official_season_id:SEASON_ID};
+  const season = {name:"2026-2027",competition_id:COMPETITION_ID,official_season_id:SEASON_ID};
   await db.prepare("INSERT INTO seasons(name,competition_id,official_season_id,is_current) VALUES(?,?,?,1) ON CONFLICT(competition_id,official_season_id) DO UPDATE SET name=excluded.name,is_current=1")
     .bind(season.name,season.competition_id,season.official_season_id).run();
-  const seasonRow = await db.prepare("SELECT id FROM seasons WHERE competition_id='wcba' AND official_season_id=?").bind(SEASON_ID).first();
+  const seasonRow = await db.prepare("SELECT id FROM seasons WHERE competition_id=? AND official_season_id=?").bind(COMPETITION_ID,SEASON_ID).first();
   const run = await db.prepare("INSERT INTO sync_runs(source_name,season_id,status,message) VALUES('WCBA official API',?,'running','按 WCBA 页面源码依赖顺序采集原始接口')")
     .bind(seasonRow.id).run();
   const runId = run.meta?.last_row_id;
