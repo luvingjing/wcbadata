@@ -6,7 +6,7 @@ const titleSegment = value => value.replace(/[A-Za-zÀ-ÖØ-öø-ÿ]+/gu, titleT
 export function normalizeRomanizedName(value, isChineseName = false) {
   let raw = String(value ?? "").normalize("NFKC").trim();
   if (!raw) return "";
-  const containsHan = /[\\u3400-\\u9fff]/.test(raw);
+  const containsHan = /[\u3400-\u9fff]/.test(raw);
   if (containsHan) {
     raw = pinyin(raw, { toneType: "none" });
     isChineseName = true;
