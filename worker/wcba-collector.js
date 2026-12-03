@@ -94,8 +94,9 @@ export async function collectWcbaSeason(db) {
   // 1. 官方赛段与当前轮次信息。
   const phaseRes = await safeCapture("phase_menus","match_phase_menus",SCHEDULE_PAGE,{});
   const latestSchedule = await safeCapture("latest_match_schedule","match_lastly_schedule",SCHEDULE_PAGE,{competitionId:COMPETITION_ID});
+  const latestPlayer = await safeCapture("player_latest_match","match_lastly",PLAYER_PAGE,{competitionId:COMPETITION_ID});
   const latestRank = await safeCapture("latest_match","match_lastly",RANK_PAGE,{competitionId:COMPETITION_ID});
-  const phaseId = String(findValue(asData(latestSchedule) || asData(latestRank),["currentPhaseId"]) ??
+  const phaseId = String(findValue(asData(latestPlayer) || asData(latestSchedule) || asData(latestRank),["currentPhaseId"]) ??
     findValue(asArray(asData(phaseRes))[0],["phaseId","id"]) ?? "1");
   const currentRound = findValue(asData(latestSchedule) || asData(latestRank),["currentMatchRound"]);
 
@@ -131,11 +132,13 @@ export async function collectWcbaSeason(db) {
   });
   const playerRounds = findArray(asData(playerMenus),["rounds"]);
   const roundIds = playerRounds
-    .map(round => round?.roundId)
+    .map(round => round?.id)
     .filter(id => id !== undefined && id !== null && String(id) !== "")
     .map(String);
   const roundSta = roundIds.length ? roundIds[0] : "";
   const roundEnd = roundIds.length ? roundIds[roundIds.length-1] : "";
+  results.push({label:"player_round_range",key:"match_menus",ok:roundIds.length>0,roundCount:playerRounds.length,roundSta,roundEnd,
+    ...(roundIds.length ? {} : {error:"matchmenus 未解析到 rounds[].id；不猜测轮次"})});
 
   // 4. WCBA 球员列表。参数及调用顺序按上传的官方 /wcbasjzx 页面源码。
   // 若菜单没有返回真实轮次，保留空值并记录，不猜测轮次。
