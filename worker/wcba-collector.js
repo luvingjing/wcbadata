@@ -240,8 +240,9 @@ export async function collectWcbaSeason(db) {
  * Process a bounded player batch in its own Pages Function invocation.
  * Successful snapshots are reused; failed/missing requests are retried.
  */
-export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId, batchSize = 5, phaseId = "1" }) {
+export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId, batchSize = 5, phaseId = "" }) {
   if (!Array.isArray(playerIds) || !playerIds.length) throw new Error("player_ids 必须是非空数组");
+  if (phaseId === undefined || phaseId === null || String(phaseId).trim() === "") throw new Error("phase_id 必须来自已验证的官方响应；不使用默认轮次");
   if (!Number.isInteger(offset) || offset < 0 || offset >= playerIds.length) throw new Error("offset 超出球员列表范围");
   if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 5) throw new Error("batch_size 必须为 1–5");
   if (!Number.isInteger(Number(runId)) || Number(runId) <= 0) throw new Error("run_id 无效");
