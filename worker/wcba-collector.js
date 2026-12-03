@@ -15,7 +15,7 @@ async function upsertWcbaPlayerProfile(db, payload) {
   await db.prepare("INSERT INTO seasons(name,competition_id,official_season_id,is_current) VALUES(?,?,?,1) ON CONFLICT(competition_id,official_season_id) DO UPDATE SET name=excluded.name,is_current=1").bind("2026-2027","56","2286").run();
   const nameZh = String(info.playerName).trim();
   const latinRaw = String(info.playerNameEn || "").trim();
-  const latin = latinRaw ? normalizeRomanizedName(latinRaw, true) : null;
+  const latin = latinRaw ? normalizeRomanizedName(latinRaw, /[\\u3400-\\u9fff]/.test(nameZh)) : null;
   const positionRaw = String(info.position || "").trim().toUpperCase();
   const position = ({G:"G",F:"F",C:"C",PG:"PG",SG:"SG",SF:"SF",PF:"PF"})[positionRaw] || null;
   const height = Number(info.height), weight = Number(info.weight);
