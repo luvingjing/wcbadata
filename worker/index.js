@@ -14,7 +14,15 @@ const playerPhotoName=(zh,latin)=>{const base=str(zh,120),raw=str(latin,120),suf
 const normalizePosition=v=>{const x=str(v,40).toLowerCase().replace(/[\s_-]/g,"");const map={pg:"PG",pointguard:"PG","组织后卫":"PG","控球后卫":"PG",sg:"SG",shootingguard:"SG","得分后卫":"SG",sf:"SF",smallforward:"SF","小前锋":"SF",pf:"PF",powerforward:"PF","大前锋":"PF",c:"CENTER",center:"CENTER","中锋":"CENTER"};return map[x]||null};
 const normName=v=>str(v,120).toLowerCase().replace(/[\s·•.\-']/g,"");
 
-const admin=(req,env)=>!!env.ADMIN_TOKEN&&req.headers.get("Authorization")==="Bearer "+env.ADMIN_TOKEN;
+const cookieValue=(req,name)=>{const raw=req.headers.get("Cookie")||"";for(const part of raw.split(";")){const i=part.indexOf("=");if(i>0&&part.slice(0,i).trim()===name)return decodeURIComponent(part.slice(i+1).trim())}return ""};
+const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
+const sha256=async value=>hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value)));
+const passwordHash=async(password,salt,iterations=310000)=>{const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);return hex(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new Uint8Array(salt.match(/../g).map(x=>parseInt(x,16))),iterations},key,256))};
+const randomHex=(n=32)=>hex(crypto.getRandomValues(new Uint8Array(n)));
+const sessionCookie=(token,maxAge)=>"wcba_admin_session="+encodeURIComponent(token)+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+maxAge;
+const sameOrigin=req=>{const origin=req.headers.get("Origin");return !origin||origin===new URL(req.url).origin};
+const sessionAdmin=async(req,env)=>{const token=cookieValue(req,"wcba_admin_session");if(!token)return false;const row=await first(env.DB,"SELECT u.id FROM admin_sessions s JOIN admin_users u ON u.id=s.admin_user_id WHERE s.token_hash=? AND s.expires_at>? AND u.is_active=1",[await sha256(token),new Date().toISOString()]);return !!row};
+
 function validateImport(p){
  if(!p||p.schema_version!==1||!p.season||!str(p.season.name)||!str(p.season.competition_id)||!str(p.season.official_season_id))throw new Error("schema_version 必须为 1，且 season.name、competition_id、official_season_id 必填");
  const sourceCode=str(p.source?.code);
@@ -76,8 +84,41 @@ async function buildImportStatements(db,p){
 export default {async fetch(req,env){
  const u=new URL(req.url);if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors(req,env)});
  try{
+  if(u.pathname.startsWith("/api/auth/")){
+   if(u.pathname==="/api/auth/status"&&req.method==="GET"){const row=await first(env.DB,"SELECT COUNT(*) count FROM admin_users");return withCors(json({setupRequired:!Number(row?.count||0)}),req,env)}
+   if(!sameOrigin(req))return withCors(json({error:"请求来源校验失败"},403),req,env);
+   if(u.pathname==="/api/auth/setup"&&req.method==="POST"){
+    const count=await first(env.DB,"SELECT COUNT(*) count FROM admin_users");
+    if(Number(count?.count||0)>0)return withCors(json({error:"管理员账户已初始化"},409),req,env);
+    const b=await req.json().catch(()=>({})),bootstrap=str(b.bootstrap_key,300),username=str(b.username,40),password=typeof b.password==="string"?b.password:"";
+    if(!env.ADMIN_BOOTSTRAP_KEY||bootstrap!==env.ADMIN_BOOTSTRAP_KEY)return withCors(json({error:"初始化密钥不正确"},401),req,env);
+    if(!/^[a-zA-Z0-9_]{4,40}$/.test(username)||password.length<12||password.length>128)return withCors(json({error:"用户名需为 4–40 位字母、数字或下划线，密码需为 12–128 位"},400),req,env);
+    const salt=randomHex(16),hash=await passwordHash(password,salt);
+    try{await env.DB.prepare("INSERT INTO admin_users(username,password_hash,password_salt,password_iterations) VALUES(?,?,?,310000)").bind(username,hash,salt).run()}catch{return withCors(json({error:"管理员账户初始化失败，可能已被创建"},409),req,env)}
+    return withCors(json({ok:true}),req,env)
+   }
+   if(u.pathname==="/api/auth/login"&&req.method==="POST"){
+    const b=await req.json().catch(()=>({})),username=str(b.username,40),password=typeof b.password==="string"?b.password:"";
+    const user=await first(env.DB,"SELECT * FROM admin_users WHERE username=? COLLATE NOCASE AND is_active=1",[username]);
+    const candidate=user?await passwordHash(password,user.password_salt,user.password_iterations):await passwordHash(password,"00000000000000000000000000000000");
+    if(!user||candidate!==user.password_hash)return withCors(json({error:"用户名或密码不正确"},401),req,env);
+    const token=randomHex(32),expires=new Date(Date.now()+7*86400000).toISOString();
+    await env.DB.prepare("INSERT INTO admin_sessions(admin_user_id,token_hash,expires_at) VALUES(?,?,?)").bind(user.id,await sha256(token),expires).run();
+    await env.DB.prepare("UPDATE admin_users SET last_login_at=CURRENT_TIMESTAMP WHERE id=?").bind(user.id).run();
+    const response=withCors(json({ok:true,username:user.username}),req,env);response.headers.set("Set-Cookie",sessionCookie(token,604800));return response
+   }
+   if(u.pathname==="/api/auth/logout"&&req.method==="POST"){
+    const token=cookieValue(req,"wcba_admin_session");if(token)await env.DB.prepare("DELETE FROM admin_sessions WHERE token_hash=?").bind(await sha256(token)).run();
+    const response=withCors(json({ok:true}),req,env);response.headers.set("Set-Cookie",sessionCookie("",0));return response
+   }
+   if(u.pathname==="/api/auth/me"&&req.method==="GET"){
+    const token=cookieValue(req,"wcba_admin_session"),user=token?await first(env.DB,"SELECT u.username FROM admin_sessions s JOIN admin_users u ON u.id=s.admin_user_id WHERE s.token_hash=? AND s.expires_at>? AND u.is_active=1",[await sha256(token),new Date().toISOString()]):null;
+    return withCors(json({authenticated:!!user,username:user?.username||null}),req,env)
+   }
+   return withCors(json({error:"Not found"},404),req,env)
+  }
   if(u.pathname.startsWith("/api/admin/")){
-   if(!admin(req,env))return withCors(json({error:"Unauthorized"},401),req,env);
+   if(!await sessionAdmin(req,env))return withCors(json({error:"Unauthorized"},401),req,env);
    if(u.pathname==="/api/admin/players/suspects"&&req.method==="GET"){
     const rows=await all(env.DB,`SELECT r.id review_id,r.risk_level,r.match_reasons,r.status,
       a.id player_a_id,a.name player_a_name,a.name_zh player_a_name_zh,a.name_latin player_a_name_latin,a.birthday player_a_birthday,a.position player_a_position,a.nationality player_a_nationality,a.official_player_id player_a_official_id,
