@@ -27,6 +27,7 @@ async function upsertWcbaPlayerProfile(db, payload) {
       .bind(String(info.teamId), String(info.teamName).trim()).run();
     const team = await db.prepare("SELECT id FROM teams WHERE official_team_id=?").bind(String(info.teamId)).first();
     teamId = team?.id ?? null;
+    if (teamId) await db.prepare("INSERT OR IGNORE INTO team_seasons(season_id,team_id) SELECT id,? FROM seasons WHERE competition_id='56' AND official_season_id='2286'").bind(teamId).run();
   }
   await db.prepare("INSERT INTO players(official_player_id,name,name_zh,name_latin,profile_status,jersey_number,position,height_cm,weight_kg,birthday,nationality,photo_key,current_team_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(official_player_id) DO UPDATE SET name=excluded.name,name_zh=excluded.name_zh,name_latin=COALESCE(NULLIF(excluded.name_latin,''),players.name_latin),profile_status='complete',jersey_number=excluded.jersey_number,position=COALESCE(excluded.position,players.position),height_cm=COALESCE(excluded.height_cm,players.height_cm),weight_kg=COALESCE(excluded.weight_kg,players.weight_kg),birthday=COALESCE(excluded.birthday,players.birthday),nationality=COALESCE(excluded.nationality,players.nationality),current_team_id=COALESCE(excluded.current_team_id,players.current_team_id),updated_at=CURRENT_TIMESTAMP")
     .bind(externalId,nameZh,nameZh,latin,"complete",String(info.jersey || "").trim() || null,position,heightCm,weightKg,birthday,nationality,null,teamId).run();
