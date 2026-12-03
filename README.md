@@ -1,44 +1,53 @@
 # WCBA Stats
 
-轻量级 WCBA 联赛数据平台。Pages 托管静态前端与媒体文件，Workers 提供 API，单个 D1 保存所有赛季的结构化数据。媒体文件由 GitHub 仓库管理，不依赖 R2。
+WCBA 联赛数据平台。采用**单个 Cloudflare Pages 项目 + Pages Functions + 单个 D1 数据库**，不创建独立 Cloudflare Worker。
 
-## 技术栈
+## 架构
 
-- 前端：原生 HTML / CSS / JavaScript，无构建步骤
-- API 与受保护的数据导入：Cloudflare Workers
-- 数据库：Cloudflare D1
-- 媒体文件：GitHub 仓库 `assets/images/`，由 Cloudflare Pages 直接提供
-- 静态托管：Cloudflare Pages
+- 前端：原生 HTML / CSS / JavaScript，由 Cloudflare Pages 托管。
+- 后端 API：Cloudflare Pages Functions，入口为 `functions/api/[[path]].js`。
+- API 实现：复用 `worker/index.js` 中的请求处理逻辑；该文件只是共享模块，不单独部署为 Worker。
+- 数据库：Cloudflare D1，绑定名 `DB`，数据库 `wcba-db`。
+- 媒体文件：GitHub 仓库 `assets/images/`，由 Pages 提供。
 
 ## 目录
 
-- `index.html`、`admin.html`、`assets/`：Pages 前端与管理页
-- `worker/index.js`：Worker API、JSON 导入
-- `migrations/`：D1 数据库迁移
-- `docs/import-format.md`：标准 JSON 导入格式
-- `docs/data-model.md`：数据模型和容量策略
+- `index.html`、`admin.html`、`assets/`：前端和管理页。
+- `functions/api/[[path]].js`：Pages Functions API 路由入口。
+- `worker/index.js`：API 处理逻辑模块，不作为独立 Worker 部署。
+- `worker/wcba-source.js`、`worker/wcba-collector.js`：WCBA 官方接口适配器与原始采集器。
+- `migrations/`：D1 迁移文件。
 
-## 初始化顺序
+## Pages 配置
 
-1. 在 Cloudflare 创建 D1 数据库 `wcba-db`。无需创建 R2。
-2. 将 D1 的 `database_id` 写入 `wrangler.toml`。
-3. 执行 `npx wrangler d1 migrations apply wcba-db --remote`。
-4. 在 Worker 设置 Secret：`npx wrangler secret put ADMIN_TOKEN`，输入一段足够长的随机密钥；不要提交到仓库。
-5. 执行 `npx wrangler deploy`，确认 `/api/health` 返回正常。
-6. Pages 连接本仓库，生产分支 `main`，构建命令留空，输出目录 `/`。
-7. 在 Pages 的 `assets/app.js` 中配置 Worker API URL（若 Pages 与 Worker 不同域名）；自定义域名跨域时，将 Pages Origin 配入 Worker 的 `ALLOWED_ORIGIN`。
-8. 打开 `/admin.html`，输入同一个 `ADMIN_TOKEN`，验证后导入标准 JSON。
+仓库根目录的 `wrangler.toml` 已改为 Pages 配置，项目名为 `wcbadata`，静态输出目录为仓库根目录 `.`，并声明 D1 绑定 `DB`。Cloudflare Pages 项目需要连接 GitHub 仓库 `luvingjing/wcbadata` 的 `main` 分支。无需创建 `wcba-api` Worker。
+
+Pages 项目的 D1 绑定应为：
+
+- Variable name：`DB`
+- D1 database：`wcba-db`
+
+Pages 项目还需要设置 Secret `ADMIN_TOKEN`。管理员在 `/admin.html` 输入同一密钥；密钥不要提交到 GitHub，也不要发给他人。
+
+## 数据库迁移
+
+按顺序应用：
+
+1. `migrations/0001_init.sql`
+2. `migrations/0002_data_quality.sql`
+3. `migrations/0003_player_identity.sql`
+4. `migrations/0004_raw_api_payloads.sql`
+
+不要跳过前面的迁移。迁移完成后访问 `/api/health`，应返回 `ok: true`、`database: true`、`migrationsReady: true`。
+
+## WCBA 数据来源约束
+
+仅允许中国篮协官网 WCBA 页面：HTTPS 的 `cba.net.cn/wcba...` 或 `www.cba.net.cn/wcba...`，且赛事 ID 固定为 `competitionId=56)。2026—2027 赛季 ID 为 `2286`。禁止使用男子 CBA、NBL 或其他联赛数据。
+
+当前采集器只保存经接口返回的原始 JSON 和摘要到 `raw_api_snapshots`，不等于已经完成标准化数据入库。必须先验证真实接口响应和字段映射，再将数据写入球队、球员、比赛及统计表。
 
 ## API
 
-公开读取：`GET /api/health`、`/api/seasons`、`/api/summary?seasonId=`、`/api/schedule?seasonId=`、`/api/standings?seasonId=`、`/api/teams?seasonId=`、`/api/players?seasonId=`、`/api/rankings?seasonId=&category=pts`、详情 `/api/matches/:id`、`/api/teams/:id`、`/api/players/:id`。
+公开读取：`GET /api/health`、`/api/seasons`、`/api/summary?seasonId=`、`/api/schedule?seasonId=`、`/api/standings?seasonId=`、`/api/teams?seasonId=`、`/api/players?seasonId=`、`/api/rankings?seasonId=&category=pts`。
 
-管理员 API 均要求 `Authorization: Bearer <ADMIN_TOKEN>`：`GET /api/admin/status`、`POST /api/admin/import`。管理页面不会把密钥保存到本地存储。
-
-## 数据采集状态
-
-已实现标准 JSON 导入；图片与 Logo 由 GitHub Pages 提供。**尚未启用自动抓取**。此前从页面源码识别的接口路径还没有经过真实 JSON 响应验证，尤其球员单场技术统计来源尚未确认。不能仅凭接口名称推断字段并写入正式数据库。先验证真实响应，再增加对应采集适配器。
-
-## 自动部署
-
-Pages 可连接 GitHub 的 `main` 分支，提交后自动部署静态页面。Worker 可在 Cloudflare Workers Builds 中连接同一仓库并配置构建部署；若使用 Wrangler/GitHub Actions，则需在 GitHub Secrets 配置最小权限 Cloudflare 凭据。D1 创建和绑定只需配置一次，不随普通代码更新重建。
+管理 API 使用 `Authorization: Bearer <ADMIN_TOKEN>`。管理页面不会将密钥保存到浏览器本地存储。
