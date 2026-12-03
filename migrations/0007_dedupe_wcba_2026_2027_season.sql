@@ -13,13 +13,15 @@ JOIN seasons canonical
     SELECT candidate.id
     FROM seasons candidate
     WHERE candidate.name = duplicate.name
+      AND candidate.competition_id IN ('wcba','56')
     ORDER BY
       CASE WHEN candidate.competition_id = '56'
              AND candidate.official_season_id = '2286' THEN 0 ELSE 1 END,
       candidate.id ASC
     LIMIT 1
   )
-WHERE duplicate.name = '2026-2027'
+WHERE duplicate.competition_id IN ('wcba','56')
+  AND duplicate.name <> ''
   AND duplicate.id <> canonical.id;
 
 INSERT OR IGNORE INTO team_seasons(season_id, team_id)
@@ -78,3 +80,9 @@ DELETE FROM player_rankings WHERE season_id IN (SELECT old_id FROM _season_merge
 DELETE FROM seasons WHERE id IN (SELECT old_id FROM _season_merge_map);
 
 DROP TABLE _season_merge_map;
+
+-- A WCBA season name may exist only once, even if an older writer uses
+-- the legacy competition_id='wcba' instead of the official ID '56'.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_wcba_season_name
+ON seasons(name)
+WHERE competition_id IN ('wcba','56');
