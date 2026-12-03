@@ -1,88 +1,167 @@
 import { probeWcbaEndpoint } from "./wcba-source.js";
 
-const SOURCES = [
-  ["phase_menus","match_phase_menus","https://www.cba.net.cn/wcbasjzx/index.jhtml?competitionId=56&seasonId=2286",{}],
-  ["match_menus","match_menus","https://www.cba.net.cn/wcbascsg/index.jhtml?competitionId=56&seasonId=2286",{}],
-  ["latest_matches","match_lastly","https://www.cba.net.cn/wcbascsg/index.jhtml?competitionId=56&seasonId=2286",{}],
-  ["schedule_latest","match_lastly_schedule","https://www.cba.net.cn/wcbascsg/index.jhtml?competitionId=56&seasonId=2286",{}],
-  ["schedules","schedules","https://www.cba.net.cn/wcbascsg/index.jhtml?competitionId=56&seasonId=2286",{}],
-  ["players","player_basic","https://www.cba.net.cn/wcbasjzx/index.jhtml?competitionId=56&seasonId=2286",{size:100}],
-  ["team_standings","team_rank_wcba","https://www.cba.net.cn/wcbapxb/index.jhtml?competitionId=56&seasonId=2286",{}],
-  ["team_rank_extra","team_rank_extra","https://www.cba.net.cn/wcbapxb/index.jhtml?competitionId=56&seasonId=2286",{}],
-  ["home_rank","team_rank_home","https://www.cba.net.cn/wcbasy/index.jhtml?competitionId=56&seasonId=2286",{}]
-];
+const SEASON_ID = "2286";
+const COMPETITION_ID = "56";
+const SCHEDULE_PAGE = "https://www.cba.net.cn/wcbascsg/index.jhtml?competitionId=56&seasonId=2286";
+const PLAYER_PAGE = "https://www.cba.net.cn/wcbasjzx/index.jhtml?competitionId=56&seasonId=2286";
+const RANK_PAGE = "https://www.cba.net.cn/wcbapxb/index.jhtml?competitionId=56&seasonId=2286";
 
-const detectArrayCount = (value, depth=0) => {
-  if (depth>6 || value==null) return 0;
-  if (Array.isArray(value)) return value.length;
-  if (typeof value!=="object") return 0;
-  let best=0;
-  for (const [key,item] of Object.entries(value)) {
-    if (["list","rows","records","result","data","items","playerList","matchList"].includes(key) || Array.isArray(item)) best=Math.max(best,detectArrayCount(item,depth+1));
-    else if (item && typeof item==="object") best=Math.max(best,detectArrayCount(item,depth+1));
+const asData = (r) => r?.data ?? null;
+const asArray = (v) => Array.isArray(v) ? v : [];
+const findArray = (v, keys, depth=0) => {
+  if (depth > 5 || v == null || typeof v !== "object") return [];
+  if (Array.isArray(v)) return v;
+  for (const k of keys) if (Array.isArray(v[k])) return v[k];
+  for (const x of Object.values(v)) {
+    const got = findArray(x, keys, depth+1);
+    if (got.length) return got;
   }
-  return best;
+  return [];
 };
-
+const findValue = (v, keys, depth=0) => {
+  if (depth > 5 || v == null || typeof v !== "object") return undefined;
+  for (const k of keys) if (v[k] !== undefined && v[k] !== null && v[k] !== "") return v[k];
+  for (const x of Object.values(v)) {
+    const got = findValue(x, keys, depth+1);
+    if (got !== undefined) return got;
+  }
+  return undefined;
+};
+const countArrays = (v, depth=0) => {
+  if (depth > 6 || v == null) return 0;
+  if (Array.isArray(v)) return v.length;
+  if (typeof v !== "object") return 0;
+  let n=0;
+  for (const x of Object.values(v)) n += countArrays(x,depth+1);
+  return n;
+};
 const sha256 = async (value) => {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join("");
 };
 
 export async function collectWcbaSeason(db) {
-  const season = {name:"2026-2027赛季",competition_id:"wcba",official_season_id:"2286"};
+  const season = {name:"2026-2027赛季",competition_id:"wcba",official_season_id:SEASON_ID};
   await db.prepare("INSERT INTO seasons(name,competition_id,official_season_id,is_current) VALUES(?,?,?,1) ON CONFLICT(competition_id,official_season_id) DO UPDATE SET name=excluded.name,is_current=1")
     .bind(season.name,season.competition_id,season.official_season_id).run();
-  const seasonRow = await db.prepare("SELECT id FROM seasons WHERE competition_id='wcba' AND official_season_id='2286'").first();
-  const run = await db.prepare("INSERT INTO sync_runs(source_name,season_id,status,message) VALUES('WCBA official API',?,'running','开始采集 2026-2027 赛季原始接口响应')")
+  const seasonRow = await db.prepare("SELECT id FROM seasons WHERE competition_id='wcba' AND official_season_id=?").bind(SEASON_ID).first();
+  const run = await db.prepare("INSERT INTO sync_runs(source_name,season_id,status,message) VALUES('WCBA official API',?,'running','按 WCBA 页面源码依赖顺序采集原始接口')")
     .bind(seasonRow.id).run();
   const runId = run.meta?.last_row_id;
   const results = [];
-  let read=0, written=0, errors=0, duplicates=0;
+  let recordsDetected=0, snapshotsSaved=0, duplicates=0, errors=0;
 
-  for (const [label,key,sourcePage,params] of SOURCES) {
-    const pageLimit = key==="player_basic" ? 20 : 1;
-    for (let page=1; page<=pageLimit; page++) {
-      const requestParams = key==="player_basic" ? {...params,page} : params;
-      try {
-        const result = await probeWcbaEndpoint({key,params:{seasonId:"2286",...requestParams},sourcePage});
-        const raw = result.jsonValid ? JSON.stringify(result.data) : JSON.stringify({nonJsonResponse:result.rawBody.slice(0,100000)});
-        if (raw.length>900000) throw new Error("响应超过 D1 单条安全存储限制，未保存");
-        const digest = await sha256(raw);
-        const requestJson = JSON.stringify({seasonId:"2286",...requestParams});
-        const existing = await db.prepare("SELECT id FROM raw_api_snapshots WHERE endpoint=? AND request_params=? AND response_sha256=? LIMIT 1")
-          .bind(result.endpoint,requestJson,digest).first();
-        let snapshotId = existing?.id ?? null;
-        if (existing) {
-          duplicates++;
-        } else {
-          const parseStatus = result.ok ? "captured" : "http_error";
-          const message = result.ok
-            ? "WCBA 原始响应已保存；待字段映射"
-            : "HTTP "+result.httpStatus+"；JSON有效="+result.jsonValid+"；已保存响应供诊断";
-          const ins = await db.prepare("INSERT INTO raw_api_snapshots(endpoint,request_params,object_key,response_sha256,parse_status,parse_message,raw_json) VALUES(?,?,?,?,?,?,?)")
-            .bind(result.endpoint,requestJson,"d1-json:"+label+(key==="player_basic"?":page:"+page:""),digest,parseStatus,message,raw).run();
-          snapshotId = ins.meta?.last_row_id;
-          written++;
-        }
-        if (!result.ok) {
-          errors++;
-          results.push({key,label,page:key==="player_basic"?page:undefined,ok:false,httpStatus:result.httpStatus,jsonValid:result.jsonValid,error:"官方接口 HTTP "+result.httpStatus+"；响应已保存用于诊断",snapshotId,duplicate:!!existing,responsePreview:result.rawBody.slice(0,500)});
-          break;
-        }
-        const count = detectArrayCount(result.data);
-        read += count;
-        results.push({key,label,page:key==="player_basic"?page:undefined,ok:true,httpStatus:result.httpStatus,recordsDetected:count,snapshotId,duplicate:!!existing,bytes:raw.length});
-        if (key!=="player_basic" || count===0 || count<100) break;
-      } catch (e) {
-        errors++;
-        results.push({key,label,page:key==="player_basic"?page:undefined,ok:false,error:String(e?.message||e).slice(0,300)});
-        break;
+  async function capture(label,key,sourcePage,params={}) {
+    const p = {...params};
+    if (!["match_scores","match_team_data","match_score_process"].includes(key) && p.seasonId === undefined) p.seasonId=SEASON_ID;
+    const result = await probeWcbaEndpoint({key,params:p,sourcePage});
+    const raw = result.jsonValid ? JSON.stringify(result.data) : JSON.stringify({nonJsonResponse:result.rawBody.slice(0,100000)});
+    if (raw.length > 900000) throw new Error("响应超过 D1 单条安全存储限制，未保存");
+    const digest = await sha256(raw);
+    const requestJson = JSON.stringify(p);
+    const existing = await db.prepare("SELECT id FROM raw_api_snapshots WHERE endpoint=? AND request_params=? AND response_sha256=? LIMIT 1")
+      .bind(result.endpoint,requestJson,digest).first();
+    let snapshotId = existing?.id ?? null;
+    if (existing) duplicates++;
+    else {
+      const parseStatus = result.ok ? "captured" : "http_error";
+      const message = result.ok ? "WCBA 原始响应已保存；待字段映射" : "HTTP "+result.httpStatus+"；业务状态="+String(result.data?.status)+"；响应已保存供诊断";
+      const ins = await db.prepare("INSERT INTO raw_api_snapshots(endpoint,request_params,object_key,response_sha256,parse_status,parse_message,raw_json) VALUES(?,?,?,?,?,?,?)")
+        .bind(result.endpoint,requestJson,"d1-json:"+label,digest,parseStatus,message,raw).run();
+      snapshotId=ins.meta?.last_row_id;
+      snapshotsSaved++;
+    }
+    const count = result.ok ? countArrays(result.data) : 0;
+    recordsDetected += count;
+    const item = {label,key,ok:result.ok,httpStatus:result.httpStatus,apiStatus:result.data?.status,recordsDetected:count,snapshotId,duplicate:!!existing};
+    if (!result.ok) {
+      errors++;
+      item.error = "接口未成功："+(result.data?.message || result.rawBody.slice(0,240) || "未知错误");
+    }
+    results.push(item);
+    return { ...result, snapshotId, count };
+  }
+
+  async function safeCapture(label,key,page,params) {
+    try { return await capture(label,key,page,params); }
+    catch(e) {
+      errors++;
+      results.push({label,key,ok:false,error:String(e?.message||e).slice(0,300)});
+      return null;
+    }
+  }
+
+  // 1. 官方赛段与当前轮次信息。
+  const phaseRes = await safeCapture("phase_menus","match_phase_menus",SCHEDULE_PAGE,{});
+  const latestSchedule = await safeCapture("latest_match_schedule","match_lastly_schedule",SCHEDULE_PAGE,{competitionId:COMPETITION_ID});
+  const latestRank = await safeCapture("latest_match","match_lastly",RANK_PAGE,{competitionId:COMPETITION_ID});
+  const phaseId = String(findValue(asData(latestSchedule) || asData(latestRank),["currentPhaseId"]) ??
+    findValue(asArray(asData(phaseRes))[0],["phaseId","id"]) ?? "1");
+  const currentRound = findValue(asData(latestSchedule) || asData(latestRank),["currentMatchRound"]);
+
+  // 2. 赛程菜单。第19轮必须从官方 rounds 中按 roundName 匹配 roundId。
+  const scheduleMenus = await safeCapture("schedule_menus","schedule_menus",SCHEDULE_PAGE,{competitionId:COMPETITION_ID,phaseId});
+  const scheduleData = asData(scheduleMenus);
+  const rounds = findArray(scheduleData,["rounds"]);
+  const round19 = rounds.find(x => String(x.roundName).replace(/第|轮/g,"").trim()==="19");
+  let scheduleResults = [];
+  if (round19?.roundId !== undefined) {
+    const r = await safeCapture("schedule_round_19","schedules",SCHEDULE_PAGE,{competitionId:COMPETITION_ID,phaseId,roundId:String(round19.roundId)});
+    if (r) scheduleResults = findArray(asData(r),["list","rows","records","matches","matchList"]);
+  } else {
+    errors++;
+    results.push({label:"schedule_round_19",key:"schedules",ok:false,error:"官方轮次菜单中未找到 roundName=19；未猜测 roundId"});
+  }
+
+  // 3. WCBA 球员列表。该页面源码要求完整传入筛选参数；空字符串代表全部球队/位置/轮次。
+  const playersRes = await safeCapture("players_page_1","player_basic",PLAYER_PAGE,{
+    competitionId:COMPETITION_ID,phaseId,teamId:"",foreign:"0",position:"",
+    roundSta:"",roundEnd:"",countType:"1",page:"1",size:"10",sort:"pts"
+  });
+  const playerRows = findArray(asData(playersRes),["list","rows","records","players","data"]);
+  const playerIds = [...new Set(playerRows.map(x=>x.playerId ?? x.id).filter(x=>x!==undefined && x!==null).map(String))].slice(0,30);
+
+  // 4. 球员详情及赛季统计：只处理列表接口实际返回的球员 ID，不生成或猜测 ID。
+  for (const playerId of playerIds) {
+    const playerSource = "https://www.cba.net.cn/wcbaqyzhsj/index.jhtml?competitionId=56&seasonId=2286&playerId="+encodeURIComponent(playerId);
+    await safeCapture("player_header_"+playerId,"player_header",playerSource,{seasonId:SEASON_ID,playerId});
+    for (const dataType of ["1","2"]) {
+      const countTypes = dataType==="1" ? ["0","1","2"] : ["1"];
+      for (const countType of countTypes) {
+        await safeCapture("player_stats_"+playerId+"_d"+dataType+"_c"+countType,"player_statistics",playerSource,{
+          seasonId:SEASON_ID,phaseId,playerId,dataType,countType
+        });
       }
     }
   }
-  const status=errors===0?"completed":written>0?"partial":"failed";
+
+  // 5. 球队排名使用官方最新赛程/比赛返回的 currentMatchRound。
+  if (currentRound !== undefined) {
+    await safeCapture("team_standings","team_rank_wcba",RANK_PAGE,{competitionId:COMPETITION_ID,round:String(currentRound)});
+  } else {
+    errors++;
+    results.push({label:"team_standings",key:"team_rank_wcba",ok:false,error:"官方最新比赛响应没有 currentMatchRound；未猜测 round"});
+  }
+  await safeCapture("team_rank_extra","team_rank_extra",RANK_PAGE,{});
+  await safeCapture("home_rank","team_rank_home",RANK_PAGE,{competitionId:COMPETITION_ID});
+
+  // 6. 比赛详情三个接口从已返回的第19轮比赛中提取真实 matchId/gameId。
+  const games = scheduleResults.slice(0,10);
+  for (const game of games) {
+    const matchId = game.matchId ?? game.id;
+    const gameId = game.gameId;
+    if (matchId === undefined || gameId === undefined) continue;
+    const detailPage = "https://www.cba.net.cn/wcbascsgqdsj/index.jhtml?gameId="+encodeURIComponent(gameId)+
+      "&matchId="+encodeURIComponent(matchId)+"&seasonId=2286&competitionId=56";
+    await safeCapture("match_scores_"+gameId,"match_scores",detailPage,{matchId:String(matchId),gameId:String(gameId)});
+    await safeCapture("match_team_data_"+gameId,"match_team_data",detailPage,{gameId:String(gameId)});
+    await safeCapture("match_score_process_"+gameId,"match_score_process",detailPage,{gameId:String(gameId)});
+  }
+
+  const status = errors===0 ? "completed" : snapshotsSaved>0 ? "partial" : "failed";
   await db.prepare("UPDATE sync_runs SET status=?,records_read=?,records_written=?,message=?,finished_at=CURRENT_TIMESTAMP WHERE id=?")
-    .bind(status,read,written,JSON.stringify({results,duplicates}).slice(0,4000),runId).run();
-  return {season,runId,status,recordsDetected:read,snapshotsSaved:written,duplicates,errors,results};
+    .bind(status,recordsDetected,snapshotsSaved,JSON.stringify({results,duplicates,phaseId,currentRound,round19:round19?.roundId ?? null,playerIds}).slice(0,4000),runId).run();
+  return {season,runId,status,recordsDetected,snapshotsSaved,duplicates,errors,phaseId,currentRound,
+    round19:round19 ? {roundName:round19.roundName,roundId:round19.roundId} : null,
+    playerIdsCollected:playerIds.length,results};
 }
