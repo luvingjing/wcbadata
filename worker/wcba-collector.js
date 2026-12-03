@@ -99,18 +99,21 @@ export async function collectWcbaSeason(db) {
     findValue(asArray(asData(phaseRes))[0],["phaseId","id"]) ?? "1");
   const currentRound = findValue(asData(latestSchedule) || asData(latestRank),["currentMatchRound"]);
 
-  // 2. 赛程菜单。第19轮必须从官方 rounds 中按 roundName 匹配 roundId。
+  // 2. 赛程菜单。官方接口若要求 roundId，仅将它作为技术分页/筛选参数；
+  // 遍历菜单中的所有真实 roundId 汇总比赛，前台展示按日期，不展示官方轮次。
   const scheduleMenus = await safeCapture("schedule_menus","schedule_menus",SCHEDULE_PAGE,{competitionId:COMPETITION_ID,phaseId});
   const scheduleData = asData(scheduleMenus);
   const rounds = findArray(scheduleData,["rounds"]);
-  const round19 = rounds.find(x => String(x.roundName).replace(/第|轮/g,"").trim()==="19");
   let scheduleResults = [];
-  if (round19?.roundId !== undefined) {
-    const r = await safeCapture("schedule_round_19","schedules",SCHEDULE_PAGE,{competitionId:COMPETITION_ID,phaseId,roundId:String(round19.roundId)});
-    if (r) scheduleResults = findArray(asData(r),["list","rows","records","matches","matchList"]);
+  if (rounds.length) {
+    for (const round of rounds) {
+      if (round?.roundId === undefined || round?.roundId === null) continue;
+      const r = await safeCapture("schedule_round_"+String(round.roundId),"schedules",SCHEDULE_PAGE,{competitionId:COMPETITION_ID,phaseId,roundId:String(round.roundId)});
+      if (r) scheduleResults.push(...findArray(asData(r),["list","rows","records","matches","matchList"]));
+    }
   } else {
     errors++;
-    results.push({label:"schedule_round_19",key:"schedules",ok:false,error:"官方轮次菜单中未找到 roundName=19；未猜测 roundId"});
+    results.push({label:"schedules",key:"schedules",ok:false,error:"官方赛程菜单未返回可用轮次 ID；未猜测参数"});
   }
 
   // 3. WCBA 球员列表。该页面源码要求完整传入筛选参数；空字符串代表全部球队/位置/轮次。
@@ -160,8 +163,8 @@ export async function collectWcbaSeason(db) {
 
   const status = errors===0 ? "completed" : snapshotsSaved>0 ? "partial" : "failed";
   await db.prepare("UPDATE sync_runs SET status=?,records_read=?,records_written=?,message=?,finished_at=CURRENT_TIMESTAMP WHERE id=?")
-    .bind(status,recordsDetected,snapshotsSaved,JSON.stringify({results,duplicates,phaseId,currentRound,round19:round19?.roundId ?? null,playerIds}).slice(0,4000),runId).run();
+    .bind(status,recordsDetected,snapshotsSaved,JSON.stringify({results,duplicates,phaseId,currentRound,scheduleRounds:rounds.length,playerIds}).slice(0,4000),runId).run();
   return {season,runId,status,recordsDetected,snapshotsSaved,duplicates,errors,phaseId,currentRound,
-    round19:round19 ? {roundName:round19.roundName,roundId:round19.roundId} : null,
+    scheduleRoundsCollected:rounds.length,
     playerIdsCollected:playerIds.length,results};
 }
