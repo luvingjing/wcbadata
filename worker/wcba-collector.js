@@ -1,5 +1,6 @@
 import { normalizeRomanizedName } from "./name-normalizer.js";
 import { normalizePosition } from "./position-normalizer.js";
+import { normalizePosition } from "./position-normalizer.js";
 import { probeWcbaEndpoint } from "./wcba-source.js";
 
 const SEASON_ID = "2286";
@@ -58,14 +59,15 @@ export async function backfillWcbaPlayerProfiles(db, limit = 200) {
       errors.push({ snapshotId: row.id, error: String(e?.message || e).slice(0,180) });
     }
   }
-  const existingNames = await db.prepare("SELECT p.id,p.name,p.name_zh,p.name_latin,p.nationality FROM players p WHERE EXISTS(SELECT 1 FROM player_external_ids e WHERE e.player_id=p.id AND e.source='wcba') AND (COALESCE(p.name_latin,'')<>'' OR COALESCE(p.name_zh,'')<>'')").all();
+  const existingNames = await db.prepare("SELECT p.id,p.name,p.name_zh,p.name_latin,p.nationality,p.position FROM players p WHERE EXISTS(SELECT 1 FROM player_external_ids e WHERE e.player_id=p.id AND e.source='wcba') AND (COALESCE(p.name_latin,'')<>'' OR COALESCE(p.name_zh,'')<>'')").all();
   let namesNormalized = 0;
   for (const p of existingNames.results || []) {
     const isChinesePlayer = /中国|china|chinese/i.test(String(p.nationality || "")) || (!p.nationality && !!p.name_zh);
     const latin = normalizeRomanizedName(p.name_latin || p.name_zh, isChinesePlayer);
     const display = p.name_zh || latin;
-    if (latin !== p.name_latin || (display && display !== p.name)) {
-      await db.prepare("UPDATE players SET name_latin=?,name=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(latin,display,p.id).run();
+    const position = normalizePosition(p.position);
+    if (latin !== p.name_latin || (display && display !== p.name) || (position && position !== p.position)) {
+      await db.prepare("UPDATE players SET name_latin=?,name=?,position=COALESCE(?,position),updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(latin,display,position,p.id).run();
       namesNormalized++;
     }
   }
