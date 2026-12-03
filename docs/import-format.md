@@ -115,3 +115,11 @@ Worker 管理接口（均要求 `Authorization: Bearer ADMIN_TOKEN`）：
 ```
 
 已重新逐份核对用户提供的五份 `.mht` 页面源码：页面调用均使用 jQuery `$.getJSON`（即 GET 请求并期望 JSON 响应）。`playerbasicpage` 源码明确包含 `size`、`sort` 参数；赛程赛果源码明确包含 `/cbamatch/games/lastlymatchschedule`，因此现已纳入登记。适配器只允许固定的官方 API 主机、这些 WCBA 页面源码中出现的接口路径和各自参数；来源页面必须是 HTTPS 的 `cba.net.cn/wcba...` 页面且 `competitionId=56`。对于源码中出现的通用排名分支 `/cbamatch/rank/teamrankfirst`，不纳入适配器，只保留 WCBA 专用 `/cbamatch/rank/teamrankfirstwcba`。接受的接口请求会自动固定赛事 ID（适用时）。接口响应目前由 probe 原样返回用于结构核验，**不会自动写入 D1**。完成响应字段映射、分页和赛季/比赛/球员 ID 关系核验后，才可以接入正式导入，避免未经核实的数据污染数据库。
+
+
+## 2026-2027 赛季原始采集器
+
+- 固定 WCBA 官方赛季 ID：`2286`，赛事 ID：`56`。来源页面均为 `https://www.cba.net.cn/wcba...`。
+- 管理接口 `POST /api/admin/wcba/collect` 会采集赛段菜单、赛程菜单、最近比赛、最近赛程、赛程列表、球员基础资料、WCBA 球队排名及相关榜单接口，并把原始 JSON 响应和 SHA-256 摘要写入 D1 的 `raw_api_snapshots`。
+- 该阶段只保存原始响应，不会猜测字段或把未经映射的数据写入比赛/球员统计表。字段映射完成后再做标准化入库。
+- 需先应用 `0004_raw_api_payloads.sql` 迁移并部署 Worker，再由已授权管理员触发采集。前端通过 `/api/sync-status` 显示最近一次采集状态。
