@@ -12,5 +12,6 @@ migrations_dir = "migrations"
 binding = "MEDIA"
 bucket_name = "wcba-media"
 
-[triggers]
-crons = ["17 * * * *"]
+[vars]
+# Optional: exact Pages custom domain origin. pages.dev origins are allowed by default.
+ALLOWED_ORIGIN = ""
