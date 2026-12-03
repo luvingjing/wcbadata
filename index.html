@@ -1,18 +1,46 @@
-
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="zh-CN">
 <head>
-<meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge">
-<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="https://gghoop.com/favicon.ico"><title>CBA数据</title>
-<link href="https://cdn.jsdelivr.net/gh/ziliudi/wcbadata/css/1.css" 
-rel="prefetch"><link href="https://cdn.jsdelivr.net/gh/ziliudi/wcbadata/js/1.js" 
-rel="prefetch"><link href="https://cdn.jsdelivr.net/gh/ziliudi/wcbadata/css/2.css" 
-rel="preload" as="style"><link href="https://cdn.jsdelivr.net/gh/ziliudi/wcbadata/css/3.css" 
-rel="preload" as="style"><link href="https://cdn.jsdelivr.net/gh/ziliudi/wcbadata/js/2.js" 
-rel="preload" as="script"><link href="https://cdn.jsdelivr.net/gh/ziliudi/wcbadata/js/3.js" 
-rel="preload" as="script"><link href="https://cdn.jsdelivr.net/gh/ziliudi/wcbadata/css/4.css" 
-rel="stylesheet"><link href="https://cdn.jsdelivr.net/gh/ziliudi/wcbadata/css/5.css" rel="stylesheet">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <meta name="description" content="WCBA Stats - 中国女子篮球联赛数据平台">
+  <title>WCBA Stats · 女篮数据</title>
+  <link rel="stylesheet" href="/assets/style.css">
 </head>
-<body><noscript><strong>We're sorry but CBAdata doesn't work properly without JavaScript enabled. Please enable it to continue.</strong></noscript><div id="app"></div>
-<script src="https://cdn.jsdelivr.net/gh/ziliudi/wcbadata/js/4.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/ziliudi/wcbadata/js/5.js"></script></body></html>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="WCBA Stats 首页"><span class="brand-mark">W</span><span>WCBA<span class="muted">STATS</span></span></a>
+    <nav><a class="active" href="#overview">数据总览</a><a href="#schedule">赛程</a><a href="#standings">积分榜</a><a href="#players">球员</a></nav>
+    <span class="season-wrap"><select id="seasonSelect" aria-label="选择赛季"><option value="">选择赛季</option></select></span>
+  </header>
+  <main>
+    <section class="hero" id="overview">
+      <div><p class="eyebrow">WOMEN'S CHINESE BASKETBALL ASSOCIATION</p><h1>每一场比赛，<span>都有数据。</span></h1><p class="sub">WCBA 联赛数据档案 · 赛程、球队、球员与比赛统计</p></div>
+      <div class="hero-side"><span class="live-dot"></span><span id="dataStatus">数据源待接入</span><small id="updatedAt">等待首次数据导入</small></div>
+    </section>
+    <section class="metrics">
+      <article><span>比赛场次</span><strong id="matchCount">—</strong><small>当前赛季</small></article>
+      <article><span>参赛球队</span><strong id="teamCount">—</strong><small>当前赛季</small></article>
+      <article><span>球员档案</span><strong id="playerCount">—</strong><small>当前赛季</small></article>
+      <article><span>数据状态</span><strong class="status-text">待接入</strong><small>官方接口验证中</small></article>
+    </section>
+    <section class="section-grid">
+      <section class="panel schedule-panel" id="schedule">
+        <div class="panel-head"><div><p class="eyebrow">MATCH CENTER</p><h2>赛程与赛果</h2></div><span class="pill">最近比赛</span></div>
+        <div class="table-scroll"><table><thead><tr><th>日期</th><th>主队</th><th>比分</th><th>客队</th><th>状态</th></tr></thead><tbody id="scheduleBody"><tr><td colspan="5" class="empty">尚无已验证的比赛数据</td></tr></tbody></table></div>
+      </section>
+      <section class="panel standings-panel" id="standings">
+        <div class="panel-head"><div><p class="eyebrow">LEAGUE TABLE</p><h2>积分榜</h2></div><span class="pill">常规赛</span></div>
+        <div id="standingsList" class="empty-block">等待导入球队排名数据</div>
+      </section>
+    </section>
+    <section class="panel players-panel" id="players">
+      <div class="panel-head"><div><p class="eyebrow">PLAYER INDEX</p><h2>球员数据</h2></div><label class="search"><span>⌕</span><input id="playerSearch" type="search" placeholder="搜索球员姓名" autocomplete="off"></label></div>
+      <div id="playerList" class="player-grid"><div class="empty-block">球员档案尚未导入</div></div>
+    </section>
+    <footer><span>WCBA STATS</span><span>数据仅在官方来源验证后更新 · <a href="https://www.cba.net.cn/" target="_blank" rel="noreferrer">WCBA 官方网站 ↗</a></span></footer>
+  </main>
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

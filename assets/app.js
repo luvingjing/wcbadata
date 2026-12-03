@@ -1,0 +1,58 @@
+// Set this to the deployed Worker URL, e.g. https://wcba-api.<account>.workers.dev
+const API_BASE_URL = "";
+const $ = (id) => document.getElementById(id);
+const api = async (path) => {
+  if (!API_BASE_URL) return null;
+  const response = await fetch(API_BASE_URL.replace(/\/$/, "") + path);
+  if (!response.ok) throw new Error("API request failed");
+  return response.json();
+};
+let currentSeason = "";
+function showEmpty(message) {
+  $("scheduleBody").innerHTML = `<tr><td colspan="5" class="empty">${message}</td></tr>`;
+  $("standingsList").textContent = message;
+  $("playerList").innerHTML = `<div class="empty-block">${message}</div>`;
+}
+async function loadSeasons() {
+  try {
+    const result = await api("/api/seasons");
+    const seasons = result?.data || [];
+    $("seasonSelect").innerHTML = '<option value="">选择赛季</option>' +
+      seasons.map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join("");
+    const active = seasons.find(s => s.is_current) || seasons[0];
+    if (active) { $("seasonSelect").value = active.id; currentSeason = active.id; await loadSeason(); }
+    else showEmpty("数据库已连接，等待导入官方赛季数据");
+  } catch { showEmpty("API 暂不可用，请检查 Worker 部署和 API 地址"); }
+}
+async function loadSeason() {
+  if (!currentSeason) return;
+  try {
+    const [summary, schedule, standings] = await Promise.all([
+      api(`/api/summary?seasonId=${currentSeason}`),
+      api(`/api/schedule?seasonId=${currentSeason}`),
+      api(`/api/standings?seasonId=${currentSeason}`)
+    ]);
+    const s = summary?.data || {};
+    $("matchCount").textContent = s.matches ?? 0;
+    $("teamCount").textContent = s.teams ?? 0;
+    $("playerCount").textContent = s.players ?? 0;
+    $("scheduleBody").innerHTML = (schedule?.data || []).map(m => `<tr><td>${escapeHtml((m.match_date||"").slice(0,10))}</td><td>${escapeHtml(m.home_team||"待定")}</td><td>${m.home_score ?? "—"} : ${m.away_score ?? "—"}</td><td>${escapeHtml(m.away_team||"待定")}</td><td>${escapeHtml(m.status||"未开始")}</td></tr>`).join("") || '<tr><td colspan="5" class="empty">该赛季暂无比赛数据</td></tr>';
+    $("standingsList").innerHTML = (standings?.data || []).map(r => `<div class="standing-row"><b>${r.rank||"—"}</b> ${escapeHtml(r.team)} <span>${r.wins??0} 胜 / ${r.losses??0} 负</span></div>`).join("") || "该赛季暂无排名数据";
+    $("dataStatus").textContent = "数据库已连接";
+  } catch { showEmpty("读取数据失败，请检查 API 配置"); }
+}
+async function searchPlayers() {
+  if (!currentSeason) return;
+  const q = encodeURIComponent($("playerSearch").value.trim());
+  try {
+    const result = await api(`/api/players?seasonId=${currentSeason}&q=${q}`);
+    const rows = result?.data || [];
+    $("playerList").innerHTML = rows.map(p => `<div class="player-card"><div class="avatar">${escapeHtml((p.name||"?").slice(0,1))}</div><div><strong>${escapeHtml(p.name)}</strong><small>${escapeHtml(p.team||"")}${p.jersey_number ? " · #"+escapeHtml(p.jersey_number) : ""}</small></div></div>`).join("") || '<div class="empty-block">没有匹配的球员</div>';
+  } catch { $("playerList").innerHTML = '<div class="empty-block">球员数据暂不可用</div>'; }
+}
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+$("seasonSelect").addEventListener("change", async e => { currentSeason = e.target.value; await loadSeason(); });
+$("playerSearch").addEventListener("input", searchPlayers);
+loadSeasons();
