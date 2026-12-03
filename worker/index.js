@@ -42,7 +42,6 @@ export default {async fetch(req,env){
  try{
   if(u.pathname.startsWith("/api/admin/")){
    if(!admin(req,env))return withCors(json({error:"Unauthorized"},401),req,env);
-   if(u.pathname==="/api/admin/status"&&req.method==="GET"){
    if(u.pathname==="/api/admin/players/suspects"&&req.method==="GET"){
     const rows=await all(env.DB,`SELECT r.id review_id,r.risk_level,r.match_reasons,r.status,
       a.id player_a_id,a.name player_a_name,a.name_zh player_a_name_zh,a.name_latin player_a_name_latin,a.birthday player_a_birthday,a.position player_a_position,a.nationality player_a_nationality,a.official_player_id player_a_official_id,
@@ -106,6 +105,7 @@ export default {async fetch(req,env){
     await env.DB.prepare("UPDATE players SET name=?,name_zh=?,name_latin=?,birthday=?,position=?,profile_status='complete',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(zh,zh,latin,birthday,pos,id).run();
     return withCors(json({ok:true}),req,env)
    }
+   if(u.pathname==="/api/admin/status"&&req.method==="GET"){
 const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,status,processed,errors,message,started_at,finished_at FROM import_jobs ORDER BY id DESC LIMIT 20"),all(env.DB,"SELECT id,name,endpoint,verification_status,checked_at,notes FROM data_sources ORDER BY id DESC"),all(env.DB,"SELECT id,endpoint,object_key,fetched_at,parse_status,parse_message FROM raw_api_snapshots ORDER BY id DESC LIMIT 20")]);return withCors(json({jobs:jobs.data,sources:sources.data,snapshots:snaps.data}),req,env)}
    if(u.pathname==="/api/admin/import"&&req.method==="POST"){
     const length=Number(req.headers.get("Content-Length")||0);if(length>1048576)return withCors(json({error:"JSON 文件最大 1 MiB"},413),req,env);
