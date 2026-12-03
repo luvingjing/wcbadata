@@ -8,6 +8,9 @@ const sid=u=>{const n=Number(u.searchParams.get("seasonId"));return Number.isSaf
 const str=(v,max=200)=>typeof v==="string"?v.trim().slice(0,max):"";
 const arr=(v)=>Array.isArray(v)?v:[];
 const safeJson=v=>JSON.stringify(v??{});
+const normalizePosition=v=>{const x=str(v,40).toLowerCase().replace(/[\\s_-]/g,"");const map={pg:"PG",pointguard:"PG","组织后卫":"PG","控球后卫":"PG",sg:"SG",shootingguard:"SG","得分后卫":"SG",sf:"SF",smallforward:"SF","小前锋":"SF",pf:"PF",powerforward:"PF","大前锋":"PF",c:"CENTER",center:"CENTER","中锋":"CENTER"};return map[x]||null};
+const normName=v=>str(v,120).toLowerCase().replace(/[\\s·•.\\-']/g,"");
+
 const admin=(req,env)=>!!env.ADMIN_TOKEN&&req.headers.get("Authorization")==="Bearer "+env.ADMIN_TOKEN;
 function validateImport(p){
  if(!p||p.schema_version!==1||!p.season||!str(p.season.name)||!str(p.season.competition_id)||!str(p.season.official_season_id))throw new Error("schema_version 必须为 1，且 season.name、competition_id、official_season_id 必填");
@@ -24,7 +27,7 @@ function buildImportStatements(db,p){
  const seasonId="(SELECT id FROM seasons WHERE competition_id=? AND official_season_id=?)";
  const sargs=[str(season.competition_id),str(season.official_season_id)];
  for(const t of arr(p.teams)){add("INSERT INTO teams(official_team_id,name,short_name,city,logo_key) VALUES(?,?,?,?,?) ON CONFLICT(official_team_id) DO UPDATE SET name=excluded.name,short_name=excluded.short_name,city=excluded.city,logo_key=excluded.logo_key",str(t.official_team_id),str(t.name),str(t.short_name)||null,str(t.city)||null,"assets/images/teams/"+str(t.name)+".webp");add("INSERT OR IGNORE INTO team_seasons(season_id,team_id) VALUES("+seasonId+",(SELECT id FROM teams WHERE official_team_id=?))",...sargs,str(t.official_team_id))}
- for(const p1 of arr(p.players)){add("INSERT INTO players(official_player_id,name,jersey_number,position,height_cm,weight_kg,birthday,nationality,photo_key) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(official_player_id) DO UPDATE SET name=excluded.name,jersey_number=excluded.jersey_number,position=excluded.position,height_cm=excluded.height_cm,weight_kg=excluded.weight_kg,birthday=excluded.birthday,nationality=excluded.nationality,photo_key=excluded.photo_key",str(p1.official_player_id),str(p1.name),str(p1.jersey_number)||null,str(p1.position)||null,Number.isFinite(p1.height_cm)?p1.height_cm:null,Number.isFinite(p1.weight_kg)?p1.weight_kg:null,str(p1.birthday)||null,str(p1.nationality)||null,"assets/images/players/"+str(p1.name)+".webp")}
+ for(const p1 of arr(p.players)){const zh=str(p1.name_zh)||str(p1.name);const latin=str(p1.name_latin);const pos=normalizePosition(p1.position);add("INSERT INTO players(official_player_id,name,name_zh,name_latin,profile_status,jersey_number,position,height_cm,weight_kg,birthday,nationality,photo_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(official_player_id) DO UPDATE SET name=excluded.name,name_zh=excluded.name_zh,name_latin=excluded.name_latin,profile_status=excluded.profile_status,jersey_number=excluded.jersey_number,position=excluded.position,height_cm=excluded.height_cm,weight_kg=excluded.weight_kg,birthday=excluded.birthday,nationality=excluded.nationality,photo_key=excluded.photo_key",str(p1.official_player_id),zh,zh,latin||null,latin?"complete":"incomplete",str(p1.jersey_number)||null,pos,Number.isFinite(p1.height_cm)?p1.height_cm:null,Number.isFinite(p1.weight_kg)?p1.weight_kg:null,str(p1.birthday)||null,str(p1.nationality)||null,"assets/images/players/"+zh+".webp");add("INSERT INTO player_external_ids(player_id,source,external_id) SELECT id,?,official_player_id FROM players WHERE official_player_id=? ON CONFLICT(source,external_id) DO UPDATE SET player_id=excluded.player_id,last_seen=CURRENT_TIMESTAMP",str(payload.source?.name)||"wcba",str(p1.official_player_id))}
  for(const m of arr(p.matches)){add("INSERT INTO matches(official_match_id,official_game_id,season_id,phase_id,round_id,match_date,status,home_team_id,away_team_id,home_score,away_score,venue,source_updated_at) VALUES(?,?,"+seasonId+",?,?,?,?,(SELECT id FROM teams WHERE official_team_id=?),(SELECT id FROM teams WHERE official_team_id=?),?,?,?,?) ON CONFLICT(official_match_id) DO UPDATE SET official_game_id=excluded.official_game_id,season_id=excluded.season_id,phase_id=excluded.phase_id,round_id=excluded.round_id,match_date=excluded.match_date,status=excluded.status,home_team_id=excluded.home_team_id,away_team_id=excluded.away_team_id,home_score=excluded.home_score,away_score=excluded.away_score,venue=excluded.venue,source_updated_at=excluded.source_updated_at,updated_at=CURRENT_TIMESTAMP",str(m.official_match_id),str(m.official_game_id)||null,...sargs,str(m.phase_id)||null,str(m.round_id)||null,str(m.match_date)||null,str(m.status)||null,str(m.home_official_team_id),str(m.away_official_team_id),Number.isFinite(m.home_score)?m.home_score:null,Number.isFinite(m.away_score)?m.away_score:null,str(m.venue)||null,str(m.source_updated_at)||null);
   for(const q of arr(m.periods))add("INSERT INTO match_period_scores(match_id,period,home_score,away_score) SELECT id,?,?,? FROM matches WHERE official_match_id=? ON CONFLICT(match_id,period) DO UPDATE SET home_score=excluded.home_score,away_score=excluded.away_score",str(q.period,20),Number.isFinite(q.home_score)?q.home_score:null,Number.isFinite(q.away_score)?q.away_score:null,str(m.official_match_id));
   for(const q of arr(m.team_stats))add("INSERT INTO team_match_stats(match_id,team_id,stats_json) SELECT m.id,t.id,? FROM matches m JOIN teams t ON t.official_team_id=? WHERE m.official_match_id=? ON CONFLICT(match_id,team_id) DO UPDATE SET stats_json=excluded.stats_json,updated_at=CURRENT_TIMESTAMP",safeJson(q.stats),str(q.official_team_id),str(m.official_match_id));
@@ -39,7 +42,71 @@ export default {async fetch(req,env){
  try{
   if(u.pathname.startsWith("/api/admin/")){
    if(!admin(req,env))return withCors(json({error:"Unauthorized"},401),req,env);
-   if(u.pathname==="/api/admin/status"&&req.method==="GET"){const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,status,processed,errors,message,started_at,finished_at FROM import_jobs ORDER BY id DESC LIMIT 20"),all(env.DB,"SELECT id,name,endpoint,verification_status,checked_at,notes FROM data_sources ORDER BY id DESC"),all(env.DB,"SELECT id,endpoint,object_key,fetched_at,parse_status,parse_message FROM raw_api_snapshots ORDER BY id DESC LIMIT 20")]);return withCors(json({jobs:jobs.data,sources:sources.data,snapshots:snaps.data}),req,env)}
+   if(u.pathname==="/api/admin/status"&&req.method==="GET"){
+   if(u.pathname==="/api/admin/players/suspects"&&req.method==="GET"){
+    const rows=await all(env.DB,`SELECT r.id review_id,r.risk_level,r.match_reasons,r.status,
+      a.id player_a_id,a.name player_a_name,a.name_zh player_a_name_zh,a.name_latin player_a_name_latin,a.birthday player_a_birthday,a.position player_a_position,a.nationality player_a_nationality,a.official_player_id player_a_official_id,
+      b.id player_b_id,b.name player_b_name,b.name_zh player_b_name_zh,b.name_latin player_b_name_latin,b.birthday player_b_birthday,b.position player_b_position,b.nationality player_b_nationality,b.official_player_id player_b_official_id
+      FROM player_identity_reviews r JOIN players a ON a.id=r.player_a_id JOIN players b ON b.id=r.player_b_id
+      WHERE r.status='pending' ORDER BY CASE r.risk_level WHEN 'high' THEN 0 ELSE 1 END,r.id DESC LIMIT 300`);
+    return withCors(json({data:rows.data}),req,env)
+   }
+   if(u.pathname==="/api/admin/players/scan"&&req.method==="POST"){
+    const candidates=await all(env.DB,`SELECT a.id a_id,b.id b_id,
+      CASE WHEN COALESCE(NULLIF(a.birthday,''),'')<>'' AND a.birthday=b.birthday
+        AND (lower(trim(COALESCE(a.name_zh,a.name)))=lower(trim(COALESCE(b.name_zh,b.name))) OR lower(trim(COALESCE(a.name_latin,'')))=lower(trim(COALESCE(b.name_latin,'')))) THEN 'high' ELSE 'possible' END risk,
+      json_array(
+        CASE WHEN lower(trim(COALESCE(a.name_zh,a.name)))=lower(trim(COALESCE(b.name_zh,b.name))) THEN '中文姓名相同' END,
+        CASE WHEN lower(trim(COALESCE(a.name_latin,'')))<>'' AND lower(trim(a.name_latin))=lower(trim(b.name_latin)) THEN '拼音/罗马字母姓名相同' END,
+        CASE WHEN COALESCE(NULLIF(a.birthday,''),'')<>'' AND a.birthday=b.birthday THEN '出生日期相同' END
+      ) reasons
+      FROM players a JOIN players b ON a.id<b.id
+      WHERE (lower(trim(COALESCE(a.name_zh,a.name)))=lower(trim(COALESCE(b.name_zh,b.name)))
+        OR (COALESCE(a.name_latin,'')<>'' AND lower(trim(a.name_latin))=lower(trim(b.name_latin)))
+        OR (COALESCE(NULLIF(a.birthday,''),'')<>'' AND a.birthday=b.birthday))
+      AND NOT EXISTS(SELECT 1 FROM player_identity_reviews r WHERE r.player_a_id=a.id AND r.player_b_id=b.id AND r.status IN ('same','different')) LIMIT 1000`);
+    let created=0;
+    for(const c of candidates.data){const reasons=JSON.stringify(JSON.parse(c.reasons).filter(Boolean));const r=await env.DB.prepare("INSERT OR IGNORE INTO player_identity_reviews(player_a_id,player_b_id,match_reasons,risk_level) VALUES(?,?,?,?)").bind(c.a_id,c.b_id,reasons,c.risk).run();created+=r.meta?.changes||0}
+    return withCors(json({ok:true,scanned:candidates.count,created}),req,env)
+   }
+   if(u.pathname==="/api/admin/players/review"&&req.method==="POST"){
+    const body=await req.json();const reviewId=Number(body.review_id);const decision=str(body.decision,20);const note=str(body.note,500);
+    if(!Number.isInteger(reviewId)||!["same","different","pending"].includes(decision))return withCors(json({error:"审核参数无效"},400),req,env);
+    const review=await first(env.DB,"SELECT * FROM player_identity_reviews WHERE id=? AND status='pending'",[reviewId]);
+    if(!review)return withCors(json({error:"审核记录不存在或已处理"},404),req,env);
+    if(decision==="same"){
+      const keep=Number(body.keep_player_id||review.player_a_id),remove=keep===review.player_a_id?review.player_b_id:review.player_a_id;
+      if(keep!==review.player_a_id&&keep!==review.player_b_id)return withCors(json({error:"保留的球员 ID 不属于此审核组"},400),req,env);
+      const statements=[
+       env.DB.prepare("INSERT INTO player_match_stats(match_id,player_id,team_id,stats_json,source_status,updated_at) SELECT match_id,?,team_id,stats_json,source_status,CURRENT_TIMESTAMP FROM player_match_stats WHERE player_id=? ON CONFLICT(match_id,player_id) DO UPDATE SET team_id=COALESCE(excluded.team_id,player_match_stats.team_id),stats_json=CASE WHEN player_match_stats.stats_json='{}' THEN excluded.stats_json ELSE player_match_stats.stats_json END").bind(keep,remove),
+       env.DB.prepare("DELETE FROM player_match_stats WHERE player_id=?").bind(remove),
+       env.DB.prepare("INSERT INTO player_season_stats(season_id,player_id,team_id,phase_id,count_type,stats_json,updated_at) SELECT season_id,?,team_id,phase_id,count_type,stats_json,CURRENT_TIMESTAMP FROM player_season_stats WHERE player_id=? ON CONFLICT(season_id,player_id,phase_id,count_type) DO UPDATE SET team_id=COALESCE(excluded.team_id,player_season_stats.team_id),stats_json=CASE WHEN player_season_stats.stats_json='{}' THEN excluded.stats_json ELSE player_season_stats.stats_json END").bind(keep,remove),
+       env.DB.prepare("DELETE FROM player_season_stats WHERE player_id=?").bind(remove),
+       env.DB.prepare("INSERT INTO player_split_stats(season_id,player_id,split_type,split_value,count_type,stats_json) SELECT season_id,?,split_type,split_value,count_type,stats_json FROM player_split_stats WHERE player_id=? ON CONFLICT(season_id,player_id,split_type,split_value,count_type) DO NOTHING").bind(keep,remove),
+       env.DB.prepare("DELETE FROM player_split_stats WHERE player_id=?").bind(remove),
+       env.DB.prepare("INSERT INTO player_rankings(season_id,phase_id,category,player_id,rank,value,stats_json,updated_at) SELECT season_id,phase_id,category,?,rank,value,stats_json,CURRENT_TIMESTAMP FROM player_rankings WHERE player_id=? ON CONFLICT(season_id,phase_id,category,player_id) DO NOTHING").bind(keep,remove),
+       env.DB.prepare("DELETE FROM player_rankings WHERE player_id=?").bind(remove),
+       env.DB.prepare("UPDATE player_external_ids SET player_id=? WHERE player_id=? AND NOT EXISTS(SELECT 1 FROM player_external_ids x WHERE x.player_id=? AND x.source=player_external_ids.source AND x.external_id=player_external_ids.external_id)").bind(keep,remove,keep),
+       env.DB.prepare("DELETE FROM player_external_ids WHERE player_id=?").bind(remove),
+       env.DB.prepare("UPDATE players SET name_zh=COALESCE(name_zh,(SELECT name_zh FROM players WHERE id=?)),name_latin=COALESCE(name_latin,(SELECT name_latin FROM players WHERE id=?)),birthday=COALESCE(birthday,(SELECT birthday FROM players WHERE id=?)),photo_key=COALESCE(photo_key,(SELECT photo_key FROM players WHERE id=?)),profile_status=CASE WHEN COALESCE(name_latin,(SELECT name_latin FROM players WHERE id=?)) IS NOT NULL THEN 'complete' ELSE profile_status END WHERE id=?").bind(remove,remove,remove,remove,remove,keep),
+       env.DB.prepare("DELETE FROM players WHERE id=?").bind(remove),
+       env.DB.prepare("UPDATE player_identity_reviews SET status='same',reviewed_at=CURRENT_TIMESTAMP,review_note=? WHERE id=?").bind(note||('合并至球员 ID '+keep),reviewId),
+       env.DB.prepare("UPDATE player_identity_reviews SET status='same',reviewed_at=CURRENT_TIMESTAMP,review_note='随主球员合并' WHERE (player_a_id=? OR player_b_id=?) AND status='pending'").bind(remove,remove)
+      ];
+      await env.DB.batch(statements);
+    }else{
+      await env.DB.prepare("UPDATE player_identity_reviews SET status=?,reviewed_at=CURRENT_TIMESTAMP,review_note=? WHERE id=?").bind(decision,note,reviewId).run()
+    }
+    return withCors(json({ok:true,decision}),req,env)
+   }
+   if(u.pathname==="/api/admin/players/update"&&req.method==="POST"){
+    const b=await req.json(),id=Number(b.id),zh=str(b.name_zh,120),latin=str(b.name_latin,120),pos=normalizePosition(b.position),birthday=str(b.birthday,20)||null;
+    if(!Number.isInteger(id)||!zh||!latin)return withCors(json({error:"球员 ID、中文姓名和拼音/罗马字母姓名均必填"},400),req,env);
+    if(b.position&&!pos)return withCors(json({error:"位置只能是 PG、SG、SF、PF、CENTER"},400),req,env);
+    await env.DB.prepare("UPDATE players SET name=?,name_zh=?,name_latin=?,birthday=?,position=?,profile_status='complete',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(zh,zh,latin,birthday,pos,id).run();
+    return withCors(json({ok:true}),req,env)
+   }
+const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,status,processed,errors,message,started_at,finished_at FROM import_jobs ORDER BY id DESC LIMIT 20"),all(env.DB,"SELECT id,name,endpoint,verification_status,checked_at,notes FROM data_sources ORDER BY id DESC"),all(env.DB,"SELECT id,endpoint,object_key,fetched_at,parse_status,parse_message FROM raw_api_snapshots ORDER BY id DESC LIMIT 20")]);return withCors(json({jobs:jobs.data,sources:sources.data,snapshots:snaps.data}),req,env)}
    if(u.pathname==="/api/admin/import"&&req.method==="POST"){
     const length=Number(req.headers.get("Content-Length")||0);if(length>1048576)return withCors(json({error:"JSON 文件最大 1 MiB"},413),req,env);
     const raw=await req.text();if(raw.length>1048576)return withCors(json({error:"JSON 文件最大 1 MiB"},413),req,env);
