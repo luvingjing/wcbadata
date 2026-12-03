@@ -38,7 +38,7 @@ export async function probeWcbaEndpoint({ key, params = {}, sourcePage }) {
   const query = new URLSearchParams();
   for (const [name, value] of Object.entries(params)) {
     if (!spec.params.includes(name)) throw new Error("接口 " + key + " 不接受参数 " + name);
-    if (value !== null && value !== undefined && String(value) !== "") query.set(name, String(value));
+    if (value !== null && value !== undefined && (String(value) !== "" || (key === "schedules" && name === "teamId"))) query.set(name, String(value));
   }
   if (spec.needsCompetition) {
     const supplied = query.get("competitionId");
