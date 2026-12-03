@@ -54,8 +54,7 @@ export default {async fetch(req,env){
    if(u.pathname==="/api/admin/players/incomplete"&&req.method==="GET"){const rows=await all(env.DB,"SELECT id,name,name_zh,name_latin,birthday,position,official_player_id FROM players WHERE identity_status='active' AND (COALESCE(name_latin,'')='' OR (COALESCE(name_zh,'')='' AND lower(COALESCE(nationality,'')) IN ('中国','中国籍','china','chinese'))) ORDER BY name LIMIT 300");return withCors(json({data:rows.data}),req,env)}
    if(u.pathname==="/api/admin/players/scan"&&req.method==="POST"){
     const candidates=await all(env.DB,`SELECT a.id a_id,b.id b_id,
-      CASE WHEN COALESCE(NULLIF(a.birthday,''),'')<>'' AND a.birthday=b.birthday
-        AND COALESCE(NULLIF(a.name_zh,''),'')<>'' AND lower(trim(a.name_zh))=lower(trim(COALESCE(b.name_zh,'')))
+      CASE WHEN COALESCE(NULLIF(a.name_zh,''),'')<>'' AND lower(trim(a.name_zh))=lower(trim(COALESCE(b.name_zh,'')))
         AND COALESCE(NULLIF(a.name_latin,''),'')<>'' AND lower(trim(a.name_latin))=lower(trim(COALESCE(b.name_latin,''))) THEN 'high' ELSE 'possible' END risk,
       json_array(
         CASE WHEN lower(trim(COALESCE(a.name_zh,a.name)))=lower(trim(COALESCE(b.name_zh,b.name))) THEN '中文姓名相同' END,
