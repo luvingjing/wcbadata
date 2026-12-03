@@ -47,7 +47,7 @@ async function searchPlayers() {
   try {
     const result = await api(`/api/players?seasonId=${currentSeason}&q=${q}`);
     const rows = result?.data || [];
-    $("playerList").innerHTML = rows.map(p => { const photo = p.photo_key ? "/" + encodeURI(p.photo_key) : ""; return `<div class="player-card"><div class="avatar"><span>${escapeHtml((p.name||"?").slice(0,1))}</span>${photo ? `<img src="${escapeHtml(photo)}" alt="${escapeHtml(p.name)}" loading="lazy" onerror="this.remove()">` : ""}</div><div><strong>${escapeHtml(p.name)}</strong><small>${escapeHtml(p.team||"")}${p.jersey_number ? " · #"+escapeHtml(p.jersey_number) : ""}</small></div></div>`; }).join("") || '<div class="empty-block">没有匹配的球员</div>';
+    $("playerList").innerHTML = rows.map(p => { const photo = p.photo_key ? "/" + encodeURI(p.photo_key) : ""; return `<div class="player-card"><div class="avatar"><span>${escapeHtml((p.name||"?").slice(0,1))}</span>${photo ? `<img src="${escapeHtml(photo)}" alt="${escapeHtml(p.name)}" loading="lazy" onerror="this.remove()">` : ""}</div><div><strong>${escapeHtml(p.name_zh||p.name)}${p.name_latin ? " · "+escapeHtml(p.name_latin) : " · 拼音/罗马字母姓名待补"}</strong><small>${escapeHtml(p.team||"")}${p.jersey_number ? " · #"+escapeHtml(p.jersey_number) : ""}</small></div></div>`; }).join("") || '<div class="empty-block">没有匹配的球员</div>';
   } catch { $("playerList").innerHTML = '<div class="empty-block">球员数据暂不可用</div>'; }
 }
 function teamLabel(name,key) { const label=escapeHtml(name||"待定"); const src=key?"/"+encodeURI(key):""; return `<span class="team-label">${src?`<img src="${escapeHtml(src)}" alt="" loading="lazy" onerror="this.remove()">`:""}${label}</span>`; }
