@@ -11,6 +11,7 @@ async function upsertWcbaPlayerProfile(db, payload) {
   const info = payload?.data?.info ?? payload?.info ?? null;
   if (!info || !info.playerId || !String(info.playerName || "").trim()) throw new Error("player_header 缺少 playerId/playerName");
   const externalId = String(info.playerId);
+  await db.prepare("INSERT INTO seasons(name,competition_id,official_season_id,is_current) VALUES(?,?,?,1) ON CONFLICT(competition_id,official_season_id) DO UPDATE SET name=excluded.name,is_current=1").bind("2026-2027","56","2286").run();
   const nameZh = String(info.playerName).trim();
   const latin = String(info.playerNameEn || "").trim() || null;
   const positionRaw = String(info.position || "").trim().toUpperCase();
