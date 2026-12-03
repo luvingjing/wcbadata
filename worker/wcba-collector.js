@@ -38,23 +38,41 @@ export async function collectWcbaSeason(db) {
     .bind(seasonRow.id).run();
   const runId = run.meta?.last_row_id;
   const results = [];
-  let read=0, written=0, errors=0;
+  let read=0, written=0, errors=0, duplicates=0;
 
   for (const [label,key,sourcePage,params] of SOURCES) {
     const pageLimit = key==="player_basic" ? 20 : 1;
     for (let page=1; page<=pageLimit; page++) {
+      const requestParams = key==="player_basic" ? {...params,page} : params;
       try {
-        const requestParams = key==="player_basic" ? {...params,page} : params;
         const result = await probeWcbaEndpoint({key,params:{seasonId:"2286",...requestParams},sourcePage});
-        if (!result.ok) throw new Error("官方接口 HTTP "+result.httpStatus);
-        const raw = JSON.stringify(result.data);
-        if (raw.length>900000) throw new Error("响应超过 D1 单条安全存储限制，暂未保存");
+        const raw = result.jsonValid ? JSON.stringify(result.data) : JSON.stringify({nonJsonResponse:result.rawBody.slice(0,100000)});
+        if (raw.length>900000) throw new Error("响应超过 D1 单条安全存储限制，未保存");
         const digest = await sha256(raw);
-        const ins = await db.prepare("INSERT INTO raw_api_snapshots(endpoint,request_params,object_key,response_sha256,parse_status,parse_message,raw_json) VALUES(?,?,?,?,?,?,?)")
-          .bind(result.endpoint,JSON.stringify(requestParams),"d1-json:"+label+(key==="player_basic"?":page:"+page:""),digest,"captured","2026-2027 WCBA 原始响应已保存；待字段映射",raw).run();
+        const requestJson = JSON.stringify({seasonId:"2286",...requestParams});
+        const existing = await db.prepare("SELECT id FROM raw_api_snapshots WHERE endpoint=? AND request_params=? AND response_sha256=? LIMIT 1")
+          .bind(result.endpoint,requestJson,digest).first();
+        let snapshotId = existing?.id ?? null;
+        if (existing) {
+          duplicates++;
+        } else {
+          const parseStatus = result.ok ? "captured" : "http_error";
+          const message = result.ok
+            ? "WCBA 原始响应已保存；待字段映射"
+            : "HTTP "+result.httpStatus+"；JSON有效="+result.jsonValid+"；已保存响应供诊断";
+          const ins = await db.prepare("INSERT INTO raw_api_snapshots(endpoint,request_params,object_key,response_sha256,parse_status,parse_message,raw_json) VALUES(?,?,?,?,?,?,?)")
+            .bind(result.endpoint,requestJson,"d1-json:"+label+(key==="player_basic"?":page:"+page:""),digest,parseStatus,message,raw).run();
+          snapshotId = ins.meta?.last_row_id;
+          written++;
+        }
+        if (!result.ok) {
+          errors++;
+          results.push({key,label,page:key==="player_basic"?page:undefined,ok:false,httpStatus:result.httpStatus,jsonValid:result.jsonValid,snapshotId,duplicate:!!existing,responsePreview:result.rawBody.slice(0,500)});
+          break;
+        }
         const count = detectArrayCount(result.data);
-        read += count; written++;
-        results.push({key,label,page:key==="player_basic"?page:undefined,ok:true,httpStatus:result.httpStatus,recordsDetected:count,snapshotId:ins.meta?.last_row_id,bytes:raw.length});
+        read += count;
+        results.push({key,label,page:key==="player_basic"?page:undefined,ok:true,httpStatus:result.httpStatus,recordsDetected:count,snapshotId,duplicate:!!existing,bytes:raw.length});
         if (key!=="player_basic" || count===0 || count<100) break;
       } catch (e) {
         errors++;
@@ -65,6 +83,6 @@ export async function collectWcbaSeason(db) {
   }
   const status=errors===0?"completed":written>0?"partial":"failed";
   await db.prepare("UPDATE sync_runs SET status=?,records_read=?,records_written=?,message=?,finished_at=CURRENT_TIMESTAMP WHERE id=?")
-    .bind(status,read,written,JSON.stringify(results).slice(0,4000),runId).run();
-  return {season,runId,status,recordsDetected:read,snapshotsSaved:written,errors,results};
+    .bind(status,read,written,JSON.stringify({results,duplicates}).slice(0,4000),runId).run();
+  return {season,runId,status,recordsDetected:read,snapshotsSaved:written,duplicates,errors,results};
 }
