@@ -19,7 +19,7 @@ function validateImport(p){
  const sourceEndpoint=str(p.source?.endpoint,1000);
  let sourceUrl;
  try{sourceUrl=new URL(sourceEndpoint)}catch{throw new Error("数据来源必须提供可验证的 WCBA 官网网址")}
- if(sourceCode!=="wcba"||sourceUrl.hostname.toLowerCase()!=="www.cba.net.cn"&&sourceUrl.hostname.toLowerCase()!=="cba.net.cn"||!sourceUrl.pathname.toLowerCase().includes("/wcba"))throw new Error("数据来源不符合 WCBA 白名单：仅允许 cba.net.cn/wcba 路径下的页面或接口；NBL/CBA 其他路径禁止导入");
+ if(sourceCode!=="wcba"||sourceUrl.hostname.toLowerCase()!=="www.cba.net.cn"&&sourceUrl.hostname.toLowerCase()!=="cba.net.cn"||!sourceUrl.pathname.toLowerCase().startsWith("/wcba"))throw new Error("数据来源不符合 WCBA 白名单：仅允许 cba.net.cn/wcba 路径下的页面或接口；NBL/CBA 其他路径禁止导入");
  for(const k of ["teams","players","matches","player_season_stats","standings","rankings"])if(p[k]!==undefined&&!Array.isArray(p[k]))throw new Error(k+" 必须是数组");
  if(arr(p.teams).length>100||arr(p.players).length>3000||arr(p.matches).length>1000||arr(p.player_season_stats).length>10000||arr(p.standings).length>100||arr(p.rankings).length>10000)throw new Error("记录数量超过单次导入限制");
  for(const [i,x] of arr(p.teams).entries())if(!str(x.official_team_id)||!str(x.name))throw new Error("teams["+i+"] 缺少 official_team_id 或 name");
