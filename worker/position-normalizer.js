@@ -13,16 +13,16 @@ const COMBO_ORDER = { PG: 1, G: 2, SG: 2, SF: 3, F: 4, PF: 4, CENTER: 5 };
 export function normalizePosition(value) {
   const raw = String(value ?? "").normalize("NFKC").trim();
   if (!raw) return null;
-  const tokens = raw.split(/[\\/／、,，|]+/).map(token =>
-    token.trim().toLowerCase().replace(/[\\s_-]/g, "")
+  const tokens = raw.split(new RegExp("[/／、,，|]+")).map(token =>
+    token.trim().toLowerCase().replace(/[\s_-]/g, "")
   );
   if (tokens.length === 1) return POSITION_ALIASES[tokens[0]] || null;
   if (tokens.length !== 2) return null;
   const mapped = tokens.map(token => POSITION_ALIASES[token]);
   if (mapped.some(position => !position)) return null;
 
-  // Keep official combination codes, but order them by their court-position
-  // meaning: G sorts as SG and F sorts as SF. Thus G/F and F/G persist as G/F.
+  // Keep official combination codes, but order them by court-position meaning.
+  // G sorts as SG and F sorts as SF, while the official G/F codes are preserved.
   if (mapped[0] === mapped[1]) return mapped[0];
   const order = position => COMBO_ORDER[position === "G" ? "SG" : position === "F" ? "SF" : position];
   mapped.sort((a, b) => order(a) - order(b));
