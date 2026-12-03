@@ -56,7 +56,7 @@ async function buildImportStatements(db,p){
    if(existing)playerId=existing.id;
    else{
     const rawName=str(p1.name),zh=str(p1.name_zh)||(/[\u3400-\u9fff]/.test(rawName)?rawName:"");
-    const display=zh||rawName,latin=str(p1.name_latin),pos=normalizePosition(p1.position);
+    const latin=normalizeRomanizedName(str(p1.name_latin),!!zh),display=zh||latin||rawName,pos=normalizePosition(p1.position);
     await db.prepare("INSERT INTO players(official_player_id,name,name_zh,name_latin,profile_status,jersey_number,position,height_cm,weight_kg,birthday,nationality,photo_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(official_player_id) DO NOTHING")
      .bind(externalId,display,zh||null,latin||null,latin?"complete":"incomplete",str(p1.jersey_number)||null,pos,Number.isFinite(p1.height_cm)?p1.height_cm:null,Number.isFinite(p1.weight_kg)?p1.weight_kg:null,str(p1.birthday)||null,str(p1.nationality)||null,"assets/images/players/"+(playerPhotoName(display,latin)||display)+".webp").run();
     const created=await first(db,"SELECT id FROM players WHERE official_player_id=?",[externalId]);
@@ -180,7 +180,7 @@ export default {async fetch(req,env){
     return withCors(json({ok:true,decision}),req,env)
    }
    if(u.pathname==="/api/admin/players/update"&&req.method==="POST"){
-    const b=await req.json(),id=Number(b.id),zh=str(b.name_zh,120),latin=str(b.name_latin,120),pos=normalizePosition(b.position),birthday=str(b.birthday,20)||null;
+    const b=await req.json(),id=Number(b.id),zh=str(b.name_zh,120),latin=normalizeRomanizedName(str(b.name_latin,120),!!zh),pos=normalizePosition(b.position),birthday=str(b.birthday,20)||null;
     if(!Number.isInteger(id)||!latin)return withCors(json({error:"球员 ID 和拼音/罗马字母姓名必填"},400),req,env);
     if(b.position&&!pos)return withCors(json({error:"位置只能是 PG、SG、SF、PF、CENTER"},400),req,env);
     await env.DB.prepare("UPDATE players SET name=?,name_zh=?,name_latin=?,birthday=?,position=?,profile_status='complete',photo_key=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(zh||latin,zh||null,latin,birthday,pos,"assets/images/players/"+playerPhotoName(zh||latin,latin)+".webp",id).run();
