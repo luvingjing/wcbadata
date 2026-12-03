@@ -1,13 +1,13 @@
 # WCBA Stats
 
-轻量级 WCBA 联赛数据平台。Pages 托管静态前端，Workers 提供 API，单个 D1 保存所有赛季的结构化数据，R2 保存头像、球队标志和原始 JSON 归档。
+轻量级 WCBA 联赛数据平台。Pages 托管静态前端与媒体文件，Workers 提供 API，单个 D1 保存所有赛季的结构化数据。媒体文件由 GitHub 仓库管理，不依赖 R2。
 
 ## 技术栈
 
 - 前端：原生 HTML / CSS / JavaScript，无构建步骤
 - API 与受保护的数据导入：Cloudflare Workers
 - 数据库：Cloudflare D1
-- 对象存储：Cloudflare R2
+- 媒体文件：GitHub 仓库 `assets/images/`，由 Cloudflare Pages 直接提供
 - 静态托管：Cloudflare Pages
 
 ## 目录
@@ -20,7 +20,7 @@
 
 ## 初始化顺序
 
-1. 在 Cloudflare 创建 D1 数据库 `wcba-db` 和 R2 bucket `wcba-media`。
+1. 在 Cloudflare 创建 D1 数据库 `wcba-db`。无需创建 R2。
 2. 将 D1 的 `database_id` 写入 `wrangler.toml`。
 3. 执行 `npx wrangler d1 migrations apply wcba-db --remote`。
 4. 在 Worker 设置 Secret：`npx wrangler secret put ADMIN_TOKEN`，输入一段足够长的随机密钥；不要提交到仓库。
@@ -31,13 +31,13 @@
 
 ## API
 
-公开读取：`GET /api/health`、`/api/seasons`、`/api/summary?seasonId=`、`/api/schedule?seasonId=`、`/api/standings?seasonId=`、`/api/teams?seasonId=`、`/api/players?seasonId=`、`/api/rankings?seasonId=&category=pts`、详情 `/api/matches/:id`、`/api/teams/:id`、`/api/players/:id`、媒体 `/media/:object-key`。
+公开读取：`GET /api/health`、`/api/seasons`、`/api/summary?seasonId=`、`/api/schedule?seasonId=`、`/api/standings?seasonId=`、`/api/teams?seasonId=`、`/api/players?seasonId=`、`/api/rankings?seasonId=&category=pts`、详情 `/api/matches/:id`、`/api/teams/:id`、`/api/players/:id`。
 
 管理员 API 均要求 `Authorization: Bearer <ADMIN_TOKEN>`：`GET /api/admin/status`、`POST /api/admin/import`。管理页面不会把密钥保存到本地存储。
 
 ## 数据采集状态
 
-已实现可审计的标准 JSON 导入与 R2 原文归档，但**尚未启用自动抓取**。此前从页面源码识别的接口路径还没有经过真实 JSON 响应验证，尤其球员单场技术统计来源尚未确认。不能仅凭接口名称推断字段并写入正式数据库。先验证真实响应，再增加对应采集适配器。
+已实现标准 JSON 导入；图片与 Logo 由 GitHub Pages 提供。**尚未启用自动抓取**。此前从页面源码识别的接口路径还没有经过真实 JSON 响应验证，尤其球员单场技术统计来源尚未确认。不能仅凭接口名称推断字段并写入正式数据库。先验证真实响应，再增加对应采集适配器。
 
 ## 自动部署
 
