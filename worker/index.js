@@ -1,117 +1,29 @@
-const json = (data, status = 200) => new Response(JSON.stringify(data), {
-  status,
-  headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=30" }
-});
-
-const noContent = (message = "No official data has been imported yet.") => ({
-  data: [], count: 0, message
-});
-
-export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
-    if (request.method === "OPTIONS") {
-      return new Response(null, { headers: corsHeaders(request) });
-    }
-    if (!url.pathname.startsWith("/api/")) return json({ error: "Not found" }, 404);
-    try {
-      let response;
-      switch (url.pathname) {
-        case "/api/health":
-          response = json({ ok: true, service: "wcba-api", database: Boolean(env.DB), media: Boolean(env.MEDIA) });
-          break;
-        case "/api/seasons":
-          response = await query(env.DB, "SELECT id, name, start_date, end_date, is_current FROM seasons ORDER BY start_date DESC");
-          break;
-        case "/api/teams":
-          response = await query(env.DB,
-            "SELECT t.id, t.name, t.short_name, t.city, t.logo_key FROM teams t JOIN team_seasons ts ON ts.team_id=t.id WHERE ts.season_id=? ORDER BY t.name",
-            [url.searchParams.get("seasonId") || -1]);
-          break;
-        case "/api/summary": {
-          const sid = url.searchParams.get("seasonId") || -1;
-          const [matches, teams, players, standings] = await Promise.all([
-            env.DB.prepare("SELECT COUNT(*) AS count FROM matches WHERE season_id=?").bind(sid).first(),
-            env.DB.prepare("SELECT COUNT(*) AS count FROM team_seasons WHERE season_id=?").bind(sid).first(),
-            env.DB.prepare("SELECT COUNT(DISTINCT player_id) AS count FROM player_season_stats WHERE season_id=?").bind(sid).first(),
-            env.DB.prepare("SELECT team_id, rank, wins, losses FROM team_standings WHERE season_id=? ORDER BY rank LIMIT 5").bind(sid).all()
-          ]);
-          response = json({ data: { matches: matches?.count || 0, teams: teams?.count || 0, players: players?.count || 0, standings: standings.results || [] } });
-          break;
-        }
-        case "/api/schedule": {
-          const sid = url.searchParams.get("seasonId") || -1;
-          const date = url.searchParams.get("date");
-          const team = url.searchParams.get("teamId");
-          let sql = `SELECT m.id, m.match_date, m.status, m.home_score, m.away_score,
-            h.name AS home_team, h.logo_key AS home_logo, a.name AS away_team, a.logo_key AS away_logo, m.venue
-            FROM matches m LEFT JOIN teams h ON h.id=m.home_team_id LEFT JOIN teams a ON a.id=m.away_team_id
-            WHERE m.season_id=?`;
-          const args = [sid];
-          if (date) { sql += " AND substr(m.match_date,1,10)=?"; args.push(date); }
-          if (team) { sql += " AND (m.home_team_id=? OR m.away_team_id=?)"; args.push(team, team); }
-          sql += " ORDER BY m.match_date DESC LIMIT 200";
-          response = await query(env.DB, sql, args);
-          break;
-        }
-        case "/api/standings":
-          response = await query(env.DB,
-            `SELECT s.rank, t.name AS team, t.logo_key, s.wins, s.losses, s.stats_json
-             FROM team_standings s JOIN teams t ON t.id=s.team_id
-             WHERE s.season_id=? ORDER BY s.rank`,
-            [url.searchParams.get("seasonId") || -1]);
-          break;
-        case "/api/players": {
-          const sid = url.searchParams.get("seasonId") || -1;
-          const q = (url.searchParams.get("q") || "").trim();
-          const sql = `SELECT p.id, p.name, p.jersey_number, p.position, p.photo_key, t.name AS team
-            FROM players p JOIN player_season_stats ps ON ps.player_id=p.id
-            LEFT JOIN teams t ON t.id=ps.team_id
-            WHERE ps.season_id=? AND (?='' OR p.name LIKE ?)
-            ORDER BY p.name LIMIT 100`;
-          response = await query(env.DB, sql, [sid, q, `%${q}%`]);
-          break;
-        }
-        case "/api/rankings": {
-          const sid = url.searchParams.get("seasonId") || -1;
-          const category = url.searchParams.get("category") || "pts";
-          response = await query(env.DB,
-            `SELECT r.rank, r.value, r.stats_json, p.id AS player_id, p.name, p.photo_key, t.name AS team
-             FROM player_rankings r JOIN players p ON p.id=r.player_id
-             LEFT JOIN teams t ON t.id=(SELECT team_id FROM player_season_stats ps WHERE ps.season_id=r.season_id AND ps.player_id=p.id LIMIT 1)
-             WHERE r.season_id=? AND r.category=? ORDER BY r.rank LIMIT 100`,
-            [sid, category]);
-          break;
-        }
-        default:
-          response = json({ error: "Unknown API endpoint" }, 404);
-      }
-      return withCors(response, request);
-    } catch (error) {
-      return withCors(json({ error: "Internal server error", detail: error.message }, 500), request);
-    }
-  },
-
-  async scheduled(_event, env, ctx) {
-    // Deliberately no unverified scraping yet. The sync pipeline will be enabled
-    // only after official JSON response shapes and field mappings are validated.
-    ctx.waitUntil(env.DB.prepare(
-      "INSERT INTO sync_runs (source_name, status, message) VALUES (?, ?, ?)"
-    ).bind("wcba-official", "skipped", "Importer pending endpoint/JSON validation").run());
-  }
-};
-
-async function query(db, sql, args = []) {
-  const stmt = db.prepare(sql);
-  const result = args.length ? await stmt.bind(...args).all() : await stmt.all();
-  return json({ data: result.results || [], count: result.results?.length || 0 });
-}
-function corsHeaders(request) {
-  const origin = request.headers.get("Origin") || "*";
-  return { "access-control-allow-origin": origin, "access-control-allow-methods": "GET,OPTIONS", "access-control-allow-headers": "Content-Type", "vary": "Origin" };
-}
-function withCors(response, request) {
-  const headers = new Headers(response.headers);
-  for (const [k,v] of Object.entries(corsHeaders(request))) headers.set(k,v);
-  return new Response(response.body, { status: response.status, headers });
-}
+// Cloudflare Worker API. All season data shares one D1 database.
+const json=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=30",...extra}});
+const cors=(req)=>{const h=new Headers({"access-control-allow-methods":"GET,HEAD,OPTIONS","access-control-allow-headers":"Content-Type","vary":"Origin"});const o=req.headers.get("Origin");if(o&&/^https:\/\/[a-z0-9-]+\.pages\.dev$/i.test(o))h.set("access-control-allow-origin",o);return h};
+const withCors=(r,req)=>{const h=new Headers(r.headers);for(const [k,v] of cors(req))h.set(k,v);return new Response(r.body,{status:r.status,headers:h})};
+const all=async(db,sql,args=[])=>{const s=db.prepare(sql);const r=args.length?await s.bind(...args).all():await s.all();return json({data:r.results||[],count:r.results?.length||0})};
+const first=(db,sql,args=[])=>db.prepare(sql).bind(...args).first();
+const sid=(u)=>{const n=Number(u.searchParams.get("seasonId"));return Number.isSafeInteger(n)&&n>0?n:-1};
+export default {async fetch(req,env){
+ const u=new URL(req.url);if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors(req)});
+ if(!["GET","HEAD"].includes(req.method))return withCors(json({error:"Method not allowed"},405),req);
+ try{
+  if(u.pathname.startsWith("/media/")){if(!env.MEDIA)return withCors(json({error:"R2 unavailable"},503),req);const key=decodeURIComponent(u.pathname.slice(7));if(!key||key.includes(".."))return withCors(json({error:"Invalid key"},400),req);const o=await env.MEDIA.get(key);if(!o)return withCors(json({error:"Not found"},404),req);const h=new Headers();o.writeHttpMetadata(h);h.set("etag",o.httpEtag);h.set("cache-control","public,max-age=86400,s-maxage=604800");return withCors(new Response(req.method==="HEAD"?null:o.body,{headers:h}),req)}
+  if(!u.pathname.startsWith("/api/"))return withCors(json({error:"Not found"},404),req);
+  let r;
+  if(u.pathname==="/api/health")r=json({ok:true,service:"wcba-api",database:!!env.DB,media:!!env.MEDIA});
+  else if(u.pathname==="/api/seasons")r=await all(env.DB,"SELECT id,name,competition_id,official_season_id,start_date,end_date,is_current FROM seasons ORDER BY COALESCE(start_date,'') DESC,id DESC");
+  else if(u.pathname==="/api/teams")r=await all(env.DB,"SELECT t.id,t.name,t.short_name,t.city,t.logo_key FROM teams t JOIN team_seasons ts ON ts.team_id=t.id WHERE ts.season_id=? ORDER BY t.name",[sid(u)]);
+  else if(u.pathname==="/api/summary"){const s=sid(u);const [m,t,p,x]=await Promise.all([first(env.DB,"SELECT COUNT(*) count FROM matches WHERE season_id=?",[s]),first(env.DB,"SELECT COUNT(*) count FROM team_seasons WHERE season_id=?",[s]),first(env.DB,"SELECT COUNT(DISTINCT player_id) count FROM player_season_stats WHERE season_id=?",[s]),first(env.DB,"SELECT MAX(updated_at) updated_at FROM matches WHERE season_id=?",[s])]);r=json({data:{matches:m?.count||0,teams:t?.count||0,players:p?.count||0,updated_at:x?.updated_at||null}})}
+  else if(u.pathname==="/api/schedule"){let q="SELECT m.id,m.match_date,m.status,m.home_score,m.away_score,h.name home_team,h.logo_key home_logo,a.name away_team,a.logo_key away_logo,m.venue FROM matches m LEFT JOIN teams h ON h.id=m.home_team_id LEFT JOIN teams a ON a.id=m.away_team_id WHERE m.season_id=?";const a=[sid(u)];const d=u.searchParams.get("date"),t=u.searchParams.get("teamId");if(d){q+=" AND substr(m.match_date,1,10)=?";a.push(d)}if(t){q+=" AND (m.home_team_id=? OR m.away_team_id=?)";a.push(t,t)}r=await all(env.DB,q+" ORDER BY m.match_date DESC LIMIT 200",a)}
+  else if(u.pathname==="/api/standings")r=await all(env.DB,"SELECT s.rank,t.id team_id,t.name team,t.logo_key,s.wins,s.losses,s.stats_json FROM team_standings s JOIN teams t ON t.id=s.team_id WHERE s.season_id=? ORDER BY s.rank",[sid(u)]);
+  else if(u.pathname==="/api/players"){const q=(u.searchParams.get("q")||"").trim().slice(0,80);r=await all(env.DB,"SELECT p.id,p.name,p.jersey_number,p.position,p.photo_key,t.name team FROM players p JOIN player_season_stats ps ON ps.player_id=p.id LEFT JOIN teams t ON t.id=ps.team_id WHERE ps.season_id=? AND (?='' OR p.name LIKE ?) GROUP BY p.id ORDER BY p.name LIMIT 100",[sid(u),q,"%"+q+"%"])}
+  else if(u.pathname==="/api/rankings"){const c=(u.searchParams.get("category")||"pts").slice(0,40);r=await all(env.DB,"SELECT r.rank,r.value,r.stats_json,p.id player_id,p.name,p.photo_key,t.name team FROM player_rankings r JOIN players p ON p.id=r.player_id LEFT JOIN teams t ON t.id=(SELECT ps.team_id FROM player_season_stats ps WHERE ps.season_id=r.season_id AND ps.player_id=p.id LIMIT 1) WHERE r.season_id=? AND r.category=? ORDER BY r.rank LIMIT 100",[sid(u),c])}
+  else if(/^\/api\/matches\/\d+$/.test(u.pathname)){const id=Number(u.pathname.split("/").pop());const m=await first(env.DB,"SELECT m.*,h.name home_team,h.logo_key home_logo,a.name away_team,a.logo_key away_logo FROM matches m LEFT JOIN teams h ON h.id=m.home_team_id LEFT JOIN teams a ON a.id=m.away_team_id WHERE m.id=?",[id]);if(!m)return withCors(json({error:"Not found"},404),req);const [p,t]=await Promise.all([all(env.DB,"SELECT period,home_score,away_score FROM match_period_scores WHERE match_id=? ORDER BY period",[id]),all(env.DB,"SELECT x.team_id,y.name team,x.stats_json FROM team_match_stats x LEFT JOIN teams y ON y.id=x.team_id WHERE x.match_id=?",[id])]);r=json({data:{...m,periods:p.data,team_stats:t.data}})}
+  else if(/^\/api\/teams\/\d+$/.test(u.pathname)){const id=Number(u.pathname.split("/").pop());const t=await first(env.DB,"SELECT * FROM teams WHERE id=?",[id]);if(!t)return withCors(json({error:"Not found"},404),req);const [s,k]=await Promise.all([all(env.DB,"SELECT s.id,s.name FROM team_seasons ts JOIN seasons s ON s.id=ts.season_id WHERE ts.team_id=? ORDER BY s.start_date DESC",[id]),all(env.DB,"SELECT season_id,phase_id,rank,wins,losses,stats_json FROM team_standings WHERE team_id=? ORDER BY season_id DESC",[id])]);r=json({data:{...t,seasons:s.data,standings:k.data}})}
+  else if(/^\/api\/players\/\d+$/.test(u.pathname)){const id=Number(u.pathname.split("/").pop());const p=await first(env.DB,"SELECT * FROM players WHERE id=?",[id]);if(!p)return withCors(json({error:"Not found"},404),req);const s=await all(env.DB,"SELECT ps.season_id,x.name season,ps.team_id,t.name team,ps.phase_id,ps.count_type,ps.stats_json FROM player_season_stats ps JOIN seasons x ON x.id=ps.season_id LEFT JOIN teams t ON t.id=ps.team_id WHERE ps.player_id=? ORDER BY x.start_date DESC",[id]);r=json({data:{...p,season_stats:s.data}})}
+  else r=json({error:"Not found"},404);
+  return withCors(r,req)
+ }catch(e){return withCors(json({error:"Internal server error",detail:e.message},500),req)}
+}};
