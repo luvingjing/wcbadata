@@ -56,7 +56,7 @@ async function buildImportStatements(db,p){
    if(existing)playerId=existing.id;
    else{
     const rawName=str(p1.name),zh=str(p1.name_zh)||(/[\u3400-\u9fff]/.test(rawName)?rawName:"");
-    const latin=normalizeRomanizedName(str(p1.name_latin),!!zh),display=zh||latin||rawName,pos=normalizePosition(p1.position);
+    const latinRaw=str(p1.name_latin),isChinesePlayer=/中国|china|chinese/i.test(str(p1.nationality))||(!str(p1.nationality)&&!!zh&&latinRaw.split(/\s+/).length>=3),latin=normalizeRomanizedName(latinRaw,isChinesePlayer),display=zh||latin||rawName,pos=normalizePosition(p1.position);
     await db.prepare("INSERT INTO players(official_player_id,name,name_zh,name_latin,profile_status,jersey_number,position,height_cm,weight_kg,birthday,nationality,photo_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(official_player_id) DO NOTHING")
      .bind(externalId,display,zh||null,latin||null,latin?"complete":"incomplete",str(p1.jersey_number)||null,pos,Number.isFinite(p1.height_cm)?p1.height_cm:null,Number.isFinite(p1.weight_kg)?p1.weight_kg:null,str(p1.birthday)||null,str(p1.nationality)||null,"assets/images/players/"+(playerPhotoName(display,latin)||display)+".webp").run();
     const created=await first(db,"SELECT id FROM players WHERE official_player_id=?",[externalId]);
@@ -69,7 +69,7 @@ async function buildImportStatements(db,p){
    playerId=confirmed.player_id;
   }
   playerIdMap.set(externalId,playerId);
-  const rawName=str(p1.name),zh=str(p1.name_zh)||(/[\u3400-\u9fff]/.test(rawName)?rawName:""),latin=str(p1.name_latin),pos=normalizePosition(p1.position);
+  const rawName=str(p1.name),zh=str(p1.name_zh)||(/[\u3400-\u9fff]/.test(rawName)?rawName:""),latinRaw=str(p1.name_latin),isChinesePlayer=/中国|china|chinese/i.test(str(p1.nationality))||(!str(p1.nationality)&&!!zh&&latinRaw.split(/\s+/).length>=3),latin=normalizeRomanizedName(latinRaw,isChinesePlayer),pos=normalizePosition(p1.position);
   await db.prepare("UPDATE players SET name=COALESCE(?,name),name_zh=COALESCE(?,name_zh),name_latin=COALESCE(?,name_latin),profile_status=CASE WHEN COALESCE(?,name_latin,'')<>'' THEN 'complete' ELSE profile_status END,jersey_number=COALESCE(?,jersey_number),position=COALESCE(?,position),height_cm=COALESCE(?,height_cm),weight_kg=COALESCE(?,weight_kg),birthday=COALESCE(?,birthday),nationality=COALESCE(?,nationality),photo_key=COALESCE(photo_key,?),updated_at=CURRENT_TIMESTAMP WHERE id=?")
    .bind(zh||latin||null,zh||null,latin||null,latin||null,str(p1.jersey_number)||null,pos,Number.isFinite(p1.height_cm)?p1.height_cm:null,Number.isFinite(p1.weight_kg)?p1.weight_kg:null,str(p1.birthday)||null,str(p1.nationality)||null,"assets/images/players/"+(playerPhotoName(zh||rawName,latin)||zh||rawName)+".webp",playerId).run();
  }
@@ -180,7 +180,7 @@ export default {async fetch(req,env){
     return withCors(json({ok:true,decision}),req,env)
    }
    if(u.pathname==="/api/admin/players/update"&&req.method==="POST"){
-    const b=await req.json(),id=Number(b.id),zh=str(b.name_zh,120),latinRaw=str(b.name_latin,120),latin=normalizeRomanizedName(latinRaw,!!zh&&latinRaw.split(/\\s+/).length>=3),pos=normalizePosition(b.position),birthday=str(b.birthday,20)||null;
+    const b=await req.json(),id=Number(b.id),zh=str(b.name_zh,120),latinRaw=str(b.name_latin,120),latin=normalizeRomanizedName(latinRaw,!!zh&&latinRaw.split(/\s+/).length>=3),pos=normalizePosition(b.position),birthday=str(b.birthday,20)||null;
     if(!Number.isInteger(id)||!latin)return withCors(json({error:"球员 ID 和拼音/罗马字母姓名必填"},400),req,env);
     if(b.position&&!pos)return withCors(json({error:"位置只能是 PG、SG、SF、PF、CENTER"},400),req,env);
     await env.DB.prepare("UPDATE players SET name=?,name_zh=?,name_latin=?,birthday=?,position=?,profile_status='complete',photo_key=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(zh||latin,zh||null,latin,birthday,pos,"assets/images/players/"+playerPhotoName(zh||latin,latin)+".webp",id).run();
@@ -237,7 +237,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
     const rows=await all(env.DB,"SELECT p.id,p.name,p.name_zh,p.name_latin,p.nationality FROM players p WHERE EXISTS(SELECT 1 FROM player_external_ids e WHERE e.player_id=p.id AND e.source='wcba') AND COALESCE(p.name_latin,'')<>''");
     let updated=0;
     for(const p of rows.data){
-      const isChinesePlayer=/中国|china|chinese/i.test(String(p.nationality||""))||(!p.nationality&&!!p.name_zh&&p.name_latin.split(/\\s+/).length>=3);
+      const isChinesePlayer=/中国|china|chinese/i.test(String(p.nationality||""))||(!p.nationality&&!!p.name_zh&&p.name_latin.split(/\s+/).length>=3);
       const latin=normalizeRomanizedName(p.name_latin,isChinesePlayer);
       const display=p.name_zh||latin;
       if(latin!==p.name_latin||(display&&display!==p.name)){
