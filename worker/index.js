@@ -23,7 +23,7 @@ function validateImport(p){
 }
 async function buildImportStatements(db,p){
  const season=p.season, stmts=[];
- const add=(sql,...args)=>{if(stmts.length>=400)throw new Error("导入操作过多，请拆分文件后分批导入");stmts.push(db.prepare(sql).bind(...args))};
+ const add=(sql,...args)=>{if(stmts.length>=10000)throw new Error("单次导入 SQL 操作超过 10000 条，请按赛季阶段拆分");stmts.push(db.prepare(sql).bind(...args))};
  add("INSERT INTO seasons(name,competition_id,official_season_id,start_date,end_date,is_current) VALUES(?,?,?,?,?,?) ON CONFLICT(competition_id,official_season_id) DO UPDATE SET name=excluded.name,start_date=excluded.start_date,end_date=excluded.end_date,is_current=excluded.is_current",str(season.name),str(season.competition_id),str(season.official_season_id),str(season.start_date)||null,str(season.end_date)||null,season.is_current?1:0);
  const seasonId="(SELECT id FROM seasons WHERE competition_id=? AND official_season_id=?)";
  const sargs=[str(season.competition_id),str(season.official_season_id)];
@@ -146,7 +146,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
     validateImport(payload);const source=str(payload.source?.name)||"manual-json";
     const job=await env.DB.prepare("INSERT INTO import_jobs(season_id,job_type,status,started_at,message) VALUES((SELECT id FROM seasons WHERE competition_id=? AND official_season_id=?),'normalized-json','running',CURRENT_TIMESTAMP,?)").bind(str(payload.season.competition_id),str(payload.season.official_season_id),source).run();
     const jobId=Number(job.meta?.last_row_id||0);if(!jobId)throw new Error("无法创建导入任务记录");
-    try{const statements=await buildImportStatements(env.DB,payload);const processed=statements.length;statements.push(env.DB.prepare("UPDATE import_jobs SET status='completed',processed=?,finished_at=CURRENT_TIMESTAMP,message=? WHERE id=?").bind(processed,"GitHub Pages media paths assigned by official names",jobId));await env.DB.batch(statements);return withCors(json({ok:true,mediaStorage:"github-pages",statements:processed}),req,env)}
+    try{const statements=await buildImportStatements(env.DB,payload);const processed=statements.length;for(let i=0;i<statements.length;i+=100){await env.DB.batch(statements.slice(i,i+100));await env.DB.prepare("UPDATE import_jobs SET processed=? WHERE id=?").bind(Math.min(i+100,processed),jobId).run()}await env.DB.prepare("UPDATE import_jobs SET status='completed',finished_at=CURRENT_TIMESTAMP,message=? WHERE id=?").bind("GitHub Pages media paths assigned by official names",jobId).run();return withCors(json({ok:true,mediaStorage:"github-pages",statements:processed,batches:Math.ceil(processed/100)}),req,env)}
     catch(e){await env.DB.prepare("UPDATE import_jobs SET status='failed',errors=1,finished_at=CURRENT_TIMESTAMP,message=? WHERE id=?").bind(str(e.message,500),jobId).run().catch(()=>{});throw e}
    }
    return withCors(json({error:"Not found"},404),req,env);
