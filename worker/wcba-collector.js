@@ -13,7 +13,8 @@ async function upsertWcbaPlayerProfile(db, payload) {
   if (!info || !info.playerId || !String(info.playerName || "").trim()) throw new Error("player_header 缺少 playerId/playerName");
   const externalId = String(info.playerId);
   await db.prepare("INSERT INTO seasons(name,competition_id,official_season_id,is_current) VALUES(?,?,?,1) ON CONFLICT(competition_id,official_season_id) DO UPDATE SET name=excluded.name,is_current=1").bind("2026-2027","56","2286").run();
-  const nameZh = String(info.playerName).trim();
+  const rawPlayerName = String(info.playerName).trim();
+  const nameZh = /[\u3400-\u9fff]/.test(rawPlayerName) ? rawPlayerName : "";
   const latinRaw = String(info.playerNameEn || "").trim();
   const latin = latinRaw ? normalizeRomanizedName(latinRaw, /[\\u3400-\\u9fff]/.test(nameZh)) : null;
   const positionRaw = String(info.position || "").trim().toUpperCase();
@@ -32,7 +33,7 @@ async function upsertWcbaPlayerProfile(db, payload) {
     if (teamId) await db.prepare("INSERT OR IGNORE INTO team_seasons(season_id,team_id) SELECT id,? FROM seasons WHERE competition_id='56' AND official_season_id='2286'").bind(teamId).run();
   }
   await db.prepare("INSERT INTO players(official_player_id,name,name_zh,name_latin,profile_status,jersey_number,position,height_cm,weight_kg,birthday,nationality,photo_key,current_team_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(official_player_id) DO UPDATE SET name=excluded.name,name_zh=excluded.name_zh,name_latin=COALESCE(NULLIF(excluded.name_latin,''),players.name_latin),profile_status='complete',jersey_number=excluded.jersey_number,position=COALESCE(excluded.position,players.position),height_cm=COALESCE(excluded.height_cm,players.height_cm),weight_kg=COALESCE(excluded.weight_kg,players.weight_kg),birthday=COALESCE(excluded.birthday,players.birthday),nationality=COALESCE(excluded.nationality,players.nationality),current_team_id=COALESCE(excluded.current_team_id,players.current_team_id),updated_at=CURRENT_TIMESTAMP")
-    .bind(externalId,nameZh,nameZh,latin,"complete",String(info.jersey || "").trim() || null,position,heightCm,weightKg,birthday,nationality,null,teamId).run();
+    .bind(externalId,nameZh||latin||rawPlayerName,nameZh||null,latin,"complete",String(info.jersey || "").trim() || null,position,heightCm,weightKg,birthday,nationality,null,teamId).run();
   const player = await db.prepare("SELECT id FROM players WHERE official_player_id=?").bind(externalId).first();
   if (!player) throw new Error("球员正式记录写入后无法读取：" + externalId);
   await db.prepare("INSERT INTO player_external_ids(player_id,source,external_id) VALUES(?,'wcba',?) ON CONFLICT(source,external_id) DO UPDATE SET last_seen=CURRENT_TIMESTAMP")
@@ -58,7 +59,7 @@ export async function backfillWcbaPlayerProfiles(db, limit = 200) {
   const existingNames = await db.prepare("SELECT p.id,p.name,p.name_zh,p.name_latin FROM players p WHERE EXISTS(SELECT 1 FROM player_external_ids e WHERE e.player_id=p.id AND e.source='wcba') AND COALESCE(p.name_latin,'')<>''").all();
   let namesNormalized = 0;
   for (const p of existingNames.results || []) {
-    const latin = normalizeRomanizedName(p.name_latin, !!(p.name_zh || /[\\u3400-\\u9fff]/.test(p.name || "")));
+    const latin = normalizeRomanizedName(p.name_latin, !!p.name_zh);
     const display = p.name_zh || latin;
     if (latin !== p.name_latin || (display && display !== p.name)) {
       await db.prepare("UPDATE players SET name_latin=?,name=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(latin,display,p.id).run();
