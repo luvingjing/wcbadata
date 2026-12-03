@@ -14,7 +14,11 @@ export function normalizeRomanizedName(value, isChineseName = false) {
   if (!isChineseName) return raw.split(/(\s+)/).map(part => /^\s+$/.test(part) ? part : titleSegment(part)).join("");
   const words = raw.toLowerCase().match(/[a-z]+/g) || [];
   if (!words.length) return raw;
-  if (words.length > 1) return titleToken(words[0]) + " " + titleToken(words.slice(1).join(""));
+  if (words.length > 1) {
+    const compound = COMPOUND_SURNAMES.includes(words[0] + words[1]);
+    const surname = compound ? words[0] + words[1] : words[0];
+    return titleToken(surname) + " " + titleToken(words.slice(compound ? 2 : 1).join(""));
+  }
   const joined = words[0];
   const surname = [...COMPOUND_SURNAMES, ...SINGLE_SURNAMES].sort((x,y)=>y.length-x.length).find(s => joined.startsWith(s) && joined.length > s.length + 1);
   return surname ? titleToken(surname) + " " + titleToken(joined.slice(surname.length)) : titleToken(joined);
