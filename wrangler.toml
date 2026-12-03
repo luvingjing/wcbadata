@@ -5,7 +5,7 @@ compatibility_date = "2026-12-03"
 [[d1_databases]]
 binding = "DB"
 database_name = "wcba-db"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "fec1c488-cbdd-47b7-a9cb-eeffa05ea46a"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
