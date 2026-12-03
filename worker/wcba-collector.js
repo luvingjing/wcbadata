@@ -1,3 +1,4 @@
+import { normalizeRomanizedName } from "./name-normalizer.js";
 import { probeWcbaEndpoint } from "./wcba-source.js";
 
 const SEASON_ID = "2286";
@@ -13,7 +14,8 @@ async function upsertWcbaPlayerProfile(db, payload) {
   const externalId = String(info.playerId);
   await db.prepare("INSERT INTO seasons(name,competition_id,official_season_id,is_current) VALUES(?,?,?,1) ON CONFLICT(competition_id,official_season_id) DO UPDATE SET name=excluded.name,is_current=1").bind("2026-2027","56","2286").run();
   const nameZh = String(info.playerName).trim();
-  const latin = String(info.playerNameEn || "").trim() || null;
+  const latinRaw = String(info.playerNameEn || "").trim();
+  const latin = latinRaw ? normalizeRomanizedName(latinRaw, true) : null;
   const positionRaw = String(info.position || "").trim().toUpperCase();
   const position = ({G:"G",F:"F",C:"C",PG:"PG",SG:"SG",SF:"SF",PF:"PF"})[positionRaw] || null;
   const height = Number(info.height), weight = Number(info.weight);
@@ -53,8 +55,18 @@ export async function backfillWcbaPlayerProfiles(db, limit = 200) {
       errors.push({ snapshotId: row.id, error: String(e?.message || e).slice(0,180) });
     }
   }
+  const existingNames = await db.prepare("SELECT p.id,p.name,p.name_zh,p.name_latin FROM players p WHERE EXISTS(SELECT 1 FROM player_external_ids e WHERE e.player_id=p.id AND e.source='wcba') AND COALESCE(p.name_latin,'')<>''").all();
+  let namesNormalized = 0;
+  for (const p of existingNames.results || []) {
+    const latin = normalizeRomanizedName(p.name_latin, !!(p.name_zh || /[\\u3400-\\u9fff]/.test(p.name || "")));
+    const display = p.name_zh || latin;
+    if (latin !== p.name_latin || (display && display !== p.name)) {
+      await db.prepare("UPDATE players SET name_latin=?,name=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(latin,display,p.id).run();
+      namesNormalized++;
+    }
+  }
   const total = await db.prepare("SELECT COUNT(*) count FROM players WHERE official_player_id IN (SELECT external_id FROM player_external_ids WHERE source='wcba')").first();
-  return { scanned: (rows.results || []).length, imported, skipped, wcbaPlayersInDb: Number(total?.count || 0), errors };
+  return { scanned: (rows.results || []).length, imported, skipped, namesNormalized, wcbaPlayersInDb: Number(total?.count || 0), errors };
 }
 
 const asArray = (v) => Array.isArray(v) ? v : [];
