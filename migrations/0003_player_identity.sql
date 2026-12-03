@@ -39,4 +39,4 @@ CREATE INDEX IF NOT EXISTS idx_players_identity_status ON players(identity_statu
 -- Backfill legacy Chinese display names and normalize historical position labels.
 UPDATE players SET name_zh=COALESCE(NULLIF(name_zh,''),name);
 UPDATE players SET position=CASE lower(trim(COALESCE(position,''))) WHEN 'pg' THEN 'PG' WHEN 'point guard' THEN 'PG' WHEN '组织后卫' THEN 'PG' WHEN '控球后卫' THEN 'PG' WHEN 'sg' THEN 'SG' WHEN 'shooting guard' THEN 'SG' WHEN '得分后卫' THEN 'SG' WHEN 'sf' THEN 'SF' WHEN 'small forward' THEN 'SF' WHEN '小前锋' THEN 'SF' WHEN 'pf' THEN 'PF' WHEN 'power forward' THEN 'PF' WHEN '大前锋' THEN 'PF' WHEN 'c' THEN 'CENTER' WHEN 'center' THEN 'CENTER' WHEN '中锋' THEN 'CENTER' ELSE NULL END;
-UPDATE players SET profile_status=CASE WHEN COALESCE(NULLIF(name_zh,''),'')<>'' AND COALESCE(NULLIF(name_latin,''),'')<>'' THEN 'complete' ELSE 'incomplete' END;
+UPDATE players SET profile_status=CASE WHEN COALESCE(NULLIF(name_latin,''),'')<>'' THEN 'complete' ELSE 'incomplete' END;
