@@ -1,5 +1,5 @@
--- Consolidate duplicate WCBA 2026-2027 season rows under the official
--- competition_id=56 / official_season_id=2286 record, preserving child data.
+-- Consolidate duplicate WCBA season rows under one canonical row per season name,
+-- preferring the official competition_id=56 identity and preserving child data.
 CREATE TABLE IF NOT EXISTS _season_merge_map (
   old_id INTEGER PRIMARY KEY,
   keep_id INTEGER NOT NULL
