@@ -1,3 +1,4 @@
+import { WCBA_ENDPOINTS, probeWcbaEndpoint } from "./wcba-source.js";
 // WCBA Stats API and protected ingestion endpoint.
 const json=(data,status=200,headers={})=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...headers}});
 const cors=(req,env)=>{const h=new Headers({"access-control-allow-methods":"GET,HEAD,POST,OPTIONS","access-control-allow-headers":"Content-Type,Authorization","access-control-max-age":"86400","vary":"Origin"});const o=req.headers.get("Origin");const allowed=env.ALLOWED_ORIGIN||"";if(o&&(/^https:\/\/[a-z0-9-]+\.pages\.dev$/i.test(o)||o===allowed))h.set("access-control-allow-origin",o);return h};
@@ -144,6 +145,15 @@ export default {async fetch(req,env){
    }
    if(u.pathname==="/api/admin/status"&&req.method==="GET"){
 const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,status,processed,errors,message,started_at,finished_at FROM import_jobs ORDER BY id DESC LIMIT 20"),all(env.DB,"SELECT id,name,endpoint,verification_status,checked_at,notes FROM data_sources ORDER BY id DESC"),all(env.DB,"SELECT id,endpoint,object_key,fetched_at,parse_status,parse_message FROM raw_api_snapshots ORDER BY id DESC LIMIT 20")]);return withCors(json({jobs:jobs.data,sources:sources.data,snapshots:snaps.data}),req,env)}
+   if(u.pathname==="/api/admin/wcba/endpoints"&&req.method==="GET"){
+    const endpoints=Object.entries(WCBA_ENDPOINTS).map(([key,value])=>({key,path:value.path,params:value.params,needsCompetition:value.needsCompetition}));
+    return withCors(json({competitionId:"56",apiBase:"https://www.cba.net.cn/datahub",endpoints}),req,env)
+   }
+   if(u.pathname==="/api/admin/wcba/probe"&&req.method==="POST"){
+    const body=await req.json();
+    const result=await probeWcbaEndpoint({key:str(body.key,80),params:body.params||{},sourcePage:str(body.source_page,1000)});
+    return withCors(json(result),req,env)
+   }
    if(u.pathname==="/api/admin/import"&&req.method==="POST"){
     const length=Number(req.headers.get("Content-Length")||0);if(length>1048576)return withCors(json({error:"JSON 文件最大 1 MiB"},413),req,env);
     const raw=await req.text();if(raw.length>1048576)return withCors(json({error:"JSON 文件最大 1 MiB"},413),req,env);
