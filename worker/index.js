@@ -8,7 +8,7 @@ const sid=u=>{const n=Number(u.searchParams.get("seasonId"));return Number.isSaf
 const str=(v,max=200)=>typeof v==="string"?v.trim().slice(0,max):"";
 const arr=(v)=>Array.isArray(v)?v:[];
 const safeJson=v=>JSON.stringify(v??{});
-const playerPhotoName=(zh,latin)=>{const suffix=str(latin,120).replace(/[^a-zA-Z -]/g,"").trim().replace(/\s+/g,"-");return (str(zh,120)+"-"+suffix).replace(/-+$/,"").replace(/[\\/?%*:|"<>]/g,"")};
+const playerPhotoName=(zh,latin)=>{const base=str(zh,120),raw=str(latin,120),suffix=raw.replace(/[^a-zA-Z -]/g,"").trim().replace(/\s+/g,"-");return ((base.toLowerCase()===raw.toLowerCase()?suffix:base+(suffix?"-"+suffix:""))).replace(/-+$/,"").replace(/[\\/?%*:|"<>]/g,"")};
 const normalizePosition=v=>{const x=str(v,40).toLowerCase().replace(/[\s_-]/g,"");const map={pg:"PG",pointguard:"PG","组织后卫":"PG","控球后卫":"PG",sg:"SG",shootingguard:"SG","得分后卫":"SG",sf:"SF",smallforward:"SF","小前锋":"SF",pf:"PF",powerforward:"PF","大前锋":"PF",c:"CENTER",center:"CENTER","中锋":"CENTER"};return map[x]||null};
 const normName=v=>str(v,120).toLowerCase().replace(/[\\s·•.\\-']/g,"");
 
