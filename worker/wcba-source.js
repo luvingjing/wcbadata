@@ -61,7 +61,7 @@ export async function probeWcbaEndpoint({ key, params = {}, sourcePage }) {
   let jsonValid = true;
   try { data = JSON.parse(body); } catch { jsonValid = false; }
   return {
-    ok: response.ok && jsonValid,
+    ok: response.ok && jsonValid && (data?.status === undefined || data.status === 0),
     httpStatus: response.status,
     jsonValid,
     rawBody: body,
