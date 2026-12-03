@@ -1,6 +1,5 @@
 import { normalizeRomanizedName } from "./name-normalizer.js";
 import { normalizePosition } from "./position-normalizer.js";
-import { normalizePosition } from "./position-normalizer.js";
 import { probeWcbaEndpoint } from "./wcba-source.js";
 
 const SEASON_ID = "2286";
