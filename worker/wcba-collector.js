@@ -67,7 +67,7 @@ export async function collectWcbaSeason(db) {
         }
         if (!result.ok) {
           errors++;
-          results.push({key,label,page:key==="player_basic"?page:undefined,ok:false,httpStatus:result.httpStatus,jsonValid:result.jsonValid,snapshotId,duplicate:!!existing,responsePreview:result.rawBody.slice(0,500)});
+          results.push({key,label,page:key==="player_basic"?page:undefined,ok:false,httpStatus:result.httpStatus,jsonValid:result.jsonValid,error:"官方接口 HTTP "+result.httpStatus+"；响应已保存用于诊断",snapshotId,duplicate:!!existing,responsePreview:result.rawBody.slice(0,500)});
           break;
         }
         const count = detectArrayCount(result.data);
