@@ -1,0 +1,1 @@
+球员头像目录。文件统一使用 WebP，文件名必须与球员正式姓名完全一致，例如：韩旭.webp。禁止数字编号、随机名称和未经核实的身份图片。D1 photo_key 使用 assets/images/players/球员姓名.webp。
