@@ -126,13 +126,15 @@ export async function collectWcbaSeason(db) {
   // 3. WCBA 球员列表。foreign 留空，不主动排除外籍球员；分页只使用源码已确认的参数。
   // 若接口仍返回 404/非预期结构，保留错误，不以其他联赛接口替代。
   const playerRows = [];
-  const playerPageSize = 100;
+  // Match the WCBA player page's actual defaults: teamId='0' means all teams,
+  // foreign='0' means all player types, page size is 10, and pts is the default sort.
+  const playerPageSize = 10;
   const playerPageLimit = 50;
   const seenPlayerPages = new Set();
   for (let page = 1; page <= playerPageLimit; page++) {
     const playersRes = await safeCapture("players_page_"+page,"player_basic",PLAYER_PAGE,{
-      competitionId:COMPETITION_ID,phaseId,teamId:"",foreign:"",position:"",
-      roundSta:"",roundEnd:"",countType:"1",page:String(page),size:String(playerPageSize),sort:"pts"
+      competitionId:COMPETITION_ID,phaseId,teamId:"0",foreign:"0",countType:"1",
+      page:String(page),size:String(playerPageSize),sort:"pts"
     });
     if (!playersRes?.ok) break;
     const rows = findArray(asData(playersRes),["list","rows","records","players","data"]);
