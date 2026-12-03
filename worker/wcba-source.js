@@ -3,9 +3,10 @@
 export const WCBA_API_BASE = "https://www.cba.net.cn/datahub";
 
 export const WCBA_ENDPOINTS = Object.freeze({
-  player_basic: { path: "/cbamatch/dc/playerbasicpage", params: ["competitionId","seasonId","phaseId","teamId","foreign","position","roundSta","roundEnd","countType","page"], needsCompetition: true },
+  player_basic: { path: "/cbamatch/dc/playerbasicpage", params: ["competitionId","seasonId","phaseId","teamId","foreign","position","roundSta","roundEnd","countType","page","size","sort"], needsCompetition: true },
   match_lastly: { path: "/cbamatch/games/lastlymatch", params: ["competitionId","seasonId"], needsCompetition: true },
   match_menus: { path: "/cbamatch/games/matchmenus", params: ["competitionId","seasonId","phaseId"], needsCompetition: true },
+  match_lastly_schedule: { path: "/cbamatch/games/lastlymatchschedule", params: ["competitionId","seasonId"], needsCompetition: true },
   match_phase_menus: { path: "/cbamatch/games/phasemenus", params: ["seasonId"], needsCompetition: false },
   schedule_menus: { path: "/cbamatch/games/matchmenusschedule", params: ["competitionId","seasonId","phaseId"], needsCompetition: true },
   schedules: { path: "/cbamatch/games/matchschedules", params: ["competitionId","seasonId","phaseId","roundId","teamId"], needsCompetition: true },
