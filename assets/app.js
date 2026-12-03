@@ -36,7 +36,7 @@ async function loadSeason() {
     $("teamCount").textContent = s.teams ?? 0;
     $("playerCount").textContent = s.players ?? 0;
     $("updatedAt").textContent = s.updated_at ? "更新于 " + s.updated_at : "等待首次数据导入";
-    $("scheduleBody").innerHTML = (schedule?.data || []).map(m => `<tr><td>${escapeHtml((m.match_date||"").slice(0,10))}</td><td>${escapeHtml(m.home_team||"待定")}</td><td>${m.home_score ?? "—"} : ${m.away_score ?? "—"}</td><td>${escapeHtml(m.away_team||"待定")}</td><td>${escapeHtml(m.status||"未开始")}</td></tr>`).join("") || '<tr><td colspan="5" class="empty">该赛季暂无比赛数据</td></tr>';
+    $("scheduleBody").innerHTML = (schedule?.data || []).map(m => `<tr><td>${escapeHtml((m.match_date||"").slice(0,10))}</td><td>${teamLabel(m.home_team,m.home_logo)}</td><td>${m.home_score ?? "—"} : ${m.away_score ?? "—"}</td><td>${teamLabel(m.away_team,m.away_logo)}</td><td>${escapeHtml(m.status||"未开始")}</td></tr>`).join("") || '<tr><td colspan="5" class="empty">该赛季暂无比赛数据</td></tr>';
     $("standingsList").innerHTML = (standings?.data || []).map(r => `<div class="standing-row"><b>${r.rank||"—"}</b> ${teamLabel(r.team,r.logo_key)} <span>${r.wins??0} 胜 / ${r.losses??0} 负</span></div>`).join("") || "该赛季暂无排名数据";
     $("dataStatus").textContent = "数据库已连接";
   } catch { showEmpty("读取数据失败，请检查 API 配置"); }
