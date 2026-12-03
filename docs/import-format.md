@@ -1,6 +1,6 @@
 # 标准 JSON 导入格式（schema_version 1）
 
-当前版本采用**人工核验后导入**，不会自动猜测 WCBA 官网接口字段。先从官方页面或已验证数据源取得 JSON，再转换为本文件规定的格式。管理页面为 `/admin.html`，Worker 需设置 Secret `ADMIN_TOKEN`。不要把密钥写进 GitHub 文件。
+当前版本采用**人工核验后导入**，不会自动猜测 WCBA 官网接口字段。先从官方页面或已验证数据源取得 JSON，再转换为本文件规定的格式。管理页面为 `/admin.html`，Cloudflare Pages 项目需设置 Secret `ADMIN_TOKEN`。不要把密钥写进 GitHub 文件。
 
 **来源白名单（强制）**：标准 JSON 导入的 `source.code` 必须为 `wcba`，`source.endpoint` 必须是 `cba.net.cn` 或 `www.cba.net.cn` 域名下的 WCBA 页面（路径以 `/wcba` 开头，页面参数 `competitionId=56`）。官方页面源码中实际调用的数据接口统一位于 `https://www.cba.net.cn/datahub/cbamatch/...`，底层 API 路径本身不含 `/wcba`；这些 API 仅在由已验证的 WCBA 页面发起、并固定 `competitionId=56` 或携带该 WCBA 页面上下文时使用。禁止使用男子 CBA、NBL 页面或未列入适配器的接口。
 
@@ -59,7 +59,7 @@
 - `season.competition_id` 与 `season.official_season_id` 是赛季唯一键；同一赛季重复导入会更新，不会重复创建。
 - 球队和球员必须提供官方 ID。比赛的主客队 ID、球员统计的球员 ID必须先出现在同一批次已导入的数据中，或已存在数据库。
 - `stats` 是保留原始指标名称的 JSON 对象。不要把场均数据误当成单场数据。
-- 单次文件最大 1 MiB；球队最多 100、球员 3000、比赛 1000、球员赛季统计 10000、排名 10000。Worker 会按每批 100 条 SQL 分批写入；单次导入 SQL 操作上限为 10000 条。超过上限需按赛季阶段拆分文件。
+- 单次文件最大 1 MiB；球队最多 100、球员 3000、比赛 1000、球员赛季统计 10000、排名 10000。Pages Functions API 会按每批 100 条 SQL 分批写入；单次导入 SQL 操作上限为 10000 条。超过上限需按赛季阶段拆分文件。
 - 导入时 D1 会保存任务状态。原始 JSON 不会自动归档到对象存储。
 - 重复导入以官方 ID upsert。缺失的记录不会自动删除，避免局部文件误删赛季数据。
 - 当前没有开启自动抓取。已发现的 WCBA 接口路径尚未通过真实响应完成字段核验；在验证请求参数、响应结构和单场球员统计来源前，不执行自动采集。
@@ -87,7 +87,7 @@
 
 ## WCBA 官方页面接口适配器
 
-已根据项目中提供的 5 份 WCBA 页面源码接入 Worker 适配器，目前登记 15 个接口：
+已根据项目中提供的 5 份 WCBA 页面源码接入 Pages Functions 共用的接口适配器，目前登记 15 个接口：
 
 - 数据中心页面：`/wcbasjzx/`，包含球员基础资料、最近比赛、赛季/赛段菜单。
 - 赛程赛果页面：`/wcbascsg/`，包含赛段菜单、最近赛程、赛程列表、WCBA 球队排名。
@@ -95,7 +95,7 @@
 - 比赛详情页面：`/wcbascsgqdsj/`，包含比分、球队数据和得分过程。
 - 排行榜页面：`/wcbapxb/`，包含 WCBA 球队排名及扩展排名。
 
-Worker 管理接口（均要求 `Authorization: Bearer ADMIN_TOKEN`）：
+Pages Functions 管理接口（均要求 `Authorization: Bearer ADMIN_TOKEN`）：
 
 - `GET /api/admin/wcba/endpoints`：返回已登记的接口清单和允许参数。
 - `POST /api/admin/wcba/probe`：按接口 key 和参数代理请求官方 JSON。请求体示例：
@@ -122,4 +122,4 @@ Worker 管理接口（均要求 `Authorization: Bearer ADMIN_TOKEN`）：
 - 固定 WCBA 官方赛季 ID：`2286`，赛事 ID：`56`。来源页面均为 `https://www.cba.net.cn/wcba...`。
 - 管理接口 `POST /api/admin/wcba/collect` 会采集赛段菜单、赛程菜单、最近比赛、最近赛程、赛程列表、球员基础资料、WCBA 球队排名及相关榜单接口，并把原始 JSON 响应和 SHA-256 摘要写入 D1 的 `raw_api_snapshots`。
 - 该阶段只保存原始响应，不会猜测字段或把未经映射的数据写入比赛/球员统计表。字段映射完成后再做标准化入库。
-- 需先应用 `0004_raw_api_payloads.sql` 迁移并部署 Worker，再由已授权管理员触发采集。前端通过 `/api/sync-status` 显示最近一次采集状态。
+- 需先按顺序应用 `0001` 至 `0004` 数据库迁移，并部署 Cloudflare Pages Functions，再由已授权管理员触发采集。前端通过 `/api/sync-status` 显示最近一次采集状态。
