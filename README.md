@@ -13,7 +13,7 @@
 ## 目录
 
 - `index.html`、`admin.html`、`assets/`：Pages 前端与管理页
-- `worker/index.js`：Worker API、JSON 导入、R2 归档
+- `worker/index.js`：Worker API、JSON 导入
 - `migrations/`：D1 数据库迁移
 - `docs/import-format.md`：标准 JSON 导入格式
 - `docs/data-model.md`：数据模型和容量策略
@@ -41,4 +41,4 @@
 
 ## 自动部署
 
-Pages 可连接 GitHub 的 `main` 分支，提交后自动部署静态页面。Worker 可在 Cloudflare Workers Builds 中连接同一仓库并配置构建部署；若使用 Wrangler/GitHub Actions，则需在 GitHub Secrets 配置最小权限 Cloudflare 凭据。D1/R2 创建和绑定只需配置一次，不随普通代码更新重建。
+Pages 可连接 GitHub 的 `main` 分支，提交后自动部署静态页面。Worker 可在 Cloudflare Workers Builds 中连接同一仓库并配置构建部署；若使用 Wrangler/GitHub Actions，则需在 GitHub Secrets 配置最小权限 Cloudflare 凭据。D1 创建和绑定只需配置一次，不随普通代码更新重建。
