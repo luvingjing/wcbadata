@@ -21,10 +21,10 @@ export function normalizePosition(value) {
   const mapped = tokens.map(token => POSITION_ALIASES[token]);
   if (mapped.some(position => !position)) return null;
 
-  // In combinations, G means SG and F means SF. Sort by court-position order,
-  // so G/F and F/G both persist as G/F; SG/PG and PG/SG both persist as PG/SG.
-  const canonical = mapped.map(position => position === "G" ? "SG" : position === "F" ? "SF" : position);
-  if (canonical[0] === canonical[1]) return canonical[0];
-  canonical.sort((a, b) => COMBO_ORDER[a] - COMBO_ORDER[b]);
-  return canonical.join("/");
+  // Keep official combination codes, but order them by their court-position
+  // meaning: G sorts as SG and F sorts as SF. Thus G/F and F/G persist as G/F.
+  if (mapped[0] === mapped[1]) return mapped[0];
+  const order = position => COMBO_ORDER[position === "G" ? "SG" : position === "F" ? "SF" : position];
+  mapped.sort((a, b) => order(a) - order(b));
+  return mapped.join("/");
 }
