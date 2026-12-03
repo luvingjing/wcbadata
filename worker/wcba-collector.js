@@ -18,7 +18,7 @@ async function upsertWcbaPlayerProfile(db, payload) {
   const latinRaw = String(info.playerNameEn || "").trim();
   const countryName = String(info.countryName || "").trim();
   const isChinesePlayer = /中国|china|chinese/i.test(countryName) || (!countryName && !!nameZh && latinRaw.split(/\s+/).length >= 3);
-  const latin = latinRaw ? normalizeRomanizedName(latinRaw, isChinesePlayer) : null;
+  const latin = normalizeRomanizedName(latinRaw || nameZh, isChinesePlayer) || null;
   const positionRaw = String(info.position || "").trim().toUpperCase();
   const position = ({G:"G",F:"F",C:"C",PG:"PG",SG:"SG",SF:"SF",PF:"PF"})[positionRaw] || null;
   const height = Number(info.height), weight = Number(info.weight);
@@ -58,11 +58,11 @@ export async function backfillWcbaPlayerProfiles(db, limit = 200) {
       errors.push({ snapshotId: row.id, error: String(e?.message || e).slice(0,180) });
     }
   }
-  const existingNames = await db.prepare("SELECT p.id,p.name,p.name_zh,p.name_latin,p.nationality FROM players p WHERE EXISTS(SELECT 1 FROM player_external_ids e WHERE e.player_id=p.id AND e.source='wcba') AND COALESCE(p.name_latin,'')<>''").all();
+  const existingNames = await db.prepare("SELECT p.id,p.name,p.name_zh,p.name_latin,p.nationality FROM players p WHERE EXISTS(SELECT 1 FROM player_external_ids e WHERE e.player_id=p.id AND e.source='wcba') AND (COALESCE(p.name_latin,'')<>'' OR COALESCE(p.name_zh,'')<>'')").all();
   let namesNormalized = 0;
   for (const p of existingNames.results || []) {
     const isChinesePlayer = /中国|china|chinese/i.test(String(p.nationality || "")) || (!p.nationality && !!p.name_zh && p.name_latin.split(/\s+/).length >= 3);
-    const latin = normalizeRomanizedName(p.name_latin, isChinesePlayer);
+    const latin = normalizeRomanizedName(p.name_latin || p.name_zh, isChinesePlayer);
     const display = p.name_zh || latin;
     if (latin !== p.name_latin || (display && display !== p.name)) {
       await db.prepare("UPDATE players SET name_latin=?,name=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(latin,display,p.id).run();
