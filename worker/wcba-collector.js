@@ -76,7 +76,8 @@ export async function collectWcbaSeason(db) {
     const item = {label,key,ok:result.ok,httpStatus:result.httpStatus,apiStatus:result.data?.status,recordsDetected:count,snapshotId,duplicate:!!existing};
     if (!result.ok) {
       errors++;
-      item.error = "接口未成功："+(result.data?.message || result.rawBody.slice(0,240) || "未知错误");
+      item.error = "接口未成功；HTTP "+result.httpStatus+"；JSON="+result.jsonValid+
+        "；业务状态="+String(result.data?.status)+"；"+(result.data?.message || result.rawBody.slice(0,700) || "无响应正文");
     }
     results.push(item);
     return { ...result, snapshotId, count };
@@ -130,17 +131,22 @@ export async function collectWcbaSeason(db) {
   const playerMenus = await safeCapture("player_match_menus","match_menus",PLAYER_PAGE,{
     competitionId:COMPETITION_ID,seasonId:SEASON_ID,phaseId
   });
-  const playerRounds = findArray(asData(playerMenus),["rounds"]);
-  // 官方源码明确将接口返回的 val.roundId 复制到页面内部的 val.id；
-  // 因此原始 JSON 中应读取 roundId，而不是页面处理后的 id。
+  const playerMenuData = asData(playerMenus);
+  const playerRounds = findArray(playerMenuData,["rounds"]);
+  // 官方源码将接口 res.data.rounds 中的 roundId 复制为页面内部 id。
   const roundIds = playerRounds
     .map(round => round?.roundId)
     .filter(id => id !== undefined && id !== null && String(id) !== "")
     .map(String);
   const roundSta = roundIds.length ? roundIds[0] : "";
   const roundEnd = roundIds.length ? roundIds[roundIds.length-1] : "";
-  results.push({label:"player_round_range",key:"match_menus",ok:roundIds.length>0,roundCount:playerRounds.length,roundSta,roundEnd,
-    ...(roundIds.length ? {} : {error:"matchmenus 未解析到 rounds[].id；不猜测轮次"})});
+  const playerMenuKeys = playerMenuData && typeof playerMenuData === "object" && !Array.isArray(playerMenuData)
+    ? Object.keys(playerMenuData).slice(0,30) : [];
+  results.push({label:"player_round_range",key:"match_menus",ok:roundIds.length>0,
+    httpStatus:playerMenus?.httpStatus,jsonValid:playerMenus?.jsonValid,apiStatus:playerMenus?.data?.status,
+    dataKeys:playerMenuKeys,roundCount:playerRounds.length,
+    roundSample:playerRounds.slice(0,3),roundSta,roundEnd,
+    ...(roundIds.length ? {} : {error:"matchmenus 响应中未找到非空 rounds 数组；请依据本项 dataKeys/roundSample 核对原始结构，不猜测轮次"})});
 
   // 4. WCBA 球员列表。参数及调用顺序按上传的官方 /wcbasjzx 页面源码。
   // 若菜单没有返回真实轮次，保留空值并记录，不猜测轮次。
