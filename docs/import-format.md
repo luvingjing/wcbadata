@@ -7,7 +7,7 @@
 ```json
 {
   "schema_version": 1,
-  "source": {"name": "WCBA official data", "endpoint": "manual-verified"},
+  "source": {"code": "wcba", "name": "WCBA official data", "endpoint": "manual-verified"},
   "season": {
     "name": "2025-2026赛季",
     "competition_id": "wcba",
