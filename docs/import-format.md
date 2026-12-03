@@ -2,7 +2,7 @@
 
 当前版本采用**人工核验后导入**，不会自动猜测 WCBA 官网接口字段。先从官方页面或已验证数据源取得 JSON，再转换为本文件规定的格式。管理页面为 `/admin.html`，Worker 需设置 Secret `ADMIN_TOKEN`。不要把密钥写进 GitHub 文件。
 
-**来源白名单（强制）**：导入 JSON 的 `source.code` 必须为 `wcba`，`source.endpoint` 必须是 `cba.net.cn` 或 `www.cba.net.cn` 域名下、路径包含 `/wcba` 的网址。`/nbl`、`/cba` 或其他路径一律拒绝；不能只凭域名相同认定为 WCBA。
+**来源白名单（强制）**：标准 JSON 导入的 `source.code` 必须为 `wcba`，`source.endpoint` 必须是 `cba.net.cn` 或 `www.cba.net.cn` 域名下的 WCBA 页面（路径以 `/wcba` 开头，页面参数 `competitionId=56`）。官方页面源码中实际调用的数据接口统一位于 `https://www.cba.net.cn/datahub/cbamatch/...`，底层 API 路径本身不含 `/wcba`；这些 API 仅在由已验证的 WCBA 页面发起、并固定 `competitionId=56` 或携带该 WCBA 页面上下文时使用。禁止使用男子 CBA、NBL 页面或未列入适配器的接口。
 
 ## 最小结构
 
@@ -83,3 +83,34 @@
 - 球员赛季统计、比赛统计和排行榜必须使用预解析出的内部 `player_id`。找不到对应球员时停止导入，不静默丢弃统计。
 - 外部 ID 已映射到其他内部记录时，不自动改绑，暂停并交由后台人工核实。
 - 不同赛季官方 ID 变化时，不能仅凭新 ID 推断同一人。管理员确认合并后，外部 ID 映射转移至较小的内部 ID，后续导入复用该 ID。
+
+
+## WCBA 官方页面接口适配器
+
+已根据项目中提供的 5 份 WCBA 页面源码接入 Worker 适配器：
+
+- 数据中心页面：`/wcbasjzx/`，包含球员基础资料、最近比赛、赛季/赛段菜单。
+- 赛程赛果页面：`/wcbascsg/`，包含赛程、赛段菜单、WCBA 球队排名。
+- 球员详情页面：`/wcbaqyzhsj/`，包含球员资料和个人统计。
+- 比赛详情页面：`/wcbascsgqdsj/`，包含比分、球队数据和得分过程。
+- 排行榜页面：`/wcbapxb/`，包含 WCBA 球队排名及扩展排名。
+
+Worker 管理接口（均要求 `Authorization: Bearer ADMIN_TOKEN`）：
+
+- `GET /api/admin/wcba/endpoints`：返回已登记的接口清单和允许参数。
+- `POST /api/admin/wcba/probe`：按接口 key 和参数代理请求官方 JSON。请求体示例：
+
+```json
+{
+  "key": "player_basic",
+  "source_page": "https://www.cba.net.cn/wcbasjzx/index.jhtml?competitionId=56&seasonId=2286",
+  "params": {
+    "seasonId": "2286",
+    "phaseId": "",
+    "page": 1,
+    "size": 20
+  }
+}
+```
+
+适配器只允许固定的官方 API 主机、登记过的接口路径和各自源码中出现的参数；来源页面必须是 HTTPS 的 `cba.net.cn/wcba...` 页面且 `competitionId=56`。接受的接口请求会自动固定赛事 ID（适用时）。接口响应目前由 probe 原样返回用于结构核验，**不会自动写入 D1**。完成响应字段映射、分页和赛季/比赛/球员 ID 关系核验后，才可以接入正式导入，避免未经核实的数据污染数据库。
