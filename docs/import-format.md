@@ -87,10 +87,10 @@
 
 ## WCBA 官方页面接口适配器
 
-已根据项目中提供的 5 份 WCBA 页面源码接入 Worker 适配器，目前登记 14 个接口：
+已根据项目中提供的 5 份 WCBA 页面源码接入 Worker 适配器，目前登记 15 个接口：
 
 - 数据中心页面：`/wcbasjzx/`，包含球员基础资料、最近比赛、赛季/赛段菜单。
-- 赛程赛果页面：`/wcbascsg/`，包含赛程、赛段菜单、WCBA 球队排名。
+- 赛程赛果页面：`/wcbascsg/`，包含赛段菜单、最近赛程、赛程列表、WCBA 球队排名。
 - 球员详情页面：`/wcbaqyzhsj/`，包含球员资料和个人统计。
 - 比赛详情页面：`/wcbascsgqdsj/`，包含比分、球队数据和得分过程。
 - 排行榜页面：`/wcbapxb/`，包含 WCBA 球队排名及扩展排名。
@@ -108,9 +108,10 @@ Worker 管理接口（均要求 `Authorization: Bearer ADMIN_TOKEN`）：
     "seasonId": "2286",
     "phaseId": "",
     "page": 1,
-    "size": 20
+    "size": 20,
+    "sort": ""
   }
 }
 ```
 
-适配器只允许固定的官方 API 主机、登记过的接口路径和各自源码中出现的参数；来源页面必须是 HTTPS 的 `cba.net.cn/wcba...` 页面且 `competitionId=56`。接受的接口请求会自动固定赛事 ID（适用时）。接口响应目前由 probe 原样返回用于结构核验，**不会自动写入 D1**。完成响应字段映射、分页和赛季/比赛/球员 ID 关系核验后，才可以接入正式导入，避免未经核实的数据污染数据库。
+已重新逐份核对用户提供的五份 `.mht` 页面源码：页面调用均使用 jQuery `$.getJSON`（即 GET 请求并期望 JSON 响应）。`playerbasicpage` 源码明确包含 `size`、`sort` 参数；赛程赛果源码明确包含 `/cbamatch/games/lastlymatchschedule`，因此现已纳入登记。适配器只允许固定的官方 API 主机、这些 WCBA 页面源码中出现的接口路径和各自参数；来源页面必须是 HTTPS 的 `cba.net.cn/wcba...` 页面且 `competitionId=56`。对于源码中出现的通用排名分支 `/cbamatch/rank/teamrankfirst`，不纳入适配器，只保留 WCBA 专用 `/cbamatch/rank/teamrankfirstwcba`。接受的接口请求会自动固定赛事 ID（适用时）。接口响应目前由 probe 原样返回用于结构核验，**不会自动写入 D1**。完成响应字段映射、分页和赛季/比赛/球员 ID 关系核验后，才可以接入正式导入，避免未经核实的数据污染数据库。
