@@ -17,7 +17,7 @@ const normName=v=>str(v,120).toLowerCase().replace(/[\s·•.\-']/g,"");
 const cookieValue=(req,name)=>{const raw=req.headers.get("Cookie")||"";for(const part of raw.split(";")){const i=part.indexOf("=");if(i>0&&part.slice(0,i).trim()===name)return decodeURIComponent(part.slice(i+1).trim())}return ""};
 const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
 const sha256=async value=>hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value)));
-const passwordHash=async(password,salt,iterations=310000)=>{const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);return hex(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new Uint8Array(salt.match(/../g).map(x=>parseInt(x,16))),iterations},key,256))};
+const passwordHash=async(password,salt,iterations=100000)=>{const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);return hex(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new Uint8Array(salt.match(/../g).map(x=>parseInt(x,16))),iterations},key,256))};
 const randomHex=(n=32)=>hex(crypto.getRandomValues(new Uint8Array(n)));
 const sessionCookie=(token,maxAge)=>"wcba_admin_session="+encodeURIComponent(token)+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+maxAge;
 const sameOrigin=req=>{const origin=req.headers.get("Origin");return !origin||origin===new URL(req.url).origin};
@@ -94,7 +94,7 @@ export default {async fetch(req,env){
     if(!env.ADMIN_BOOTSTRAP_KEY||bootstrap!==env.ADMIN_BOOTSTRAP_KEY)return withCors(json({error:"初始化密钥不正确"},401),req,env);
     if(!/^[a-zA-Z0-9_]{4,40}$/.test(username)||password.length<12||password.length>128)return withCors(json({error:"用户名需为 4–40 位字母、数字或下划线，密码需为 12–128 位"},400),req,env);
     const salt=randomHex(16),hash=await passwordHash(password,salt);
-    try{await env.DB.prepare("INSERT INTO admin_users(username,password_hash,password_salt,password_iterations) VALUES(?,?,?,310000)").bind(username,hash,salt).run()}catch{return withCors(json({error:"管理员账户初始化失败，可能已被创建"},409),req,env)}
+    try{await env.DB.prepare("INSERT INTO admin_users(username,password_hash,password_salt,password_iterations) VALUES(?,?,?,100000)").bind(username,hash,salt).run()}catch{return withCors(json({error:"管理员账户初始化失败，可能已被创建"},409),req,env)}
     return withCors(json({ok:true}),req,env)
    }
    if(u.pathname==="/api/auth/login"&&req.method==="POST"){
