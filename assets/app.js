@@ -1,17 +1,16 @@
-// Set this to the deployed Worker URL, e.g. https://wcba-api.<account>.workers.dev
+// Set the deployed Worker URL here. Empty means same-origin API.
 const API_BASE_URL = "";
 const $ = (id) => document.getElementById(id);
 const api = async (path) => {
-  if (!API_BASE_URL) return null;
   const response = await fetch(API_BASE_URL.replace(/\/$/, "") + path);
   if (!response.ok) throw new Error("API request failed");
   return response.json();
 };
 let currentSeason = "";
 function showEmpty(message) {
-  $("scheduleBody").innerHTML = `<tr><td colspan="5" class="empty">${message}</td></tr>`;
+  $("scheduleBody").innerHTML = `<tr><td colspan="5" class="empty">${escapeHtml(message)}</td></tr>`;
   $("standingsList").textContent = message;
-  $("playerList").innerHTML = `<div class="empty-block">${message}</div>`;
+  $("playerList").innerHTML = `<div class="empty-block">${escapeHtml(message)}</div>`;
 }
 async function loadSeasons() {
   try {
@@ -21,8 +20,8 @@ async function loadSeasons() {
       seasons.map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join("");
     const active = seasons.find(s => s.is_current) || seasons[0];
     if (active) { $("seasonSelect").value = active.id; currentSeason = active.id; await loadSeason(); }
-    else showEmpty("数据库已连接，等待导入官方赛季数据");
-  } catch { showEmpty("API 暂不可用，请检查 Worker 部署和 API 地址"); }
+    else { showEmpty("数据库已连接，等待导入官方赛季数据"); $("dataStatus").textContent = "数据库已连接"; }
+  } catch { showEmpty("API 暂不可用，请检查 Worker 部署和 API 地址"); $("dataStatus").textContent = "API 未连接"; }
 }
 async function loadSeason() {
   if (!currentSeason) return;
@@ -36,6 +35,7 @@ async function loadSeason() {
     $("matchCount").textContent = s.matches ?? 0;
     $("teamCount").textContent = s.teams ?? 0;
     $("playerCount").textContent = s.players ?? 0;
+    $("updatedAt").textContent = s.updated_at ? "更新于 " + s.updated_at : "等待首次数据导入";
     $("scheduleBody").innerHTML = (schedule?.data || []).map(m => `<tr><td>${escapeHtml((m.match_date||"").slice(0,10))}</td><td>${escapeHtml(m.home_team||"待定")}</td><td>${m.home_score ?? "—"} : ${m.away_score ?? "—"}</td><td>${escapeHtml(m.away_team||"待定")}</td><td>${escapeHtml(m.status||"未开始")}</td></tr>`).join("") || '<tr><td colspan="5" class="empty">该赛季暂无比赛数据</td></tr>';
     $("standingsList").innerHTML = (standings?.data || []).map(r => `<div class="standing-row"><b>${r.rank||"—"}</b> ${escapeHtml(r.team)} <span>${r.wins??0} 胜 / ${r.losses??0} 负</span></div>`).join("") || "该赛季暂无排名数据";
     $("dataStatus").textContent = "数据库已连接";
