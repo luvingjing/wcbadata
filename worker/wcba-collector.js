@@ -299,7 +299,9 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
   }
   const nextOffset = offset + batch.length;
   const done = nextOffset >= ids.length;
-  await db.prepare("UPDATE sync_runs SET records_read=COALESCE(records_read,0)+?,records_written=COALESCE(records_written,0)+?,message=?,status=CASE WHEN ?=0 THEN 'running' WHEN status='partial' OR ?>0 THEN 'partial' ELSE 'completed' END,finished_at=CASE WHEN ?=1 THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?")
-    .bind(recordsDetected,snapshotsSaved,JSON.stringify({playerBatch:{offset,nextOffset,total:ids.length,errors}}).slice(0,4000),done?1:0,errors,done?1:0,Number(runId)).run();
-  return {runId:Number(runId),offset,nextOffset,total:ids.length,batchSize:batch.length,done,status:done?(errors?"partial":"completed"):"running",snapshotsSaved,reused,recordsDetected,errors,results};
+  const priorRun = await db.prepare("SELECT status FROM sync_runs WHERE id=?").bind(Number(runId)).first();
+  const finalStatus = done ? (errors > 0 || priorRun?.status === "partial" ? "partial" : "completed") : "running";
+  await db.prepare("UPDATE sync_runs SET records_read=COALESCE(records_read,0)+?,records_written=COALESCE(records_written,0)+?,message=?,status=?,finished_at=CASE WHEN ?=1 THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?")
+    .bind(recordsDetected,snapshotsSaved,JSON.stringify({playerBatch:{offset,nextOffset,total:ids.length,errors}}).slice(0,4000),finalStatus,done?1:0,Number(runId)).run();
+  return {runId:Number(runId),offset,nextOffset,total:ids.length,batchSize:batch.length,done,status:finalStatus,snapshotsSaved,reused,recordsDetected,errors,results};
 }
