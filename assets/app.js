@@ -47,7 +47,7 @@ async function searchPlayers() {
   try {
     const result = await api(`/api/players?seasonId=${currentSeason}&q=${q}`);
     const rows = result?.data || [];
-    $("playerList").innerHTML = rows.map(p => `<div class="player-card"><div class="avatar">${escapeHtml((p.name||"?").slice(0,1))}</div><div><strong>${escapeHtml(p.name)}</strong><small>${escapeHtml(p.team||"")}${p.jersey_number ? " · #"+escapeHtml(p.jersey_number) : ""}</small></div></div>`).join("") || '<div class="empty-block">没有匹配的球员</div>';
+    $("playerList").innerHTML = rows.map(p => { const photo = p.photo_key ? "/" + encodeURI(p.photo_key) : ""; return `<div class="player-card"><div class="avatar">${photo ? `<img src="${escapeHtml(photo)}" alt="${escapeHtml(p.name)}" loading="lazy" onerror="this.remove()">` : escapeHtml((p.name||"?").slice(0,1))}</div><div><strong>${escapeHtml(p.name)}</strong><small>${escapeHtml(p.team||"")}${p.jersey_number ? " · #"+escapeHtml(p.jersey_number) : ""}</small></div></div>`; }).join("") || '<div class="empty-block">没有匹配的球员</div>';
   } catch { $("playerList").innerHTML = '<div class="empty-block">球员数据暂不可用</div>'; }
 }
 function escapeHtml(value) {
