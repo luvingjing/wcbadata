@@ -71,8 +71,17 @@ export async function backfillWcbaPlayerProfiles(db, limit = 200) {
       namesNormalized++;
     }
   }
+  const positionRows = await db.prepare("SELECT p.id,p.position FROM players p WHERE EXISTS(SELECT 1 FROM player_external_ids e WHERE e.player_id=p.id AND e.source='wcba') AND COALESCE(p.position,'')<>''").all();
+  let positionsNormalized = 0;
+  for (const p of positionRows.results || []) {
+    const position = normalizePosition(p.position);
+    if (position && position !== p.position) {
+      await db.prepare("UPDATE players SET position=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(position,p.id).run();
+      positionsNormalized++;
+    }
+  }
   const total = await db.prepare("SELECT COUNT(*) count FROM players WHERE official_player_id IN (SELECT external_id FROM player_external_ids WHERE source='wcba')").first();
-  return { scanned: (rows.results || []).length, imported, skipped, namesNormalized, wcbaPlayersInDb: Number(total?.count || 0), errors };
+  return { scanned: (rows.results || []).length, imported, skipped, namesNormalized, positionsNormalized, wcbaPlayersInDb: Number(total?.count || 0), errors };
 }
 
 const asArray = (v) => Array.isArray(v) ? v : [];
