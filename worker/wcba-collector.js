@@ -109,22 +109,47 @@ export async function collectWcbaSeason(db) {
     for (const round of rounds) {
       if (round?.roundId === undefined || round?.roundId === null) continue;
       const r = await safeCapture("schedule_round_"+String(round.roundId),"schedules",SCHEDULE_PAGE,{competitionId:COMPETITION_ID,phaseId,roundId:String(round.roundId)});
-      if (r) scheduleResults.push(...findArray(asData(r),["list","rows","records","matches","matchList"]));
+      if (r) scheduleResults.push(...findArray(asData(r),["list","rows","records","matches","matchList","data"]));
     }
+    const seenGames = new Set();
+    scheduleResults = scheduleResults.filter(game => {
+      const id = String(game?.gameId ?? game?.matchId ?? game?.id ?? "");
+      if (!id || seenGames.has(id)) return false;
+      seenGames.add(id);
+      return true;
+    });
   } else {
     errors++;
     results.push({label:"schedules",key:"schedules",ok:false,error:"官方赛程菜单未返回可用轮次 ID；未猜测参数"});
   }
 
-  // 3. WCBA 球员列表。该页面源码要求完整传入筛选参数；空字符串代表全部球队/位置/轮次。
-  const playersRes = await safeCapture("players_page_1","player_basic",PLAYER_PAGE,{
-    competitionId:COMPETITION_ID,phaseId,teamId:"",foreign:"0",position:"",
-    roundSta:"",roundEnd:"",countType:"1",page:"1",size:"10",sort:"pts"
-  });
-  const playerRows = findArray(asData(playersRes),["list","rows","records","players","data"]);
-  const playerIds = [...new Set(playerRows.map(x=>x.playerId ?? x.id).filter(x=>x!==undefined && x!==null).map(String))].slice(0,5);
+  // 3. WCBA 球员列表。foreign 留空，不主动排除外籍球员；分页只使用源码已确认的参数。
+  // 若接口仍返回 404/非预期结构，保留错误，不以其他联赛接口替代。
+  const playerRows = [];
+  const playerPageSize = 100;
+  const playerPageLimit = 50;
+  const seenPlayerPages = new Set();
+  for (let page = 1; page <= playerPageLimit; page++) {
+    const playersRes = await safeCapture("players_page_"+page,"player_basic",PLAYER_PAGE,{
+      competitionId:COMPETITION_ID,phaseId,teamId:"",foreign:"",position:"",
+      roundSta:"",roundEnd:"",countType:"1",page:String(page),size:String(playerPageSize),sort:"pts"
+    });
+    if (!playersRes?.ok) break;
+    const rows = findArray(asData(playersRes),["list","rows","records","players","data"]);
+    if (!rows.length) break;
+    const signature = JSON.stringify(rows.map(x=>x.playerId ?? x.id ?? null));
+    if (seenPlayerPages.has(signature)) {
+      errors++;
+      results.push({label:"players_page_"+page,key:"player_basic",ok:false,error:"分页响应与前一页重复，停止以避免重复采集"});
+      break;
+    }
+    seenPlayerPages.add(signature);
+    playerRows.push(...rows);
+    if (rows.length < playerPageSize) break;
+  }
+  const playerIds = [...new Set(playerRows.map(x=>x.playerId ?? x.id).filter(x=>x!==undefined && x!==null).map(String))];
 
-  // 4. 球员详情及赛季统计：只处理列表接口实际返回的球员 ID，不生成或猜测 ID。
+  // 4. 球员详情及赛季统计：遍历列表实际返回的全部球员 ID，不设置前 5 人截断。
   for (const playerId of playerIds) {
     const playerSource = "https://www.cba.net.cn/wcbaqyzhsj/index.jhtml?competitionId=56&seasonId=2286&playerId="+encodeURIComponent(playerId);
     await safeCapture("player_header_"+playerId,"player_header",playerSource,{seasonId:SEASON_ID,playerId});
@@ -148,9 +173,8 @@ export async function collectWcbaSeason(db) {
   await safeCapture("team_rank_extra","team_rank_extra",RANK_PAGE,{});
   await safeCapture("home_rank","team_rank_home",RANK_PAGE,{competitionId:COMPETITION_ID});
 
-  // 6. 比赛详情三个接口从已返回的第19轮比赛中提取真实 matchId/gameId。
-  const games = scheduleResults.slice(0,3);
-  for (const game of games) {
+  // 6. 比赛详情：遍历赛程中所有具有真实比赛 ID 的比赛，不再只采集前三场。
+  for (const game of scheduleResults) {
     const matchId = game.matchId ?? game.id;
     const gameId = game.gameId;
     if (matchId === undefined || gameId === undefined) continue;
@@ -161,7 +185,7 @@ export async function collectWcbaSeason(db) {
     await safeCapture("match_score_process_"+gameId,"match_score_process",detailPage,{gameId:String(gameId)});
   }
 
-  const status = errors===0 ? "completed" : snapshotsSaved>0 ? "partial" : "failed";
+  const status = snapshotsSaved>0 ? "partial" : "failed";
   await db.prepare("UPDATE sync_runs SET status=?,records_read=?,records_written=?,message=?,finished_at=CURRENT_TIMESTAMP WHERE id=?")
     .bind(status,recordsDetected,snapshotsSaved,JSON.stringify({results,duplicates,phaseId,currentRound,scheduleRounds:rounds.length,playerIds}).slice(0,4000),runId).run();
   return {season,runId,status,recordsDetected,snapshotsSaved,duplicates,errors,phaseId,currentRound,
