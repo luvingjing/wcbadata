@@ -20,7 +20,7 @@
     {"official_team_id": "official-team-id", "name": "球队名称", "short_name": "简称", "city": "城市"}
   ],
   "players": [
-    {"official_player_id": "official-player-id", "name": "球员姓名", "jersey_number": "10", "position": "后卫", "height_cm": 180, "weight_kg": 70}
+    {"official_player_id": "official-player-id", "name_zh": "韩旭", "name_latin": "Han Xu", "jersey_number": "10", "position": "CENTER", "birthday": "1999-10-31", "nationality": "中国", "height_cm": 205, "weight_kg": 90}
   ],
   "matches": [
     {
@@ -61,3 +61,12 @@
 - 导入时 D1 会保存任务状态。原始 JSON 不会自动归档到对象存储。
 - 重复导入以官方 ID upsert。缺失的记录不会自动删除，避免局部文件误删赛季数据。
 - 当前没有开启自动抓取。已发现的 WCBA 接口路径尚未通过真实响应完成字段核验；在验证请求参数、响应结构和单场球员统计来源前，不执行自动采集。
+
+## 球员身份与资料标准（强制）
+
+- 中国球员必须提供 `name_zh`（中文姓名）和 `name_latin`（规范拼音，例如 `Han Xu`）；外国球员提供正式中文译名及其正式罗马字母姓名。没有可靠译名时不得自行编造，应先核实后录入。
+- `name` 仅为旧格式兼容字段；新数据必须使用 `name_zh` 和 `name_latin`。缺少拉丁字母姓名的历史记录会进入后台“球员资料待补充”。
+- `position` 仅允许 `PG`、`SG`、`SF`、`PF`、`CENTER`。导入时可识别常见中文/英文别名并规范化；无法识别的位置留空，后台人工核实。不得保存混合位置。
+- 球员内部 ID 与姓名无关。官方 ID 按数据来源保存在外部 ID 映射表；不同赛季或球队出现的同名记录不会仅凭姓名自动合并。
+- 后台“扫描可疑球员”按中文姓名、拼音/罗马字母姓名、出生日期找候选。姓名和出生日期同时相同会标红，但仍必须由管理员确认。
+- 确认同一人后，历史统计与外部 ID 会迁移至所选主球员；原记录保留并标记为 merged，不物理删除。确认不同则保留两人并记录审核结论。
