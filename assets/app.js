@@ -10,7 +10,6 @@ let currentSeason = "";
 function showEmpty(message) {
   $("scheduleBody").innerHTML = `<tr><td colspan="5" class="empty">${escapeHtml(message)}</td></tr>`;
   $("standingsList").textContent = message;
-  $("playerList").innerHTML = `<div class="empty-block">${escapeHtml(message)}</div>`;
 }
 async function loadSeasons() {
   try {
