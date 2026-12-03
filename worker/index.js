@@ -1,5 +1,5 @@
 import { WCBA_ENDPOINTS, probeWcbaEndpoint } from "./wcba-source.js";
-import { collectWcbaSeason } from "./wcba-collector.js";
+import { collectWcbaSeason, collectWcbaPlayerBatch } from "./wcba-collector.js";
 // WCBA Stats API and protected ingestion endpoint.
 const json=(data,status=200,headers={})=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...headers}});
 const cors=(req,env)=>{const h=new Headers({"access-control-allow-methods":"GET,HEAD,POST,OPTIONS","access-control-allow-headers":"Content-Type,Authorization","access-control-max-age":"86400","vary":"Origin"});const o=req.headers.get("Origin");const allowed=env.ALLOWED_ORIGIN||"";if(o&&(/^https:\/\/[a-z0-9-]+\.pages\.dev$/i.test(o)||o===allowed))h.set("access-control-allow-origin",o);return h};
@@ -219,6 +219,10 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
    if(u.pathname==="/api/admin/wcba/collect"&&req.method==="POST"){
     const body=await req.json().catch(()=>({}));
     if(body.season_id&&String(body.season_id)!=="2286")return withCors(json({error:"当前采集器仅开放 WCBA 2026-2027 赛季（seasonId=2286）"},400),req,env);
+    if(Array.isArray(body.player_ids)) {
+     const result=await collectWcbaPlayerBatch(env.DB,{playerIds:body.player_ids,offset:Number(body.offset||0),runId:Number(body.run_id),batchSize:5,phaseId:String(body.phase_id||"1")});
+     return withCors(json(result),req,env)
+    }
     const result=await collectWcbaSeason(env.DB);
     return withCors(json(result),req,env)
    }
