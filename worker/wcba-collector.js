@@ -119,7 +119,7 @@ export async function collectWcbaSeason(db) {
     roundSta:"",roundEnd:"",countType:"1",page:"1",size:"10",sort:"pts"
   });
   const playerRows = findArray(asData(playersRes),["list","rows","records","players","data"]);
-  const playerIds = [...new Set(playerRows.map(x=>x.playerId ?? x.id).filter(x=>x!==undefined && x!==null).map(String))].slice(0,30);
+  const playerIds = [...new Set(playerRows.map(x=>x.playerId ?? x.id).filter(x=>x!==undefined && x!==null).map(String))].slice(0,5);
 
   // 4. 球员详情及赛季统计：只处理列表接口实际返回的球员 ID，不生成或猜测 ID。
   for (const playerId of playerIds) {
@@ -146,7 +146,7 @@ export async function collectWcbaSeason(db) {
   await safeCapture("home_rank","team_rank_home",RANK_PAGE,{competitionId:COMPETITION_ID});
 
   // 6. 比赛详情三个接口从已返回的第19轮比赛中提取真实 matchId/gameId。
-  const games = scheduleResults.slice(0,10);
+  const games = scheduleResults.slice(0,3);
   for (const game of games) {
     const matchId = game.matchId ?? game.id;
     const gameId = game.gameId;
