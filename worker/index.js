@@ -234,11 +234,11 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
     return withCors(json(result),req,env)
    }
    if(u.pathname==="/api/admin/players/normalize-names"&&req.method==="POST"){
-    const rows=await all(env.DB,"SELECT p.id,p.name,p.name_zh,p.name_latin,p.nationality FROM players p WHERE EXISTS(SELECT 1 FROM player_external_ids e WHERE e.player_id=p.id AND e.source='wcba') AND COALESCE(p.name_latin,'')<>''");
+    const rows=await all(env.DB,"SELECT p.id,p.name,p.name_zh,p.name_latin,p.nationality FROM players p WHERE EXISTS(SELECT 1 FROM player_external_ids e WHERE e.player_id=p.id AND e.source='wcba') AND (COALESCE(p.name_latin,'')<>'' OR COALESCE(p.name_zh,'')<>'')");
     let updated=0;
     for(const p of rows.data){
       const isChinesePlayer=/中国|china|chinese/i.test(String(p.nationality||""))||(!p.nationality&&!!p.name_zh&&p.name_latin.split(/\s+/).length>=3);
-      const latin=normalizeRomanizedName(p.name_latin,isChinesePlayer);
+      const latin=normalizeRomanizedName(p.name_latin||p.name_zh,isChinesePlayer);
       const display=p.name_zh||latin;
       if(latin!==p.name_latin||(display&&display!==p.name)){
         await env.DB.prepare("UPDATE players SET name_latin=?,name=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(latin,display,p.id).run();
