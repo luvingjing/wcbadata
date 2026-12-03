@@ -223,7 +223,8 @@ export async function collectWcbaSeason(db) {
   }
 
   // Keep the run open while player detail batches are pending.
-  const status = snapshotsSaved === 0 ? "failed" : errors > 0 ? "partial" : (playerIds.length ? "running" : "completed");
+  const successfulSnapshots = snapshotsSaved + duplicates;
+  const status = successfulSnapshots === 0 ? "failed" : errors > 0 ? "partial" : (playerIds.length ? "running" : "completed");
   await db.prepare("UPDATE sync_runs SET status=?,records_read=?,records_written=?,message=?,finished_at=CURRENT_TIMESTAMP WHERE id=?")
     .bind(status,recordsDetected,snapshotsSaved,JSON.stringify({results,duplicates,phaseId,currentRound,scheduleRounds:rounds.length,playerIds}).slice(0,4000),runId).run();
   return {season,runId,status,recordsDetected,snapshotsSaved,duplicates,errors,phaseId,currentRound,
