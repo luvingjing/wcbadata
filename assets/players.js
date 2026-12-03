@@ -15,7 +15,7 @@ function renderPlayers(rows) {
     const name = p.name_zh || p.name || "姓名待补";
     const secondary = p.name_latin || (p.name_zh ? "英文名待补" : "罗马字母姓名待补");
     const team = p.team || "球队待补";
-    return `<a class="player-card player-card-link" href="/player.html?id=${encodeURIComponent(p.id)}"><div class="avatar"><span>${escapeHtml(name.slice(0,1))}</span>${photo ? `<img src="${escapeHtml(photo)}" alt="${escapeHtml(name)}" loading="lazy" onerror="this.remove()">` : ""}</div><div><strong>${escapeHtml(name)}</strong><small>${escapeHtml(secondary)} · ${escapeHtml(team)} · ${p.jersey_number ? "#" + escapeHtml(p.jersey_number) + " · " : ""}${escapeHtml(p.position || "位置待补")}</small></div></a>`;
+    return `<a class="player-card player-card-link" href="/player.html?id=${encodeURIComponent(p.official_player_id)}"><div class="avatar"><span>${escapeHtml(name.slice(0,1))}</span>${photo ? `<img src="${escapeHtml(photo)}" alt="${escapeHtml(name)}" loading="lazy" onerror="this.remove()">` : ""}</div><div><strong>${escapeHtml(name)}</strong><small>${escapeHtml(secondary)} · ${escapeHtml(team)} · ${p.jersey_number ? "#" + escapeHtml(p.jersey_number) + " · " : ""}${escapeHtml(p.position || "位置待补")}</small></div></a>`;
   }).join("") || '<div class="directory-state">没有匹配的球员</div>';
 }
 async function loadPlayers() {
