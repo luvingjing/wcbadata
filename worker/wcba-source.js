@@ -56,12 +56,15 @@ export async function probeWcbaEndpoint({ key, params = {}, sourcePage }) {
     headers: { "Accept": "application/json, text/plain, */*", "Referer": page.origin + page.pathname + page.search }
   });
   const body = await response.text();
-  if (body.length > 2_000_000) throw new Error("接口响应超过 2 MB，拒绝在 Worker 中转发");
-  let data;
-  try { data = JSON.parse(body); } catch { throw new Error("官方接口未返回 JSON（HTTP " + response.status + "）"); }
+  if (body.length > 2_000_000) throw new Error("接口响应超过 2 MB，拒绝在 Pages Functions 中保存");
+  let data = null;
+  let jsonValid = true;
+  try { data = JSON.parse(body); } catch { jsonValid = false; }
   return {
-    ok: response.ok,
+    ok: response.ok && jsonValid,
     httpStatus: response.status,
+    jsonValid,
+    rawBody: body,
     endpointKey: key,
     endpoint: target.toString(),
     sourcePage: page.toString(),
