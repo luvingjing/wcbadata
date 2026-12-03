@@ -50,6 +50,7 @@ export default {async fetch(req,env){
       WHERE r.status='pending' ORDER BY CASE r.risk_level WHEN 'high' THEN 0 ELSE 1 END,r.id DESC LIMIT 300`);
     return withCors(json({data:rows.data}),req,env)
    }
+   if(u.pathname==="/api/admin/players/incomplete"&&req.method==="GET"){const rows=await all(env.DB,"SELECT id,name,name_zh,name_latin,birthday,position,official_player_id FROM players WHERE identity_status='active' AND (COALESCE(name_zh,'')='' OR COALESCE(name_latin,'')='') ORDER BY name LIMIT 300");return withCors(json({data:rows.data}),req,env)}
    if(u.pathname==="/api/admin/players/scan"&&req.method==="POST"){
     const candidates=await all(env.DB,`SELECT a.id a_id,b.id b_id,
       CASE WHEN COALESCE(NULLIF(a.birthday,''),'')<>'' AND a.birthday=b.birthday
