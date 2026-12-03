@@ -1,0 +1,1 @@
+球队 Logo 目录。文件统一使用 WebP，文件名必须与球队正式名称完全一致，例如：四川远达美乐.webp。禁止数字编号、随机名称和未经核实的球队标志。D1 logo_key 使用 assets/images/teams/球队正式名称.webp。
