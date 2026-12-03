@@ -207,6 +207,22 @@ export default {async fetch(req,env){
    }
    if(u.pathname==="/api/admin/status"&&req.method==="GET"){
 const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,status,processed,errors,message,started_at,finished_at FROM import_jobs ORDER BY id DESC LIMIT 20"),all(env.DB,"SELECT id,name,endpoint,verification_status,checked_at,notes FROM data_sources ORDER BY id DESC"),all(env.DB,"SELECT id,endpoint,object_key,fetched_at,parse_status,parse_message FROM raw_api_snapshots ORDER BY id DESC LIMIT 20")]);return withCors(json({jobs:jobs.data,sources:sources.data,snapshots:snaps.data}),req,env)}
+   if(u.pathname==="/api/admin/wcba/snapshots"&&req.method==="GET"){
+    const key=str(u.searchParams.get("key"),80);
+    const spec=WCBA_ENDPOINTS[key];
+    if(!spec)return withCors(json({error:"必须提供已登记的 WCBA 接口 key"},400),req,env);
+    const limit=Math.min(50,Math.max(1,Number(u.searchParams.get("limit")||20)));
+    const rows=await all(env.DB,"SELECT id,endpoint,request_params,fetched_at,parse_status,parse_message,response_sha256 FROM raw_api_snapshots WHERE endpoint LIKE ? ORDER BY id DESC LIMIT "+limit,["%"+spec.path]);
+    return withCors(json({data:rows.data}),req,env)
+   }
+   if(u.pathname==="/api/admin/wcba/snapshot"&&req.method==="GET"){
+    const id=Number(u.searchParams.get("id"));
+    if(!Number.isSafeInteger(id)||id<=0)return withCors(json({error:"snapshot id 无效"},400),req,env);
+    const row=await first(env.DB,"SELECT id,endpoint,request_params,fetched_at,parse_status,parse_message,response_sha256,raw_json FROM raw_api_snapshots WHERE id=?",[id]);
+    if(!row)return withCors(json({error:"快照不存在"},404),req,env);
+    if(!row.endpoint.includes("/cbamatch/"))return withCors(json({error:"该快照不属于 WCBA 官方接口"},403),req,env);
+    return withCors(json({data:row}),req,env)
+   }
    if(u.pathname==="/api/admin/wcba/endpoints"&&req.method==="GET"){
     const endpoints=Object.entries(WCBA_ENDPOINTS).map(([key,value])=>({key,path:value.path,params:value.params,needsCompetition:value.needsCompetition}));
     return withCors(json({competitionId:"56",apiBase:"https://www.cba.net.cn/datahub",endpoints}),req,env)
