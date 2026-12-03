@@ -8,7 +8,25 @@ const POSITION_ALIASES = {
   c: "CENTER", center: "CENTER", "中锋": "CENTER"
 };
 
-const COMBO_ORDER = { PG: 1, G: 2, SG: 2, SF: 3, F: 4, PF: 4, CENTER: 5 };
+const POSITION_ORDER = { PG: 1, G: 2, SG: 2, SF: 3, F: 4, PF: 4, CENTER: 5 };
+const SINGLE_LABELS = {
+  PG: "控球后卫",
+  SG: "得分后卫",
+  G: "控卫/分卫",
+  SF: "小前锋",
+  PF: "大前锋",
+  F: "大/小前锋",
+  CENTER: "中锋"
+};
+const COMBO_LABELS = {
+  PG: "控卫",
+  G: "分卫",
+  SG: "分卫",
+  SF: "小前锋",
+  F: "小前锋",
+  PF: "大前锋",
+  CENTER: "中锋"
+};
 
 export function normalizePosition(value) {
   const raw = String(value ?? "").normalize("NFKC").trim();
@@ -16,15 +34,14 @@ export function normalizePosition(value) {
   const tokens = raw.split(new RegExp("[/／、,，|]+")).map(token =>
     token.trim().toLowerCase().replace(/[\s_-]/g, "")
   );
-  if (tokens.length === 1) return POSITION_ALIASES[tokens[0]] || null;
-  if (tokens.length !== 2) return null;
   const mapped = tokens.map(token => POSITION_ALIASES[token]);
-  if (mapped.some(position => !position)) return null;
+  if (mapped.some(position => !position) || mapped.length < 1 || mapped.length > 2) return null;
+  if (mapped.length === 1) return SINGLE_LABELS[mapped[0]] || null;
 
-  // Keep official combination codes, but order them by court-position meaning.
-  // G sorts as SG and F sorts as SF, while the official G/F codes are preserved.
-  if (mapped[0] === mapped[1]) return mapped[0];
-  const order = position => COMBO_ORDER[position === "G" ? "SG" : position === "F" ? "SF" : position];
+  // Canonicalize combination order before rendering. G means SG and F means SF
+  // only inside a combination; standalone G/F retain their broader labels.
+  const order = position => POSITION_ORDER[position === "G" ? "SG" : position === "F" ? "SF" : position];
   mapped.sort((a, b) => order(a) - order(b));
-  return mapped.join("/");
+  if (mapped[0] === mapped[1]) return SINGLE_LABELS[mapped[0]] || null;
+  return mapped.map(position => COMBO_LABELS[position]).join("/");
 }
