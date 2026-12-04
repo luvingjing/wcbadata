@@ -5,6 +5,12 @@ const api = async path => {
   return response.json();
 };
 let seasonId = "";
+let offset = 0;
+let hasMore = false;
+let loading = false;
+let requestToken = 0;
+const PAGE_SIZE = 10;
+const MAX_PLAYERS = 9999;
 const initialQuery = new URLSearchParams(location.search).get("q") || "";
 $("playerSearch").value = initialQuery;
 let searchTimer;
@@ -12,28 +18,58 @@ function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
 function renderPlayers(rows) {
-  $("playerList").innerHTML = rows.map(p => {
+  const cards = rows.map(p => {
     const photo = p.photo_key ? "/" + encodeURI(p.photo_key) : "";
     const name = p.name_zh || p.name || "姓名待补";
     const secondary = p.name_latin || (p.name_zh ? "英文名待补" : "罗马字母姓名待补");
     const team = p.team || "球队待补";
-    return `<a class="player-card player-card-link" href="/player.html?id=${encodeURIComponent(p.official_player_id)}"><div class="avatar"><span>${escapeHtml(name.slice(0,1))}</span>${photo ? `<img src="${escapeHtml(photo)}" alt="${escapeHtml(name)}" loading="lazy" onerror="this.remove()">` : ""}</div><div><strong>${escapeHtml(name)}</strong><small>${escapeHtml(secondary)} · ${escapeHtml(team)} · ${p.jersey_number ? "#" + escapeHtml(p.jersey_number) + " · " : ""}${escapeHtml(p.position || "位置待补")}</small></div></a>`;
-  }).join("") || '<div class="directory-state">没有匹配的球员</div>';
+    return '<a class="player-card player-card-link" href="/player.html?id=' + encodeURIComponent(p.official_player_id) + '"><div class="avatar"><span>' + escapeHtml(name.slice(0,1)) + '</span>' + (photo ? '<img src="' + escapeHtml(photo) + '" alt="' + escapeHtml(name) + '" loading="lazy" onerror="this.remove()">' : "") + '</div><div><strong>' + escapeHtml(name) + '</strong><small>' + escapeHtml(secondary) + ' · ' + escapeHtml(team) + ' · ' + (p.jersey_number ? "#" + escapeHtml(p.jersey_number) + " · " : "") + escapeHtml(p.position || "位置待补") + '</small></div></a>';
+  }).join("");
+  if (cards) $("playerList").insertAdjacentHTML("beforeend", cards);
 }
-async function loadPlayers() {
+function updateDirectoryCount() {
+  $("directoryCount").textContent = hasMore
+    ? '已显示 ' + offset + ' 名球员，继续向下滑动加载'
+    : '共显示 ' + offset + ' 名球员';
+}
+async function loadPlayers(reset = false) {
   if (!seasonId) return;
+  if (reset) {
+    requestToken++;
+    loading = false;
+    offset = 0;
+    hasMore = false;
+    $("playerList").innerHTML = '<div class="directory-state">正在读取球员数据…</div>';
+  } else if (loading || !hasMore || offset >= MAX_PLAYERS) return;
+  const token = requestToken;
   const q = encodeURIComponent($("playerSearch").value.trim());
-  $("playerList").innerHTML = '<div class="directory-state">正在读取球员数据…</div>';
+  loading = true;
   try {
-    const result = await api(`/api/players?seasonId=${encodeURIComponent(seasonId)}&q=${q}`);
-    const rows = result?.data || [];
+    const result = await api('/api/players?seasonId=' + encodeURIComponent(seasonId) + '&q=' + q + '&limit=' + PAGE_SIZE + '&offset=' + offset);
+    if (token !== requestToken) return;
+    const rows = (result?.data || []).slice(0, MAX_PLAYERS - offset);
+    if (reset) $("playerList").innerHTML = "";
     renderPlayers(rows);
-    $("directoryCount").textContent = `当前显示 ${rows.length} 名球员${result?.count != null && result.count !== rows.length ? "（共 " + result.count + " 条）" : ""}`;
+    offset += rows.length;
+    hasMore = Boolean(result?.hasMore) && offset < MAX_PLAYERS;
+    if (!offset) $("playerList").innerHTML = '<div class="directory-state">没有匹配的球员</div>';
+    updateDirectoryCount();
   } catch (error) {
-    $("playerList").innerHTML = '<div class="directory-state">球员数据读取失败，请稍后刷新重试。</div>';
-    $("directoryCount").textContent = error.message || "读取失败";
+    if (token === requestToken) {
+      if (!offset) $("playerList").innerHTML = '<div class="directory-state">球员数据读取失败，请稍后刷新重试。</div>';
+      $("directoryCount").textContent = error.message || "读取失败";
+    }
+  } finally {
+    if (token === requestToken) loading = false;
   }
 }
+function maybeLoadMore() {
+  if (!loading && hasMore && offset < MAX_PLAYERS &&
+      window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 280) {
+    loadPlayers(false);
+  }
+}
+
 async function init() {
   try {
     const result = await api("/api/seasons");
@@ -47,7 +83,7 @@ async function init() {
     }
     seasonId = String(active.id);
     $("seasonSelect").value = seasonId;
-    await loadPlayers();
+    await loadPlayers(true);
   } catch {
     $("directoryCount").textContent = "API 暂不可用";
     $("playerList").innerHTML = '<div class="directory-state">无法连接数据服务，请检查网络后刷新。</div>';
@@ -55,13 +91,15 @@ async function init() {
 }
 $("seasonSelect").addEventListener("change", async event => {
   seasonId = event.target.value;
-  await loadPlayers();
+  await loadPlayers(true);
 });
 $("playerSearch").addEventListener("input", () => {
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(loadPlayers, 180);
+  searchTimer = setTimeout(() => loadPlayers(true), 180);
 });
 
 $("navToggle")?.addEventListener("click",()=>{const nav=$("mainNav"),open=nav.classList.toggle("open");$("navToggle").setAttribute("aria-expanded",String(open))});
 $("globalSearch")?.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.value.trim())location.href="/search.html?q="+encodeURIComponent(e.target.value.trim())});
+window.addEventListener("scroll", maybeLoadMore, { passive: true });
+window.addEventListener("resize", maybeLoadMore);
 init();
