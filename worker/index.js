@@ -291,7 +291,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
        try{
         const games=JSON.parse(task.schedule_games_json||"[]");
         const game=games[Number(task.next_match_offset)];
-        const result=await collectWcbaMatchStep(env.DB,{game,phaseId:String(task.phase_id||"")});
+        const result=await collectWcbaMatchStep(env.DB,{game,phaseId:String(task.phase_id||""),snapshotSince:task.created_at});
         const attempts=Number(task.current_match_attempts||0)+(result.errors>0?1:0);
         const retryMatch=result.errors>0&&attempts<3;
         const next=retryMatch?Number(task.next_match_offset):Number(task.next_match_offset)+1;
@@ -328,7 +328,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
       if(Number(claimed.meta?.changes||0)!==1)return withCors(json({ok:false,error:"WCBA_TASK_BUSY_OR_FINISHED",message:"任务正在执行、已完成或等待恢复；请稍后查询状态",requestId,startedAt,stage},409),req,env);
       try {
        const ids=JSON.parse(task.player_ids_json);
-       const result=await collectWcbaPlayerBatch(env.DB,{playerIds:ids,offset:Number(task.next_offset),runId:Number(task.run_id),batchSize:1,phaseId:String(task.phase_id||""),deferRunFinalization:true});
+       const result=await collectWcbaPlayerBatch(env.DB,{playerIds:ids,offset:Number(task.next_offset),runId:Number(task.run_id),batchSize:1,phaseId:String(task.phase_id||""),deferRunFinalization:true,snapshotSince:task.created_at});
        const attempts=Number(task.current_player_attempts||0)+(result.errors>0?1:0);
        const retryPlayer=result.errors>0&&!result.requestsPaused&&attempts<3;
        const nextOffset=result.requestsPaused?Number(task.next_offset):retryPlayer?Number(task.next_offset):result.nextOffset;
