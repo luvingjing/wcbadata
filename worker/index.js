@@ -160,10 +160,10 @@ export default {async fetch(req,env){
     try{
      const result=await collectWcbaSeason(env.DB,{seasonId:season.official_season_id,seasonName:season.name,requestId});
      if(!result.runId)throw new Error("赛季发现未生成来源任务");
-     const discoveryStatus=result.playerIds?.length&&!result.requestsPaused?"completed":"failed";
+     const discoveryStatus=result.requestsPaused?"failed":result.playerIds?.length?"completed":"partial";
      await env.DB.prepare("INSERT INTO wcba_collection_tasks(run_id,season_id,official_season_id,season_name,phase_id,player_ids_json,next_offset,total_players,status,last_error,task_type,cursor_json,progress_done,progress_total,request_count,success_count,error_count,snapshot_count) VALUES(?,?,?,?,?,?,0,?,?,?,?,?,0,?,0,0,?,?)")
       .bind(result.runId,season.id,String(season.official_season_id),season.name,String(result.phaseId||""),JSON.stringify(result.playerIds||[]),Number(result.playerIds?.length||0),discoveryStatus,result.errors?JSON.stringify((result.results||[]).filter(x=>!x.ok)).slice(0,3000):null,"season_discovery",JSON.stringify({monitor_run_id:monitorRunId}),Number(result.playerIds?.length||0),Number(result.errors||0),Number(result.snapshotsSaved||0)).run();
-     await env.DB.prepare("UPDATE sync_runs SET status=?,finished_at=CURRENT_TIMESTAMP WHERE id=?").bind(discoveryStatus==="completed"?"partial":"failed",result.runId).run();
+     await env.DB.prepare("UPDATE sync_runs SET status=?,finished_at=CURRENT_TIMESTAMP WHERE id=?").bind(discoveryStatus==="failed"?"failed":"partial",result.runId).run();
      const previous=await first(env.DB,"SELECT t.player_ids_json,t.phase_id FROM wcba_monitor_runs m JOIN wcba_collection_tasks t ON t.run_id=m.discovered_run_id WHERE m.season_id=? AND m.status='completed' AND m.id<? ORDER BY m.id DESC LIMIT 1",[season.id,monitorRunId]);
      const oldIds=previous?JSON.parse(previous.player_ids_json||"[]").map(String).sort():[];
      const newIds=(result.playerIds||[]).map(String).sort();
@@ -206,7 +206,7 @@ export default {async fetch(req,env){
      await env.DB.prepare("UPDATE wcba_monitor_runs SET status=?,discovered_run_id=?,changes_json=?,tasks_created=?,finished_at=CURRENT_TIMESTAMP,request_id=? WHERE id=?")
       .bind(discoveryStatus, result.runId,JSON.stringify(changes),created.length,requestId,monitorRunId).run();
      const queued=await all(env.DB,"SELECT run_id,task_type FROM wcba_collection_tasks WHERE season_id=? AND status='queued' AND cursor_json LIKE '%\"monitor_run_id\"%' ORDER BY CASE task_type WHEN 'player_profiles' THEN 1 WHEN 'season_phase' THEN 2 WHEN 'schedules' THEN 3 WHEN 'team_profiles' THEN 4 WHEN 'player_statistics' THEN 5 WHEN 'matches' THEN 6 WHEN 'team_statistics' THEN 7 ELSE 8 END,run_id",[season.id]);
-     return withCors(json({ok:discoveryStatus==="completed",monitorRunId,status:discoveryStatus,discoveryRunId:result.runId,changes,events,tasksCreated:created.length,tasks:queued.data.map(x=>({runId:x.run_id,taskType:x.task_type})),requests:result.results?.length||0,snapshotsSaved:result.snapshotsSaved||0,errors:result.errors||0,requestId}),req,env);
+     return withCors(json({ok:discoveryStatus!=="failed",monitorRunId,status:discoveryStatus,discoveryRunId:result.runId,changes,events,tasksCreated:created.length,tasks:queued.data.map(x=>({runId:x.run_id,taskType:x.task_type})),requests:result.results?.length||0,snapshotsSaved:result.snapshotsSaved||0,errors:result.errors||0,requestId}),req,env);
     }catch(error){
      await env.DB.prepare("UPDATE wcba_monitor_runs SET status='failed',error_message=?,finished_at=CURRENT_TIMESTAMP WHERE id=?").bind(str(error?.message||error,3000),monitorRunId).run().catch(()=>{});
      throw error;
