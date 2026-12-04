@@ -2,3 +2,22 @@
 .suspect-card{margin:12px 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:#111e31}.suspect-high{border:2px solid #d94b4b;background:#2a1820}.suspect-title{display:flex;justify-content:space-between;gap:10px;margin-bottom:12px}.suspect-title span{color:#f08b8b;font-size:12px;font-weight:700}.suspect-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.suspect-person{padding:10px;border:1px solid var(--line);border-radius:8px;min-width:0}.suspect-person b,.suspect-person small{display:block;overflow-wrap:anywhere}.suspect-person small{margin-top:5px;color:var(--muted);font-size:12px}.suspect-edit{display:grid;gap:8px;margin-top:12px}.suspect-edit label{display:grid;gap:4px;color:var(--muted);font-size:11px}.suspect-edit input,.suspect-edit select{width:100%;min-width:0;padding:8px;border:1px solid var(--line);border-radius:7px;background:#0c1626;color:var(--text)}.suspect-edit button{margin-top:4px}@media(max-width:650px){.suspect-compare{grid-template-columns:1fr}.suspect-title{align-items:flex-start;flex-direction:column}}
 
 .admin-module-nav{display:flex;flex-wrap:wrap;gap:9px;padding:0 22px 20px}.admin-module-nav a{display:inline-flex;padding:9px 13px;border:1px solid var(--line);border-radius:9px;background:#17243a;color:var(--text);font-size:13px;text-decoration:none}.admin-module-nav a:active{border-color:var(--accent)}.admin-navigation{position:sticky;top:8px;z-index:5;background:#101b2c}.admin-module-nav a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}@media(max-width:600px){.admin-module-nav{padding:0 14px 14px}.admin-module-nav a{flex:1;justify-content:center}}
+
+/* 后台分页面布局 */
+body[data-admin-page] .admin-main>.admin-panel{display:none}
+body[data-admin-page] .admin-main>.hero,
+body[data-admin-page] .admin-main>.admin-panel:has(#setupFields),
+body[data-admin-page] .admin-main>.admin-panel.admin-navigation{display:block}
+body[data-admin-page="home"] .admin-main>.admin-panel:not(:has(#setupFields)):not(.admin-navigation){display:none}
+body[data-admin-page="players"] .admin-main>#player-tools,
+body[data-admin-page="players"] .admin-main>#player-completion,
+body[data-admin-page="players"] .admin-main>.admin-panel:has(#foreignNameReview),
+body[data-admin-page="players"] .admin-main>.admin-panel:has(#foreignNameCleanup){display:block}
+body[data-admin-page="collection"] .admin-main>#collection-tools,
+body[data-admin-page="collection"] .admin-main>#collection-import{display:block}
+body[data-admin-page="quality"] .admin-main>#quality-tools{display:block}
+body[data-admin-page="matches"] .admin-main>#match-tools{display:block}
+body[data-admin-page="system"] .admin-main>#system-tools{display:block}
+body[data-admin-page]:not([data-admin-page="home"]) .admin-main>.admin-navigation{display:none}
+body[data-admin-page] .topbar nav{display:flex;flex-wrap:wrap;gap:8px}
+body[data-admin-page] .topbar nav a{white-space:nowrap}
