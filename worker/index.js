@@ -245,7 +245,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
    }
    if(u.pathname==="/api/admin/wcba/probe"&&req.method==="POST"){
     const body=await req.json();
-    const result=await probeWcbaEndpoint({key:str(body.key,80),params:body.params||{},sourcePage:str(body.source_page,1000)});
+    const result=await probeWcbaEndpoint({key:str(body.key,80),params:body.params||{},sourcePage:str(body.source_page,1000),db:env.DB});
     return withCors(json(result),req,env)
    }
    if(u.pathname==="/api/admin/players/normalize-names"&&req.method==="POST"){
