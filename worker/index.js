@@ -70,7 +70,7 @@ async function buildImportStatements(db,p){
    playerId=confirmed.player_id;
   }
   playerIdMap.set(externalId,playerId);
-  const rawName=str(p1.name),zhRaw=str(p1.name_zh)||(/[\u3400-\u9fff]/.test(rawName)?rawName:""),latinRaw=str(p1.name_latin),isChinesePlayer=/中国|china|chinese/i.test(str(p1.nationality))||(!str(p1.nationality)&&!!zh),latin=normalizeRomanizedName(latinRaw,isChinesePlayer),pos=normalizePosition(p1.position);
+  const rawName=str(p1.name),zhRaw=str(p1.name_zh)||(/[\u3400-\u9fff]/.test(rawName)?rawName:""),latinRaw=str(p1.name_latin),isChinesePlayer=/中国|china|chinese|香港|澳门|澳門|台湾|臺灣|hong\s*kong|macao|macau|taiwan/i.test(str(p1.nationality))||(!str(p1.nationality)&&!!zhRaw),zh=isChinesePlayer?zhRaw:normalizeForeignChineseName(zhRaw,latinRaw),latin=normalizeRomanizedName(latinRaw,isChinesePlayer),pos=normalizePosition(p1.position);
   await db.prepare("UPDATE players SET name=COALESCE(?,name),name_zh=COALESCE(?,name_zh),name_latin=COALESCE(?,name_latin),profile_status=CASE WHEN COALESCE(?,name_latin,'')<>'' THEN 'complete' ELSE profile_status END,jersey_number=COALESCE(?,jersey_number),position=COALESCE(?,position),height_cm=COALESCE(?,height_cm),weight_kg=COALESCE(?,weight_kg),birthday=COALESCE(?,birthday),nationality=COALESCE(?,nationality),photo_key=COALESCE(photo_key,?),updated_at=CURRENT_TIMESTAMP WHERE id=?")
    .bind(zh||latin||null,zh||null,latin||null,latin||null,str(p1.jersey_number)||null,pos,Number.isFinite(p1.height_cm)?p1.height_cm:null,Number.isFinite(p1.weight_kg)?p1.weight_kg:null,str(p1.birthday)||null,str(p1.nationality)||null,"assets/images/players/"+(playerPhotoName(zh||rawName,latin)||zh||rawName)+".webp",playerId).run();
  }
