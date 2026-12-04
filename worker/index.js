@@ -555,7 +555,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
       try{await env.DB.prepare("UPDATE wcba_collection_tasks SET task_type='season_discovery',progress_done=total_players,progress_total=total_players,cursor_json=? WHERE run_id=?").bind(JSON.stringify({player_ids_discovered:result.playerIds?.length||0}),result.runId).run()}catch(e){if(!/no such column/i.test(String(e?.message||e)))throw e}
       await env.DB.prepare("UPDATE sync_runs SET status=?,finished_at=CURRENT_TIMESTAMP WHERE id=?").bind(taskStatus==="failed"?"failed":"partial",result.runId).run();
      }
-     return withCors(json({...result,taskStatus:result.runId?(result.requestsPaused?"paused":result.playerIds?.length?"running":result.status):null,requestId,startedAt,stage}),req,env)
+     return withCors(json({...result,taskStatus:result.runId?(result.requestsPaused?"paused":result.playerIds?.length?"completed":"failed"):null,requestId,startedAt,stage}),req,env)
     } catch(e) {
      return withCors(json({ok:false,error:"WCBA_COLLECT_FAILED",message:str(e?.message||e,1200),errorType:str(e?.name||"Error",100),stage,requestId,startedAt,stack:str(e?.stack||"",1800)},500),req,env)
     }
