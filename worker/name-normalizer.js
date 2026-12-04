@@ -50,3 +50,20 @@ export function normalizeRomanizedName(value, isChineseName = false) {
   const surname = [...COMPOUND_SURNAMES, ...SINGLE_SURNAMES].sort((x,y)=>y.length-x.length).find(s => joined.startsWith(s) && joined.length > s.length + 1);
   return surname ? titleToken(surname) + " " + titleToken(joined.slice(surname.length)) : titleToken(joined);
 }
+
+// Prepare a conservative cleanup suggestion for an existing foreign Chinese name.
+// Only split on separators already present in the Chinese name; never guess boundaries
+// inside an unseparated Chinese string.
+export function prepareForeignChineseNameCleanup(latinName, chineseName) {
+  const parsed = prepareForeignNameForTransliteration(latinName);
+  const original = String(chineseName ?? "").normalize("NFKC").trim();
+  if (parsed.status !== "ready" || !/[\\u3400-\\u9fff]/u.test(original)) {
+    return { status: "review", original, suggested: "", reason: parsed.reason || "中文译名为空或不含汉字" };
+  }
+  const parts = original.split(/[\\s\\u00b7\\u0387\\u2022\\u2027\\u30fb\\u3001.。/／\\\\|｜_＿—–-]+/u).filter(Boolean);
+  if (parts.length < 2) {
+    return { status: "review", original, suggested: "", reason: "中文译名没有明确分段，不能安全推断中间名位置" };
+  }
+  const suggested = parts[0] + "·" + parts[parts.length - 1];
+  return { status: "ready", original, suggested, removedParts: parts.slice(1, -1), reason: parts.length > 2 ? "已按现有分隔符保留首段和末段" : "仅统一为居中点分隔符" };
+}
