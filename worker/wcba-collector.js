@@ -1,6 +1,6 @@
 import { normalizeRomanizedName } from "./name-normalizer.js";
 import { normalizePosition } from "./position-normalizer.js";
-import { probeWcbaEndpoint } from "./wcba-source.js";
+import { WCBA_ENDPOINTS, probeWcbaEndpoint } from "./wcba-source.js";
 
 const SEASON_ID = "2286";
 const COMPETITION_ID = "56";
@@ -273,11 +273,31 @@ export async function collectWcbaSeason(db, { deferMatchDetails = false } = {}) 
   async function capture(label,key,sourcePage,params={}) {
     const p = {...params};
     if (!["match_scores","match_team_data","match_score_process"].includes(key) && p.seasonId === undefined) p.seasonId=SEASON_ID;
+    const requestJson = JSON.stringify(p);
+    const endpointPath = WCBA_ENDPOINTS[key]?.path;
+    if (endpointPath) {
+      const prior = await db.prepare("SELECT id,endpoint,raw_json FROM raw_api_snapshots WHERE endpoint LIKE ? AND request_params=? AND parse_status='captured' ORDER BY id DESC LIMIT 1")
+        .bind("%"+endpointPath+"%",requestJson).first();
+      if (prior) {
+        try {
+          const data = JSON.parse(prior.raw_json);
+          const count = countArrays(data);
+          recordsDetected += count;
+          duplicates++;
+          const item = {label,key,ok:true,httpStatus:200,apiStatus:data?.status,recordsDetected:count,snapshotId:prior.id,duplicate:true,reused:true};
+          results.push(item);
+          return {ok:true,httpStatus:200,jsonValid:true,data,endpoint:prior.endpoint,snapshotId:prior.id,count,reused:true};
+        } catch (e) {
+          results.push({label,key,ok:false,error:"已保存快照无法解析："+String(e?.message||e).slice(0,240)});
+          errors++;
+          return null;
+        }
+      }
+    }
     const result = await probeWcbaEndpoint({key,params:p,sourcePage,db});
     const raw = result.jsonValid ? JSON.stringify(result.data) : JSON.stringify({nonJsonResponse:result.rawBody.slice(0,100000)});
     if (raw.length > 900000) throw new Error("响应超过 D1 单条安全存储限制，未保存");
     const digest = await sha256(raw);
-    const requestJson = JSON.stringify(p);
     const existing = await db.prepare("SELECT id FROM raw_api_snapshots WHERE endpoint=? AND request_params=? AND response_sha256=? LIMIT 1")
       .bind(result.endpoint,requestJson,digest).first();
     let snapshotId = existing?.id ?? null;
