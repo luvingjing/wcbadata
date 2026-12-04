@@ -141,6 +141,75 @@ export default {async fetch(req,env){
    const result=await env.DB.prepare("DELETE FROM admin_trash WHERE purge_after<=CURRENT_TIMESTAMP").run();
    return withCors(json({ok:true,purged:Number(result.meta?.changes||0),at:new Date().toISOString()}),req,env)
   }
+  if(u.pathname==="/api/monitor/wcba"&&req.method==="POST"){
+   const expected=String(env.MONITOR_TOKEN||""),supplied=String(req.headers.get("Authorization")||"").replace(/^Bearer\\s+/i,"");
+   let authorized=expected.length>0&&expected.length===supplied.length;
+   if(authorized){let diff=0;for(let i=0;i<expected.length;i++)diff|=expected.charCodeAt(i)^supplied.charCodeAt(i);authorized=diff===0}
+   if(!authorized)return withCors(json({error:"Unauthorized"},401),req,env);
+   const body=await req.json().catch(()=>({})),runKey=str(body.run_key,160)||randomHex(16);
+   try{
+    const schema=await first(env.DB,"SELECT name FROM sqlite_master WHERE type='table' AND name='wcba_monitor_runs'");
+    if(!schema)return withCors(json({error:"自动监测数据库迁移 0016 尚未应用",migrationRequired:true},503),req,env);
+    const existing=await first(env.DB,"SELECT id,status,discovered_run_id,changes_json,tasks_created FROM wcba_monitor_runs WHERE run_key=?",[runKey]);
+    if(existing)return withCors(json({ok:true,duplicate:true,monitorRunId:existing.id,status:existing.status,discoveryRunId:existing.discovered_run_id,changes:JSON.parse(existing.changes_json||"{}"),tasksCreated:existing.tasks_created||0}),req,env);
+    const season=await first(env.DB,"SELECT id,name,official_season_id FROM seasons WHERE competition_id='56' ORDER BY is_current DESC,CAST(substr(name,1,4) AS INTEGER) DESC,id DESC LIMIT 1");
+    if(!season)return withCors(json({error:"数据库中没有已登记的 WCBA 赛季；请先在后台同步官方赛季列表"},409),req,env);
+    const ins=await env.DB.prepare("INSERT INTO wcba_monitor_runs(run_key,season_id,status,started_at) VALUES(?,?,'running',CURRENT_TIMESTAMP)").bind(runKey,season.id).run();
+    const monitorRunId=Number(ins.meta?.last_row_id||0),requestId=randomHex(8);
+    try{
+     const result=await collectWcbaSeason(env.DB,{seasonId:season.official_season_id,seasonName:season.name,requestId});
+     if(!result.runId)throw new Error("赛季发现未生成来源任务");
+     const discoveryStatus=result.playerIds?.length&&!result.requestsPaused?"completed":"failed";
+     await env.DB.prepare("INSERT INTO wcba_collection_tasks(run_id,season_id,official_season_id,season_name,phase_id,player_ids_json,next_offset,total_players,status,last_error,task_type,cursor_json,progress_done,progress_total,request_count,success_count,error_count,snapshot_count) VALUES(?,?,?,?,?,?,0,?,?,?,?,?,0,?,0,0,?,?)")
+      .bind(result.runId,season.id,String(season.official_season_id),season.name,String(result.phaseId||""),JSON.stringify(result.playerIds||[]),Number(result.playerIds?.length||0),discoveryStatus,result.errors?JSON.stringify((result.results||[]).filter(x=>!x.ok)).slice(0,3000):null,"season_discovery",JSON.stringify({monitor_run_id:monitorRunId}),Number(result.playerIds?.length||0),Number(result.errors||0),Number(result.snapshotsSaved||0)).run();
+     await env.DB.prepare("UPDATE sync_runs SET status=?,finished_at=CURRENT_TIMESTAMP WHERE id=?").bind(discoveryStatus==="completed"?"partial":"failed",result.runId).run();
+     const previous=await first(env.DB,"SELECT t.player_ids_json,t.phase_id FROM wcba_monitor_runs m JOIN wcba_collection_tasks t ON t.run_id=m.discovered_run_id WHERE m.season_id=? AND m.status='completed' AND m.id<? ORDER BY m.id DESC LIMIT 1",[season.id,monitorRunId]);
+     const oldIds=previous?JSON.parse(previous.player_ids_json||"[]").map(String).sort():[];
+     const newIds=(result.playerIds||[]).map(String).sort();
+     const playerIdsChanged=!previous||JSON.stringify(oldIds)!==JSON.stringify(newIds);
+     const phaseChanged=!previous||String(previous.phase_id||"")!==String(result.phaseId||"");
+     const endpointChanged=(label)=>{const item=(result.results||[]).find(x=>x.label===label);return !!item&&item.ok&&!item.duplicate};
+     const scheduleChanged=endpointChanged("latest_match_schedule")||endpointChanged("phase_menus")||endpointChanged("player_round_range");
+     const changes={playerIdsChanged,phaseChanged,scheduleChanged,firstObservation:!previous,playerCount:newIds.length,phaseId:String(result.phaseId||""),officialSeasonId:String(season.official_season_id)};
+     const now=Date.now();
+     const intervals={player_profiles:24,player_statistics:24,team_profiles:24,season_phase:24,schedules:6,matches:6,team_statistics:24};
+     const candidates=[];
+     if(playerIdsChanged)candidates.push("player_profiles");
+     if(phaseChanged)candidates.push("season_phase");
+     if(scheduleChanged)candidates.push("schedules");
+     for(const type of Object.keys(intervals)){
+      const last=await first(env.DB,"SELECT r.started_at,t.status FROM wcba_collection_tasks t JOIN sync_runs r ON r.id=t.run_id WHERE t.season_id=? AND t.task_type=? ORDER BY t.run_id DESC LIMIT 1",[season.id,type]);
+      const age=last?.started_at?Math.max(0,(now-Date.parse(last.started_at+"Z"))/3600000):Infinity;
+      const active=await first(env.DB,"SELECT run_id FROM wcba_collection_tasks WHERE season_id=? AND task_type=? AND status IN ('queued','running','paused') LIMIT 1",[season.id,type]);
+      if(!active&&age>=intervals[type]&&!candidates.includes(type))candidates.push(type);
+     }
+     const uniqueTypes=[...new Set(candidates)],created=[];
+     for(const type of uniqueTypes){
+      const active=await first(env.DB,"SELECT run_id FROM wcba_collection_tasks WHERE season_id=? AND task_type=? AND status IN ('queued','running','paused') LIMIT 1",[season.id,type]);
+      if(active)continue;
+      const needsPlayers=["player_profiles","player_statistics"].includes(type);
+      if(needsPlayers&&!newIds.length)continue;
+      const total=needsPlayers?newIds.length:1;
+      const run=await env.DB.prepare("INSERT INTO sync_runs(source_name,season_id,status,message) VALUES(?,?,'queued',?)").bind("WCBA monitor queue: "+type,season.id,"自动监测入队；来源发现任务 #"+result.runId+"；监测记录 #"+monitorRunId).run();
+      const taskRunId=Number(run.meta?.last_row_id||0);
+      await env.DB.prepare("INSERT INTO wcba_collection_tasks(run_id,season_id,official_season_id,season_name,phase_id,player_ids_json,next_offset,total_players,status,last_error,task_type,cursor_json,progress_done,progress_total,request_count,success_count,error_count,snapshot_count) VALUES(?,?,?,?,?,?,0,?,'queued',NULL,?,?,0,?,0,0,0,0)")
+       .bind(taskRunId,season.id,String(season.official_season_id),season.name,String(result.phaseId||""),JSON.stringify(needsPlayers?newIds:[]),total,type,JSON.stringify({next_offset:0,source_run_id:result.runId,monitor_run_id:monitorRunId}),total).run();
+      created.push({runId:taskRunId,taskType:type});
+     }
+     const events=[];
+     for(const [type,changed] of [["player_ids",playerIdsChanged],["phase",phaseChanged],["schedule",scheduleChanged]])if(changed){
+      await env.DB.prepare("INSERT INTO wcba_monitor_events(monitor_run_id,season_id,event_type,entity_key,details_json) VALUES(?,?,?,?,?)").bind(monitorRunId,season.id,type,String(season.official_season_id),JSON.stringify(changes)).run();
+      events.push(type);
+     }
+     await env.DB.prepare("UPDATE wcba_monitor_runs SET status=?,discovered_run_id=?,changes_json=?,tasks_created=?,finished_at=CURRENT_TIMESTAMP,request_id=? WHERE id=?")
+      .bind(discoveryStatus, result.runId,JSON.stringify(changes),created.length,requestId,monitorRunId).run();
+     return withCors(json({ok:discoveryStatus==="completed",monitorRunId,status:discoveryStatus,discoveryRunId:result.runId,changes,events,tasksCreated:created.length,tasks:created,requests:result.results?.length||0,snapshotsSaved:result.snapshotsSaved||0,errors:result.errors||0,requestId}),req,env);
+    }catch(error){
+     await env.DB.prepare("UPDATE wcba_monitor_runs SET status='failed',error_message=?,finished_at=CURRENT_TIMESTAMP WHERE id=?").bind(str(error?.message||error,3000),monitorRunId).run().catch(()=>{});
+     throw error;
+    }
+   }catch(e){return withCors(json({ok:false,error:str(e?.message||e,1200),errorType:str(e?.name||"Error",100)},500),req,env)}
+  }
   if(u.pathname.startsWith("/api/admin/")){
    if(!await sessionAdmin(req,env))return withCors(json({error:"Unauthorized"},401),req,env);
    if(u.pathname==="/api/admin/seasons"&&req.method==="GET"){
@@ -181,10 +250,22 @@ export default {async fetch(req,env){
    if(u.pathname==="/api/admin/tasks/action"&&req.method==="POST"){
     const body=await req.json().catch(()=>({}));
     const runId=Number(body.run_id),action=String(body.action||"");
-    if(!Number.isInteger(runId)||runId<1||!["pause","resume","retry"].includes(action))return withCors(json({error:"任务编号或操作无效"},400),req,env);
+    if(!Number.isInteger(runId)||runId<1||!["pause","start","resume","retry"].includes(action))return withCors(json({error:"任务编号或操作无效"},400),req,env);
     const task=await first(env.DB,"SELECT * FROM wcba_collection_tasks WHERE run_id=?",[runId]);
     if(!task)return withCors(json({error:"任务不存在或尚无可续采的持久化进度"},404),req,env);
-    if(action==="pause"){
+    if(action==="start"){
+     if(task.status!=="queued")return withCors(json({error:"只有排队中的任务可以启动",status:task.status},409),req,env);
+     if(task.task_type==="matches"){
+      const dependency=await first(env.DB,"SELECT run_id FROM wcba_collection_tasks WHERE season_id=? AND task_type='schedules' AND status='completed' ORDER BY run_id DESC LIMIT 1",[task.season_id]);
+      if(!dependency)return withCors(json({error:"比赛数据任务等待赛程采集完成"},409),req,env);
+     }
+     if(task.task_type==="player_statistics"){
+      const dependency=await first(env.DB,"SELECT run_id FROM wcba_collection_tasks WHERE season_id=? AND task_type='player_profiles' AND status='completed' ORDER BY run_id DESC LIMIT 1",[task.season_id]);
+      if(!dependency)return withCors(json({error:"球员统计任务等待球员资料采集完成"},409),req,env);
+     }
+     await env.DB.prepare("UPDATE wcba_collection_tasks SET status='running',last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE run_id=?").bind(runId).run();
+     await env.DB.prepare("UPDATE sync_runs SET status='running',finished_at=NULL WHERE id=?").bind(runId).run();
+    }else if(action==="pause"){
      if(!["running","queued"].includes(task.status))return withCors(json({error:"只有运行中的任务可以暂停",status:task.status},409),req,env);
      await env.DB.prepare("UPDATE wcba_collection_tasks SET status='paused',updated_at=CURRENT_TIMESTAMP WHERE run_id=?").bind(runId).run();
      await env.DB.prepare("UPDATE sync_runs SET status='paused',finished_at=NULL WHERE id=?").bind(runId).run();
