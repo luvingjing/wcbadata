@@ -627,3 +627,42 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
     .bind(recordsDetected,snapshotsSaved,JSON.stringify({playerBatch:{offset,nextOffset,total:ids.length,errors}}).slice(0,4000),finalStatus,done?1:0,Number(runId)).run();
   return {runId:Number(runId),offset,nextOffset,total:ids.length,batchSize:batch.length,done,status:finalStatus,requestsPaused,snapshotsSaved,reused,recordsDetected,profilesCompleted,profilesUpserted,statisticsCompleted,statsRowsWritten,statisticsSkipped:!verifiedPhaseId,errors,results};
 }
+
+/** Collect exactly one scheduled match per invocation. */
+export async function collectWcbaMatchStep(db, { game, phaseId = "" }) {
+  if (!game || typeof game !== "object") throw new Error("缺少比赛记录");
+  const matchId=game.matchId ?? game.id, gameId=game.gameId;
+  if (matchId===undefined || gameId===undefined) throw new Error("赛程缺少 matchId/gameId");
+  const page="https://www.cba.net.cn/wcbascsgqdsj/index.jhtml?gameId="+encodeURIComponent(gameId)+"&matchId="+encodeURIComponent(matchId)+"&seasonId=2286&competitionId=56";
+  const specs=[
+    ["match_scores",{matchId:String(matchId),gameId:String(gameId)}],
+    ["match_team_data",{gameId:String(gameId)}],
+    ["match_score_process",{gameId:String(gameId)}]
+  ];
+  const payloads={},diagnostics=[];
+  let snapshotsSaved=0,reused=0,errors=0;
+  for(const [key,params] of specs){
+    const result=await probeWcbaEndpoint({key,params,sourcePage:page,db});
+    const raw=result.jsonValid?JSON.stringify(result.data):JSON.stringify({nonJsonResponse:String(result.rawBody||"").slice(0,100000)});
+    if(raw.length>900000)throw new Error(key+" 响应超过 D1 单条安全存储限制");
+    const digest=await sha256(raw),requestJson=JSON.stringify(params);
+    const duplicate=await db.prepare("SELECT id FROM raw_api_snapshots WHERE endpoint=? AND request_params=? AND response_sha256=? LIMIT 1").bind(result.endpoint,requestJson,digest).first();
+    let snapshotId=duplicate?.id??null;
+    if(duplicate)reused++;
+    else{
+      const ins=await db.prepare("INSERT INTO raw_api_snapshots(endpoint,request_params,object_key,response_sha256,parse_status,parse_message,raw_json) VALUES(?,?,?,?,?,?,?)")
+        .bind(result.endpoint,requestJson,"d1-json:match_"+String(gameId)+"_"+key,digest,result.ok?"captured":"http_error",result.ok?"WCBA 原始响应已保存":"HTTP "+result.httpStatus,raw).run();
+      snapshotId=ins.meta?.last_row_id;snapshotsSaved++;
+    }
+    if(result.ok)payloads[key]=result.data;
+    else{errors++;diagnostics.push({key,ok:false,httpStatus:result.httpStatus,error:"接口未成功；HTTP "+result.httpStatus+"；业务状态="+String(result.data?.status)});}
+    if(result.ok)diagnostics.push({key,ok:true,snapshotId});
+  }
+  const season=await db.prepare("SELECT id FROM seasons WHERE competition_id='56' AND official_season_id=?").bind(SEASON_ID).first();
+  if(!season)throw new Error("WCBA 赛季尚未初始化");
+  if(payloads.match_scores){
+    try{await persistWcbaMatchDetails(db,season.id,String(phaseId||""),game,payloads.match_scores,payloads.match_team_data||null,payloads.match_score_process||null);}
+    catch(e){errors++;diagnostics.push({key:"normalize",ok:false,error:String(e?.message||e).slice(0,300)});}
+  }
+  return {ok:errors===0,matchId:String(matchId),gameId:String(gameId),snapshotsSaved,reused,errors,results:diagnostics};
+}
