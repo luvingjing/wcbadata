@@ -85,7 +85,10 @@ $("collectSeason").onclick=async()=>{
    out.textContent="采集任务："+taskIdStable+"\n球员详情："+cursor+"/"+total+"\n比赛详情："+matchCursor+"/"+matchTotal+"\n档案入库："+val(task,"profilesUpserted","profiles_upserted")+"\n统计完成："+val(task,"statisticsCompleted","statistics_completed")+"\n比赛已处理："+val(task,"matchesCompleted","matches_completed")+"\n失败球员："+val(task,"failedPlayers","failed_players")+"\n失败比赛："+val(task,"failedMatches","failed_matches")+"\n失败请求："+val(task,"errors","errors")+"\n状态："+task.status;
   }
   task=await refresh(taskIdStable);
-  if(task.status==="completed")msg("authStatus","WCBA 球员和比赛详情采集任务已完成。","ok");
+  if(task.status==="completed"&&(task.initialWarning||task.initial_warning)){
+   out.textContent+="\n\n初始化警告："+(task.initialWarning||task.initial_warning)+"\n任务步骤已结束，但赛季数据可能不完整，请先核对基础接口失败项和比赛数量。";
+   msg("authStatus","球员与已识别比赛的采集步骤已结束，但初始化有缺项；不能视为赛季完整。","error");
+  }else if(task.status==="completed")msg("authStatus","WCBA 球员和比赛详情采集任务已完成。","ok");
   else msg("authStatus","任务进度已保存；可稍后重新点击继续。","error");
  }catch(e){
   out.textContent+="\n采集中断："+e.message+"\n阶段："+collectStage+"\n请求编号："+(e.requestId||collectRequestId||"无")+"\n时间："+new Date().toISOString();
