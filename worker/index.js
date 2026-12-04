@@ -282,11 +282,11 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
       const task=await first(env.DB,"SELECT * FROM wcba_collection_tasks WHERE id=?",[str(body.task_id,80)]);
       if(!task)return withCors(json({ok:false,error:"WCBA_TASK_NOT_FOUND",message:"采集任务不存在",requestId,startedAt,stage},404),req,env);
       if(body.action==="status") {
-       return withCors(json({ok:true,task:{id:task.id,runId:task.run_id,nextOffset:task.next_offset,totalPlayers:task.total_players,nextMatchOffset:task.next_match_offset,totalMatches:task.total_matches,matchesCompleted:task.matches_completed,profilesCompleted:task.profiles_completed,profilesUpserted:task.profiles_upserted,statisticsCompleted:task.statistics_completed,statsRowsWritten:task.stats_rows_written,snapshotsSaved:task.snapshots_saved,snapshotsReused:task.snapshots_reused,errors:task.errors,status:task.status,lastError:task.last_error,leaseUntil:task.lease_until,updatedAt:task.updated_at}}),req,env)
+       return withCors(json({ok:true,task:{id:task.id,runId:task.run_id,nextOffset:task.next_offset,totalPlayers:task.total_players,nextMatchOffset:task.next_match_offset,totalMatches:task.total_matches,matchesCompleted:task.matches_completed,failedPlayers:task.failed_players,failedMatches:task.failed_matches,profilesCompleted:task.profiles_completed,profilesUpserted:task.profiles_upserted,statisticsCompleted:task.statistics_completed,statsRowsWritten:task.stats_rows_written,snapshotsSaved:task.snapshots_saved,snapshotsReused:task.snapshots_reused,errors:task.errors,status:task.status,lastError:task.last_error,leaseUntil:task.lease_until,updatedAt:task.updated_at}}),req,env)
       }
       if(body.action==="match_step") {
        const now=Math.floor(Date.now()/1000),lease=now+120;
-       const claimed=await env.DB.prepare("UPDATE wcba_collection_tasks SET lease_until=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('running','matches') AND lease_until<? AND next_offset>=total_players AND next_match_offset<total_matches").bind(lease,task.id,now).run();
+       const claimed=await env.DB.prepare("UPDATE wcba_collection_tasks SET lease_until=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('running','matches','paused') AND lease_until<? AND next_offset>=total_players AND next_match_offset<total_matches").bind(lease,task.id,now).run();
        if(Number(claimed.meta?.changes||0)!==1)return withCors(json({ok:false,error:"WCBA_TASK_BUSY_OR_MATCHES_FINISHED",message:"球员阶段未完成、比赛阶段正在执行或已完成",requestId,startedAt,stage},409),req,env);
        try{
         const games=JSON.parse(task.schedule_games_json||"[]");
@@ -298,9 +298,9 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
         const status=next>=Number(task.total_matches)?"completed":"matches";
         await env.DB.prepare("UPDATE wcba_collection_tasks SET next_match_offset=?,current_match_attempts=?,failed_matches=failed_matches+?,matches_completed=matches_completed+?,snapshots_saved=snapshots_saved+?,snapshots_reused=snapshots_reused+?,errors=errors+?,status=?,lease_until=0,last_error=?,updated_at=CURRENT_TIMESTAMP,finished_at=CASE WHEN ?='completed' THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?")
          .bind(next,retryMatch?attempts:0,(result.errors>0&&!retryMatch)?1:0,retryMatch?0:1,result.snapshotsSaved,result.reused,result.errors,status,result.errors?(retryMatch?"比赛详情失败，准备重试（最多 3 次）":JSON.stringify(result.results).slice(0,1200)):null,status,task.id).run();
-        const latest=await first(env.DB,"SELECT next_offset,total_players,next_match_offset,total_matches,matches_completed,profiles_completed,profiles_upserted,statistics_completed,stats_rows_written,snapshots_saved,snapshots_reused,errors,status,last_error,lease_until FROM wcba_collection_tasks WHERE id=?",[task.id]);
+        const latest=await first(env.DB,"SELECT next_offset,total_players,next_match_offset,total_matches,matches_completed,failed_players,failed_matches,profiles_completed,profiles_upserted,statistics_completed,stats_rows_written,snapshots_saved,snapshots_reused,errors,status,last_error,lease_until FROM wcba_collection_tasks WHERE id=?",[task.id]);
         return withCors(json({ok:true,task:latest,matchResult:result,requestId,startedAt,stage}),req,env)
-       }catch(e){await env.DB.prepare("UPDATE wcba_collection_tasks SET lease_until=0,last_error=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(str(e?.message||e,1200),task.id).run().catch(()=>{});throw e;}
+       }catch(e){await env.DB.prepare("UPDATE wcba_collection_tasks SET status=CASE WHEN ?='WCBA_PAUSED' THEN 'paused' ELSE status END,lease_until=0,last_error=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(String(e?.code||""),str(e?.message||e,1200),task.id).run().catch(()=>{});throw e;}
       }
       if(body.action==="resume") {
        await env.DB.prepare("UPDATE wcba_collection_tasks SET status='running',last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('paused','running')").bind(task.id).run();
