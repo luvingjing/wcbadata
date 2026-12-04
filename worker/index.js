@@ -274,7 +274,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
      const body=await req.json().catch(()=>({}));
      if(body.season_id&&String(body.season_id)!=="2286")return withCors(json({error:"当前采集器仅开放 WCBA 2026-2027 赛季（seasonId=2286）",stage,requestId,startedAt},400),req,env);
      if(body.action==="latest") {
-      const task=await first(env.DB,"SELECT id,run_id,next_offset,total_players,next_match_offset,total_matches,matches_completed,profiles_completed,profiles_upserted,statistics_completed,stats_rows_written,snapshots_saved,snapshots_reused,errors,status,last_error,lease_until,updated_at FROM wcba_collection_tasks WHERE status IN ('running','paused','matches') ORDER BY updated_at DESC LIMIT 1");
+      const task=await first(env.DB,"SELECT id,run_id,next_offset,total_players,next_match_offset,total_matches,matches_completed,profiles_completed,profiles_upserted,statistics_completed,stats_rows_written,snapshots_saved,snapshots_reused,errors,status,last_error,initial_warning,lease_until,updated_at FROM wcba_collection_tasks WHERE status IN ('running','paused','matches') ORDER BY updated_at DESC LIMIT 1");
       return withCors(json({ok:true,task}),req,env)
      }
      if(body.task_id) {
@@ -282,7 +282,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
       const task=await first(env.DB,"SELECT * FROM wcba_collection_tasks WHERE id=?",[str(body.task_id,80)]);
       if(!task)return withCors(json({ok:false,error:"WCBA_TASK_NOT_FOUND",message:"采集任务不存在",requestId,startedAt,stage},404),req,env);
       if(body.action==="status") {
-       return withCors(json({ok:true,task:{id:task.id,runId:task.run_id,nextOffset:task.next_offset,totalPlayers:task.total_players,nextMatchOffset:task.next_match_offset,totalMatches:task.total_matches,matchesCompleted:task.matches_completed,failedPlayers:task.failed_players,failedMatches:task.failed_matches,profilesCompleted:task.profiles_completed,profilesUpserted:task.profiles_upserted,statisticsCompleted:task.statistics_completed,statsRowsWritten:task.stats_rows_written,snapshotsSaved:task.snapshots_saved,snapshotsReused:task.snapshots_reused,errors:task.errors,status:task.status,lastError:task.last_error,leaseUntil:task.lease_until,updatedAt:task.updated_at}}),req,env)
+       return withCors(json({ok:true,task:{id:task.id,runId:task.run_id,nextOffset:task.next_offset,totalPlayers:task.total_players,nextMatchOffset:task.next_match_offset,totalMatches:task.total_matches,matchesCompleted:task.matches_completed,failedPlayers:task.failed_players,failedMatches:task.failed_matches,profilesCompleted:task.profiles_completed,profilesUpserted:task.profiles_upserted,statisticsCompleted:task.statistics_completed,statsRowsWritten:task.stats_rows_written,snapshotsSaved:task.snapshots_saved,snapshotsReused:task.snapshots_reused,errors:task.errors,status:task.status,lastError:task.last_error,initialWarning:task.initial_warning,leaseUntil:task.lease_until,updatedAt:task.updated_at}}),req,env)
       }
       if(body.action==="match_step") {
        const now=Math.floor(Date.now()/1000),lease=now+120;
@@ -334,8 +334,8 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
      let taskId="";
      if(result.playerIds?.length&&result.runId) {
       taskId=randomHex(12);
-      await env.DB.prepare("INSERT INTO wcba_collection_tasks(id,run_id,season_id,phase_id,player_ids_json,schedule_games_json,total_players,total_matches,status) VALUES(?,?,?,?,?,?,?,?,?)")
-       .bind(taskId,Number(result.runId),"2286",String(result.phaseId||""),JSON.stringify(result.playerIds),JSON.stringify(result.scheduleGames||[]),result.playerIds.length,(result.scheduleGames||[]).length,"running").run();
+      await env.DB.prepare("INSERT INTO wcba_collection_tasks(id,run_id,season_id,phase_id,player_ids_json,schedule_games_json,total_players,total_matches,status,initial_warning) VALUES(?,?,?,?,?,?,?,?,?,?)")
+       .bind(taskId,Number(result.runId),"2286",String(result.phaseId||""),JSON.stringify(result.playerIds),JSON.stringify(result.scheduleGames||[]),result.playerIds.length,(result.scheduleGames||[]).length,"running",(result.status!=="running"||result.errors>0||!(result.scheduleGames||[]).length)?("基础采集状态="+result.status+"；失败接口="+result.errors+"；识别比赛="+(result.scheduleGames||[]).length+"；请核对初始化接口结果").slice(0,1200):null).run();
      }
      return withCors(json({...result,taskId,stage,requestId,startedAt}),req,env)
     } catch(e) {
