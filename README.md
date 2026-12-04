@@ -27,7 +27,7 @@ Pages 项目的 D1 绑定：
 - Variable name：`DB`
 - D1 database：`wcba-db`
 
-管理员使用**用户名和密码登录**，后台操作通过 HttpOnly 会话 Cookie 维持登录状态，不需要每次操作重新输入密钥。会话有效期为 7 天，到期后重新使用管理员账号登录即可。
+管理员使用**用户名和密码登录**，后台操作通过 HttpOnly 会话 Cookie 维持登录状态，不需要每次操作重新输入密钥。会话有效期为 7 天，到期后重新使用管理员账号登录即可。连续输错密码 3 次后，管理员账户会锁定 2 小时；锁定期结束后失败次数重新计数。
 
 只有首次创建管理员账户时，才需要在 Pages 环境变量中设置一次性 Secret `ADMIN_BOOTSTRAP_KEY`，并在管理页首次初始化时输入。管理员账户创建成功后，日常登录和后台操作均不使用该初始化密钥。不要把初始化密钥或管理员密码提交到 GitHub。
 
@@ -44,6 +44,7 @@ D1 迁移文件必须按编号顺序全部应用，不能只执行初始化迁�
 7. `migrations/0007_dedupe_wcba_2026_2027_season.sql`
 8. `migrations/0008_merge_wcba_season_name_variants.sql`
 9. `migrations/0009_match_score_events.sql`
+10. `migrations/0010_admin_login_lockout.sql`
 
 如果使用 Wrangler，先确认当前目录和 D1 数据库绑定正确，再对目标数据库执行迁移；本地与远程数据库需要分别确认迁移状态。迁移完成后访问 `/api/health`，检查 `ok`、`database` 和 `migrationsReady`。不要因为健康检查成功就推断所有业务数据已完成采集。
 
