@@ -365,8 +365,17 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
      let taskId="";
      if((result.playerIds?.length||result.scheduleGames?.length)&&result.runId) {
       taskId=randomHex(12);
-      await env.DB.prepare("INSERT INTO wcba_collection_tasks(id,run_id,season_id,phase_id,player_ids_json,schedule_games_json,total_players,total_matches,status,initial_warning) VALUES(?,?,?,?,?,?,?,?,?,?)")
-       .bind(taskId,Number(result.runId),"2286",String(result.phaseId||""),JSON.stringify(result.playerIds),JSON.stringify(result.scheduleGames||[]),result.playerIds.length,(result.scheduleGames||[]).length,"running",(result.status!=="running"||result.errors>0||!(result.scheduleGames||[]).length)?("基础采集状态="+result.status+"；失败接口="+result.errors+"；识别比赛="+(result.scheduleGames||[]).length+"；请核对初始化接口结果").slice(0,1200):null).run();
+      try{
+       await env.DB.prepare("INSERT INTO wcba_collection_tasks(id,run_id,season_id,phase_id,player_ids_json,schedule_games_json,total_players,total_matches,status,initial_warning) VALUES(?,?,?,?,?,?,?,?,?,?)")
+        .bind(taskId,Number(result.runId),"2286",String(result.phaseId||""),JSON.stringify(result.playerIds||[]),JSON.stringify(result.scheduleGames||[]),(result.playerIds||[]).length,(result.scheduleGames||[]).length,"running",(result.status!=="running"||result.errors>0||!(result.scheduleGames||[]).length)?("基础采集状态="+result.status+"；失败接口="+result.errors+"；识别比赛="+(result.scheduleGames||[]).length+"；请核对初始化接口结果").slice(0,1200):null).run();
+      }catch(insertError){
+       const active=await first(env.DB,"SELECT id,status FROM wcba_collection_tasks WHERE status IN ('initializing','running','paused','matches') ORDER BY updated_at DESC LIMIT 1");
+       if(active){
+        await env.DB.prepare("UPDATE sync_runs SET status='partial',finished_at=CURRENT_TIMESTAMP,message='检测到并发采集任务，本次初始化结果未建立续采任务' WHERE id=?").bind(Number(result.runId)).run();
+        return withCors(json({ok:false,error:"WCBA_TASK_ALREADY_ACTIVE",message:"另一项 WCBA 采集任务先行建立，请续采已有任务。",task:active,requestId,startedAt},409),req,env);
+       }
+       throw insertError;
+      }
      }
      return withCors(json({...result,taskId,stage,requestId,startedAt}),req,env)
     } catch(e) {
