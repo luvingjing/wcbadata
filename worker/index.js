@@ -268,14 +268,22 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
     return withCors(json(result),req,env)
    }
    if(u.pathname==="/api/admin/wcba/collect"&&req.method==="POST"){
-    const body=await req.json().catch(()=>({}));
-    if(body.season_id&&String(body.season_id)!=="2286")return withCors(json({error:"当前采集器仅开放 WCBA 2026-2027 赛季（seasonId=2286）"},400),req,env);
-    if(Array.isArray(body.player_ids)) {
-     const result=await collectWcbaPlayerBatch(env.DB,{playerIds:body.player_ids,offset:Number(body.offset||0),runId:Number(body.run_id),batchSize:1,phaseId:String(body.phase_id||"")});
-     return withCors(json(result),req,env)
+    const requestId=randomHex(8),startedAt=new Date().toISOString();
+    let stage="读取采集请求";
+    try {
+     const body=await req.json().catch(()=>({}));
+     if(body.season_id&&String(body.season_id)!=="2286")return withCors(json({error:"当前采集器仅开放 WCBA 2026-2027 赛季（seasonId=2286）",stage,requestId,startedAt},400),req,env);
+     if(Array.isArray(body.player_ids)) {
+      stage="采集球员详情批次 offset="+Number(body.offset||0);
+      const result=await collectWcbaPlayerBatch(env.DB,{playerIds:body.player_ids,offset:Number(body.offset||0),runId:Number(body.run_id),batchSize:1,phaseId:String(body.phase_id||"")});
+      return withCors(json({...result,requestId,startedAt,stage}),req,env)
+     }
+     stage="采集赛季基础数据（赛段、赛程、球员列表、球队排名）";
+     const result=await collectWcbaSeason(env.DB);
+     return withCors(json({...result,requestId,startedAt,stage}),req,env)
+    } catch(e) {
+     return withCors(json({ok:false,error:"WCBA_COLLECT_FAILED",message:str(e?.message||e,1200),errorType:str(e?.name||"Error",100),stage,requestId,startedAt,stack:str(e?.stack||"",1800)},500),req,env)
     }
-    const result=await collectWcbaSeason(env.DB);
-    return withCors(json(result),req,env)
    }
    if(u.pathname==="/api/admin/import"&&req.method==="POST"){
     const length=Number(req.headers.get("Content-Length")||0);if(length>1048576)return withCors(json({error:"JSON 文件最大 1 MiB"},413),req,env);
