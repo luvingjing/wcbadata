@@ -334,6 +334,42 @@ export async function collectWcbaSeason(db) {
 }
 
 
+// Persist the season-level player statistics shape used by the official WCBA
+// player page. Its source code reads res.data.seaons[0] (official spelling).
+// Keep the source selectors and the original metric object intact; do not
+// invent metric names or reinterpret the official values.
+async function upsertWcbaPlayerSeasonStats(db, externalPlayerId, payload, phaseId, dataType, countType) {
+  if (payload?.status !== 0) throw new Error("player_statistics 业务状态不是 0");
+  const seasonRows = payload?.data?.seaons;
+  if (!Array.isArray(seasonRows)) throw new Error("player_statistics 缺少官方页面使用的 data.seaons 数组");
+  if (!seasonRows.length) return { rows: 0, empty: true };
+
+  const season = await db.prepare(
+    "SELECT id FROM seasons WHERE competition_id='56' AND official_season_id=?"
+  ).bind(SEASON_ID).first();
+  if (!season) throw new Error("WCBA 赛季尚未初始化，无法写入球员赛季统计");
+
+  const player = await db.prepare(
+    "SELECT p.id,p.current_team_id FROM players p JOIN player_external_ids e ON e.player_id=p.id WHERE e.source='wcba' AND e.external_id=?"
+  ).bind(String(externalPlayerId)).first();
+  if (!player) throw new Error("球员官方 ID 尚未映射到 players：" + String(externalPlayerId));
+
+  // The WCBA page defines dataType=1 as basic (countType 0/1/2)
+  // and dataType=2 as advanced (countType 1). Preserve both selectors.
+  const sourceCountType = String(dataType) + ":" + String(countType);
+  const metrics = seasonRows[0];
+  if (!metrics || typeof metrics !== "object" || Array.isArray(metrics)) {
+    throw new Error("player_statistics data.seaons[0] 不是统计对象");
+  }
+  await db.prepare(
+    "INSERT INTO player_season_stats(season_id,player_id,team_id,phase_id,count_type,stats_json) VALUES(?,?,?,?,?,?) ON CONFLICT(season_id,player_id,phase_id,count_type) DO UPDATE SET team_id=excluded.team_id,stats_json=excluded.stats_json,updated_at=CURRENT_TIMESTAMP"
+  ).bind(
+    season.id, player.id, player.current_team_id ?? null, String(phaseId),
+    sourceCountType, JSON.stringify({ dataType: String(dataType), countType: String(countType), metrics })
+  ).run();
+  return { rows: 1, empty: false };
+}
+
 /**
  * Process a bounded player batch in its own Pages Function invocation.
  * Successful snapshots are reused; failed/missing requests are retried.
@@ -349,7 +385,7 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
   const ids = [...new Set(playerIds.map(x => String(x)).filter(Boolean))];
   const batch = ids.slice(offset, offset + batchSize);
   const results = [];
-  let snapshotsSaved = 0, reused = 0, errors = 0, recordsDetected = 0, profilesCompleted = 0, profilesUpserted = 0, statisticsCompleted = 0;
+  let snapshotsSaved = 0, reused = 0, errors = 0, recordsDetected = 0, profilesCompleted = 0, profilesUpserted = 0, statisticsCompleted = 0, statsRowsWritten = 0;
 
   for (const playerId of batch) {
     const sourcePage = "https://www.cba.net.cn/wcbaqyzhsj/index.jhtml?competitionId=56&seasonId=2286&playerId=" + encodeURIComponent(playerId);
@@ -375,8 +411,13 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
             profilesCompleted++;
             try { await upsertWcbaPlayerProfile(db, JSON.parse(prior.raw_json)); profilesUpserted++; }
             catch (e) { errors++; results.push({label:req.label,key:req.key,ok:false,reused:true,snapshotId:prior.id,error:"正式入库失败："+String(e?.message||e).slice(0,200)}); continue; }
-          } else statisticsCompleted++;
-          results.push({label:req.label,key:req.key,ok:true,reused:true,snapshotId:prior.id,recordsDetected:0,...(req.key==="player_header"?{imported:true}:{})});
+          } else {
+            const savedPayload = JSON.parse(prior.raw_json);
+            const persisted = await upsertWcbaPlayerSeasonStats(db, playerId, savedPayload, verifiedPhaseId, req.params.dataType, req.params.countType);
+            statisticsCompleted++;
+            statsRowsWritten += persisted.rows;
+          }
+          results.push({label:req.label,key:req.key,ok:true,reused:true,snapshotId:prior.id,recordsDetected:0,...(req.key==="player_header"?{imported:true}:{req.key==="player_statistics"?{normalized:true}:{})});
           continue;
         }
         const result = await probeWcbaEndpoint({key:req.key,params:req.params,sourcePage});
@@ -402,8 +443,12 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
           profilesCompleted++;
           try { await upsertWcbaPlayerProfile(db, result.data); profilesUpserted++; }
           catch (e) { errors++; results.push({label:req.label,key:req.key,ok:false,httpStatus:result.httpStatus,snapshotId,recordsDetected:count,error:"正式入库失败："+String(e?.message||e).slice(0,200)}); continue; }
-        } else statisticsCompleted++;
-        results.push({label:req.label,key:req.key,ok:result.ok,httpStatus:result.httpStatus,apiStatus:result.data?.status,snapshotId,recordsDetected:count,...(req.key==="player_header"?{imported:true}:{}),...(!result.ok?{error:"接口未成功；HTTP "+result.httpStatus+"；业务状态="+String(result.data?.status)}:{})});
+        } else {
+          const persisted = await upsertWcbaPlayerSeasonStats(db, playerId, result.data, verifiedPhaseId, req.params.dataType, req.params.countType);
+          statisticsCompleted++;
+          statsRowsWritten += persisted.rows;
+        }
+        results.push({label:req.label,key:req.key,ok:result.ok,httpStatus:result.httpStatus,apiStatus:result.data?.status,snapshotId,recordsDetected:count,...(req.key==="player_header"?{imported:true}:req.key==="player_statistics"?{normalized:true}:{ }),...(!result.ok?{error:"接口未成功；HTTP "+result.httpStatus+"；业务状态="+String(result.data?.status)}:{})});
       } catch (e) {
         errors++;
         results.push({label:req.label,key:req.key,ok:false,error:String(e?.message||e).slice(0,300)});
@@ -417,5 +462,5 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
   const finalStatus = done ? (errors > 0 || priorRun?.status === "partial" ? "partial" : "completed") : "running";
   await db.prepare("UPDATE sync_runs SET records_read=COALESCE(records_read,0)+?,records_written=COALESCE(records_written,0)+?,message=?,status=?,finished_at=CASE WHEN ?=1 THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?")
     .bind(recordsDetected,snapshotsSaved,JSON.stringify({playerBatch:{offset,nextOffset,total:ids.length,errors}}).slice(0,4000),finalStatus,done?1:0,Number(runId)).run();
-  return {runId:Number(runId),offset,nextOffset,total:ids.length,batchSize:batch.length,done,status:finalStatus,snapshotsSaved,reused,recordsDetected,profilesCompleted,profilesUpserted,statisticsCompleted,statisticsSkipped:!verifiedPhaseId,errors,results};
+  return {runId:Number(runId),offset,nextOffset,total:ids.length,batchSize:batch.length,done,status:finalStatus,snapshotsSaved,reused,recordsDetected,profilesCompleted,profilesUpserted,statisticsCompleted,statsRowsWritten,statisticsSkipped:!verifiedPhaseId,errors,results};
 }
