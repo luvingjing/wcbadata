@@ -19,7 +19,7 @@ async function upsertWcbaPlayerProfile(db, payload, seasonId = SEASON_ID, season
   const latinRaw = String(info.playerNameEn || "").trim();
   const countryName = String(info.countryName || "").trim();
   const isChinesePlayer = /中国|china|chinese|香港|澳门|澳門|台湾|臺灣|hong\s*kong|macao|macau|taiwan/i.test(countryName) || (!countryName && !!rawNameZh);
-  const nameZh = isChinesePlayer ? rawNameZh : normalizeForeignChineseName(rawNameZh);
+  const nameZh = isChinesePlayer ? rawNameZh : normalizeForeignChineseName(rawNameZh, latinRaw);
   const latin = normalizeRomanizedName(latinRaw || nameZh, isChinesePlayer) || null;
   const position = normalizePosition(info.position);
   const height = Number(info.height), weight = Number(info.weight);
@@ -64,7 +64,7 @@ export async function backfillWcbaPlayerProfiles(db, limit = 200) {
   for (const p of existingNames.results || []) {
     const isChinesePlayer = /中国|china|chinese/i.test(String(p.nationality || "")) || (!p.nationality && !!p.name_zh);
     const latin = normalizeRomanizedName(p.name_latin || p.name_zh, isChinesePlayer);
-    const normalizedNameZh = isChinesePlayer ? p.name_zh : normalizeForeignChineseName(p.name_zh);
+    const normalizedNameZh = isChinesePlayer ? p.name_zh : normalizeForeignChineseName(p.name_zh, p.name_latin);
     const display = normalizedNameZh || latin;
     const position = normalizePosition(p.position);
     if (latin !== p.name_latin || normalizedNameZh !== p.name_zh || (display && display !== p.name) || (position && position !== p.position)) {
