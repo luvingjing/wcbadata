@@ -502,7 +502,7 @@ export async function collectWcbaSeason(db, { seasonId = SEASON_ID, seasonName =
 // player page. Its source code reads res.data.seaons[0] (official spelling).
 // Keep the source selectors and the original metric object intact; do not
 // invent metric names or reinterpret the official values.
-async function upsertWcbaPlayerSeasonStats(db, externalPlayerId, payload, phaseId, dataType, countType) {
+async function upsertWcbaPlayerSeasonStats(db, externalPlayerId, payload, phaseId, dataType, countType, seasonId = SEASON_ID) {
   if (payload?.status !== 0) throw new Error("player_statistics 业务状态不是 0");
   const seasonRows = payload?.data?.seaons;
   if (!Array.isArray(seasonRows)) throw new Error("player_statistics 缺少官方页面使用的 data.seaons 数组");
@@ -602,7 +602,7 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
             catch (e) { errors++; results.push({label:req.label,key:req.key,ok:false,reused:true,snapshotId:prior.id,error:"正式入库失败："+String(e?.message||e).slice(0,200)}); continue; }
           } else {
             const savedPayload = JSON.parse(prior.raw_json);
-            const persisted = await upsertWcbaPlayerSeasonStats(db, playerId, savedPayload, verifiedPhaseId, req.params.dataType, req.params.countType);
+            const persisted = await upsertWcbaPlayerSeasonStats(db, playerId, savedPayload, verifiedPhaseId, req.params.dataType, req.params.countType, seasonId);
             statisticsCompleted++;
             statsRowsWritten += persisted.rows;
           }
@@ -633,7 +633,7 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
           try { await upsertWcbaPlayerProfile(db, result.data, seasonId, seasonName); profilesUpserted++; }
           catch (e) { errors++; results.push({label:req.label,key:req.key,ok:false,httpStatus:result.httpStatus,snapshotId,recordsDetected:count,error:"正式入库失败："+String(e?.message||e).slice(0,200)}); continue; }
         } else {
-          const persisted = await upsertWcbaPlayerSeasonStats(db, playerId, result.data, verifiedPhaseId, req.params.dataType, req.params.countType);
+          const persisted = await upsertWcbaPlayerSeasonStats(db, playerId, result.data, verifiedPhaseId, req.params.dataType, req.params.countType, seasonId);
           statisticsCompleted++;
           statsRowsWritten += persisted.rows;
         }
@@ -657,7 +657,7 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
   const finalStatus = requestsPaused ? "partial" : done ? (errors > 0 || priorRun?.status === "partial" ? "partial" : "completed") : "running";
   await db.prepare("UPDATE sync_runs SET records_read=COALESCE(records_read,0)+?,records_written=COALESCE(records_written,0)+?,message=?,status=?,finished_at=CASE WHEN ?=1 THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?")
     .bind(recordsDetected,snapshotsSaved,JSON.stringify({playerBatch:{offset,nextOffset,total:ids.length,errors}}).slice(0,4000),finalStatus,done?1:0,Number(runId)).run();
-  const logSeason = await db.prepare("SELECT id FROM seasons WHERE competition_id='56' AND official_season_id=?").bind(SEASON_ID).first();
+  const logSeason = await db.prepare("SELECT id FROM seasons WHERE competition_id='56' AND official_season_id=?").bind(seasonId).first();
   for (const item of results) {
     const label = String(item.label || "unknown");
     const playerMatch = label.match(/_(\d+)(?:_|$)/);
@@ -665,7 +665,7 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
     const headerMatch = label.match(/^player_header_(\d+)$/);
     const requestParams = statMatch
       ? {seasonId,phaseId:verifiedPhaseId,playerId:statMatch[1],dataType:statMatch[2],countType:statMatch[3]}
-      : headerMatch ? {seasonId:SEASON_ID,playerId:headerMatch[1]} : {};
+      : headerMatch ? {seasonId,playerId:headerMatch[1]} : {};
     await db.prepare("INSERT INTO wcba_collection_logs(run_id,season_id,stage,endpoint_key,label,player_external_id,request_params,http_status,api_status,snapshot_id,outcome,detail_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")
       .bind(Number(runId), logSeason?.id ?? null, "player_batch", String(item.key || ""), label, statMatch?.[1] || headerMatch?.[1] || playerMatch?.[1] || null, JSON.stringify(requestParams), Number.isFinite(item.httpStatus) ? item.httpStatus : null, item.apiStatus === undefined ? null : String(item.apiStatus), Number.isFinite(item.snapshotId) ? item.snapshotId : null, item.ok ? (item.skipped ? "skipped" : item.reused ? "reused" : "success") : item.paused ? "paused" : "failed", JSON.stringify(item).slice(0,12000)).run();
   }
