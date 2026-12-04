@@ -271,7 +271,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
     const body=await req.json().catch(()=>({}));
     if(body.season_id&&String(body.season_id)!=="2286")return withCors(json({error:"当前采集器仅开放 WCBA 2026-2027 赛季（seasonId=2286）"},400),req,env);
     if(Array.isArray(body.player_ids)) {
-     const result=await collectWcbaPlayerBatch(env.DB,{playerIds:body.player_ids,offset:Number(body.offset||0),runId:Number(body.run_id),batchSize:5,phaseId:String(body.phase_id||"")});
+     const result=await collectWcbaPlayerBatch(env.DB,{playerIds:body.player_ids,offset:Number(body.offset||0),runId:Number(body.run_id),batchSize:1,phaseId:String(body.phase_id||"")});
      return withCors(json(result),req,env)
     }
     const result=await collectWcbaSeason(env.DB);
