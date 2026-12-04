@@ -269,10 +269,17 @@ export async function collectWcbaSeason(db) {
   const runId = run.meta?.last_row_id;
   const results = [];
   let recordsDetected=0, snapshotsSaved=0, duplicates=0, errors=0, requestsPaused=false;
+  async function persistRunLogs() {
+    for (const item of results) {
+      await db.prepare("INSERT INTO wcba_collection_logs(run_id,season_id,stage,endpoint_key,label,request_params,http_status,api_status,snapshot_id,outcome,detail_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+        .bind(Number(runId),seasonRow.id,"season_initialization",String(item.key||""),String(item.label||""),JSON.stringify(item.requestParams||{}),Number.isFinite(item.httpStatus)?item.httpStatus:null,item.apiStatus===undefined?null:String(item.apiStatus),Number.isFinite(item.snapshotId)?item.snapshotId:null,item.ok?(item.duplicate?"reused":"success"):item.paused?"paused":"failed",JSON.stringify(item).slice(0,12000)).run();
+    }
+  }
 
   async function capture(label,key,sourcePage,params={}) {
     const p = {...params};
     if (!["match_scores","match_team_data","match_score_process"].includes(key) && p.seasonId === undefined) p.seasonId=SEASON_ID;
+    const requestStartedAt = Date.now();
     const result = await probeWcbaEndpoint({key,params:p,sourcePage,db});
     const raw = result.jsonValid ? JSON.stringify(result.data) : JSON.stringify({nonJsonResponse:result.rawBody.slice(0,100000)});
     if (raw.length > 900000) throw new Error("响应超过 D1 单条安全存储限制，未保存");
@@ -292,7 +299,7 @@ export async function collectWcbaSeason(db) {
     }
     const count = result.ok ? countArrays(result.data) : 0;
     recordsDetected += count;
-    const item = {label,key,ok:result.ok,httpStatus:result.httpStatus,apiStatus:result.data?.status,recordsDetected:count,snapshotId,duplicate:!!existing};
+    const item = {label,key,ok:result.ok,httpStatus:result.httpStatus,apiStatus:result.data?.status,jsonValid:result.jsonValid,responseBytes:result.rawBody?.length||0,endpoint:result.endpoint,requestParams:p,durationMs:Date.now()-requestStartedAt,recordsDetected:count,snapshotId,duplicate:!!existing};
     if (!result.ok) {
       errors++;
       item.error = "接口未成功；HTTP "+result.httpStatus+"；JSON="+result.jsonValid+
@@ -308,11 +315,11 @@ export async function collectWcbaSeason(db) {
     catch(e) {
       if (e?.code === "WCBA_PAUSED") {
         requestsPaused = true;
-        results.push({label,key,ok:false,paused:true,error:String(e?.message||e).slice(0,300)});
+        results.push({label,key,requestParams:params||{},ok:false,paused:true,error:String(e?.message||e).slice(0,300)});
         return null;
       }
       errors++;
-      results.push({label,key,ok:false,error:String(e?.message||e).slice(0,300)});
+      results.push({label,key,requestParams:params||{},ok:false,error:String(e?.message||e).slice(0,300)});
       return null;
     }
   }
@@ -323,6 +330,7 @@ export async function collectWcbaSeason(db) {
   const latestPlayer = await safeCapture("player_latest_match","match_lastly",PLAYER_PAGE,{competitionId:COMPETITION_ID});
   const latestRank = await safeCapture("latest_match","match_lastly",RANK_PAGE,{competitionId:COMPETITION_ID});
   if (requestsPaused) {
+    await persistRunLogs();
     await db.prepare("UPDATE sync_runs SET status='partial',records_read=?,records_written=?,message=?,finished_at=CURRENT_TIMESTAMP WHERE id=?")
       .bind(recordsDetected,snapshotsSaved,JSON.stringify({results,requestsPaused:true}).slice(0,4000),runId).run();
     return {season,runId,status:"partial",recordsDetected,snapshotsSaved,duplicates,errors,requestsPaused:true,phaseId:"",currentRound:null,scheduleRoundsCollected:0,matchesFound:0,playerIdsCollected:0,playerIds:[],results};
@@ -477,6 +485,7 @@ export async function collectWcbaSeason(db) {
     : (errors > 0 || collectionIncomplete)
       ? "partial"
       : "running";
+  await persistRunLogs();
   await db.prepare("UPDATE sync_runs SET status=?,records_read=?,records_written=?,message=?,finished_at=CURRENT_TIMESTAMP WHERE id=?")
     .bind(status,recordsDetected,snapshotsSaved,JSON.stringify({results,duplicates,phaseId,currentRound,scheduleRounds:rounds.length,playerIds}).slice(0,4000),runId).run();
   return {season,runId,status,recordsDetected,snapshotsSaved,duplicates,errors,requestsPaused,phaseId,currentRound,
