@@ -102,11 +102,25 @@ export default {async fetch(req,env){
    if(u.pathname==="/api/auth/login"&&req.method==="POST"){
     const b=await req.json().catch(()=>({})),username=str(b.username,40),password=typeof b.password==="string"?b.password:"";
     const user=await first(env.DB,"SELECT * FROM admin_users WHERE username=? COLLATE NOCASE AND is_active=1",[username]);
+    if(user){
+     const lock=await first(env.DB,"SELECT locked_until,CASE WHEN locked_until>CURRENT_TIMESTAMP THEN 1 ELSE 0 END AS is_locked FROM admin_users WHERE id=?",[user.id]);
+     if(Number(lock?.is_locked)===1)return withCors(json({error:"连续输错密码已达到 3 次，账户已锁定。请两小时后再试。",lockedUntil:lock.locked_until},429),req,env);
+     if(lock?.locked_until){
+      await env.DB.prepare("UPDATE admin_users SET failed_login_attempts=0,locked_until=NULL WHERE id=? AND locked_until<=CURRENT_TIMESTAMP").bind(user.id).run();
+     }
+    }
     const candidate=user?await passwordHash(password,user.password_salt,user.password_iterations):await passwordHash(password,"00000000000000000000000000000000");
-    if(!user||candidate!==user.password_hash)return withCors(json({error:"用户名或密码不正确"},401),req,env);
+    if(!user||candidate!==user.password_hash){
+     if(user){
+      await env.DB.prepare("UPDATE admin_users SET failed_login_attempts=CASE WHEN locked_until IS NOT NULL AND locked_until<=CURRENT_TIMESTAMP THEN 1 ELSE failed_login_attempts+1 END,locked_until=CASE WHEN (CASE WHEN locked_until IS NOT NULL AND locked_until<=CURRENT_TIMESTAMP THEN 1 ELSE failed_login_attempts+1 END)>=3 THEN datetime('now','+2 hours') ELSE NULL END WHERE id=?").bind(user.id).run();
+      const state=await first(env.DB,"SELECT failed_login_attempts,locked_until,CASE WHEN locked_until>CURRENT_TIMESTAMP THEN 1 ELSE 0 END AS is_locked FROM admin_users WHERE id=?",[user.id]);
+      if(Number(state?.is_locked)===1)return withCors(json({error:"密码连续错误 3 次，账户已锁定两小时，请稍后再试。",lockedUntil:state.locked_until},429),req,env);
+     }
+     return withCors(json({error:"用户名或密码不正确"},401),req,env);
+    }
     const token=randomHex(32),expires=new Date(Date.now()+7*86400000).toISOString();
     await env.DB.prepare("INSERT INTO admin_sessions(admin_user_id,token_hash,expires_at) VALUES(?,?,?)").bind(user.id,await sha256(token),expires).run();
-    await env.DB.prepare("UPDATE admin_users SET last_login_at=CURRENT_TIMESTAMP WHERE id=?").bind(user.id).run();
+    await env.DB.prepare("UPDATE admin_users SET last_login_at=CURRENT_TIMESTAMP,failed_login_attempts=0,locked_until=NULL WHERE id=?").bind(user.id).run();
     const response=withCors(json({ok:true,username:user.username}),req,env);response.headers.set("Set-Cookie",sessionCookie(token,604800));return response
    }
    if(u.pathname==="/api/auth/logout"&&req.method==="POST"){
