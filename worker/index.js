@@ -25,6 +25,7 @@ const randomHex=(n=32)=>hex(crypto.getRandomValues(new Uint8Array(n)));
 const sessionCookie=(token,maxAge)=>"wcba_admin_session="+encodeURIComponent(token)+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+maxAge;
 const sameOrigin=req=>{const origin=req.headers.get("Origin");return !origin||origin===new URL(req.url).origin};
 const sessionAdmin=async(req,env)=>{const token=cookieValue(req,"wcba_admin_session");if(!token)return false;const row=await first(env.DB,"SELECT u.id FROM admin_sessions s JOIN admin_users u ON u.id=s.admin_user_id WHERE s.token_hash=? AND s.expires_at>? AND u.is_active=1",[await sha256(token),new Date().toISOString()]);return !!row};
+const monitorTokenMatches=(req,env)=>{const expected=String(env.MONITOR_TOKEN||""),supplied=String(req.headers.get("Authorization")||"").replace(/^Bearer\\s+/i,"");if(!expected||expected.length!==supplied.length)return false;let diff=0;for(let i=0;i<expected.length;i++)diff|=expected.charCodeAt(i)^supplied.charCodeAt(i);return diff===0};
 
 function validateImport(p){
  if(!p||p.schema_version!==1||!p.season||!str(p.season.name)||!str(p.season.competition_id)||!str(p.season.official_season_id))throw new Error("schema_version 必须为 1，且 season.name、competition_id、official_season_id 必填");
@@ -211,7 +212,10 @@ export default {async fetch(req,env){
    }catch(e){return withCors(json({ok:false,error:str(e?.message||e,1200),errorType:str(e?.name||"Error",100)},500),req,env)}
   }
   if(u.pathname.startsWith("/api/admin/")){
-   if(!await sessionAdmin(req,env))return withCors(json({error:"Unauthorized"},401),req,env);
+   const hasAdminSession=await sessionAdmin(req,env),hasMonitorToken=monitorTokenMatches(req,env);
+   const monitorScoped=hasMonitorToken&&!hasAdminSession;
+   const monitorTaskRoute=req.method==="POST"&&["/api/admin/tasks/action","/api/admin/wcba/tasks/run"].includes(u.pathname);
+   if(!hasAdminSession&&!(monitorScoped&&monitorTaskRoute))return withCors(json({error:"Unauthorized"},401),req,env);
    if(u.pathname==="/api/admin/wcba/monitor/history"&&req.method==="GET"){
     const rows=await all(env.DB,"SELECT m.id,m.season_id,m.status,m.started_at,m.finished_at,m.discovered_run_id,m.changes_json,m.tasks_created,m.error_message,m.request_id,s.name AS season_name,s.official_season_id FROM wcba_monitor_runs m JOIN seasons s ON s.id=m.season_id ORDER BY m.id DESC LIMIT 30");
     return withCors(json({data:rows.data.map(x=>({...x,changes:JSON.parse(x.changes_json||"{}")}))}),req,env)
@@ -257,6 +261,7 @@ export default {async fetch(req,env){
     if(!Number.isInteger(runId)||runId<1||!["pause","start","resume","retry"].includes(action))return withCors(json({error:"任务编号或操作无效"},400),req,env);
     const task=await first(env.DB,"SELECT * FROM wcba_collection_tasks WHERE run_id=?",[runId]);
     if(!task)return withCors(json({error:"任务不存在或尚无可续采的持久化进度"},404),req,env);
+    if(monitorScoped){let cursor={};try{cursor=JSON.parse(task.cursor_json||"{}")}catch{}if(!cursor.monitor_run_id)return withCors(json({error:"监测令牌只能操作自动监测创建的任务"},403),req,env);}
     if(action==="start"){
      if(task.status!=="queued")return withCors(json({error:"只有排队中的任务可以启动",status:task.status},409),req,env);
      if(task.task_type==="matches"){
@@ -567,6 +572,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
     const task=await first(env.DB,"SELECT * FROM wcba_collection_tasks WHERE run_id=?",[runId]);
     const supported=["player_profiles","player_statistics","team_profiles","season_phase","schedules","matches","team_statistics"];
     if(!task||!supported.includes(task.task_type))return withCors(json({error:"独立采集任务不存在或类型不支持"},404),req,env);
+    if(monitorScoped){let cursor={};try{cursor=JSON.parse(task.cursor_json||"{}")}catch{}if(!cursor.monitor_run_id)return withCors(json({error:"监测令牌只能执行自动监测创建的任务"},403),req,env);}
     if(task.status==="paused")return withCors(json({runId,status:"paused",nextOffset:task.next_offset,total:task.total_players,done:false}),req,env);
     if(task.status!=="running")return withCors(json({error:"任务当前不可执行",status:task.status},409),req,env);
     try{
