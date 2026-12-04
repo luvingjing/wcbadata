@@ -63,4 +63,4 @@ WCBA 官方接口采集使用 D1 共享请求调度状态：全局请求间隔�
 
 公开读取：`GET /api/health`、`/api/seasons`、`/api/summary?seasonId=`、`/api/schedule?seasonId=`、`/api/standings?seasonId=&phaseId=`、`/api/phases?seasonId=`、`/api/teams?seasonId=`、`/api/teams/:id?seasonId=`、`/api/players?seasonId=&q=`、`/api/players/:officialPlayerId`、`/api/rankings?seasonId=&category=pts&phaseId=`、`/api/matches/:id`。
 
-管理 API 使用 `Authorization: Bearer <ADMIN_TOKEN>`。管理页面不会将密钥保存到浏览器本地存储。
+管理 API 通过管理员登录后签发的 HttpOnly 会话 Cookie 鉴权。首次创建管理员账户使用一次性 `ADMIN_BOOTSTRAP_KEY`；日常登录使用管理员用户名和密码。
