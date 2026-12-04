@@ -259,7 +259,7 @@ async function persistWcbaMatchDetails(db, seasonId, phaseId, game, scoresPayloa
   return { matchId:match.id, periodsWritten:Math.max(homePeriods.length,awayPeriods.length), teamStatsWritten, scoreProcessEvents:scoreProcess.length, scoreEventsWritten };
 }
 
-export async function collectWcbaSeason(db) {
+export async function collectWcbaSeason(db, { deferMatchDetails = false } = {}) {
   const season = {name:"2026-2027",competition_id:COMPETITION_ID,official_season_id:SEASON_ID};
   await db.prepare("INSERT INTO seasons(name,competition_id,official_season_id,is_current) VALUES(?,?,?,1) ON CONFLICT(competition_id,official_season_id) DO UPDATE SET name=excluded.name,is_current=1")
     .bind(season.name,season.competition_id,season.official_season_id).run();
@@ -443,8 +443,9 @@ export async function collectWcbaSeason(db) {
   await safeCapture("team_rank_extra","team_rank_extra",RANK_PAGE,{});
   await safeCapture("home_rank","team_rank_home",RANK_PAGE,{competitionId:COMPETITION_ID});
 
-  // 7. 比赛详情：遍历赛程中所有具有真实比赛 ID 的比赛，不再只采集前三场。
-  for (const game of scheduleResults) {
+  // Match detail requests are deferred to their own short, resumable task steps.
+  // This keeps season initialization from making three extra requests per fixture.
+  if (!deferMatchDetails) for (const game of scheduleResults) {
     if (requestsPaused) break;
     const matchId = game.matchId ?? game.id;
     const gameId = game.gameId;
@@ -484,6 +485,7 @@ export async function collectWcbaSeason(db) {
     matchesFound:scheduleResults.length,
     playerIdsCollected:playerIds.length,
     playerIds,
+    scheduleGames:scheduleResults,
     results};
 }
 
