@@ -101,8 +101,9 @@ export async function probeWcbaEndpoint({ key, params = {}, sourcePage, db = nul
   }
   const target = new URL(WCBA_API_BASE + spec.path);
   target.search = query.toString();
-  let response, body;
+  let response, body, attemptCount = 0;
   for (let attempt = 0; attempt < 3; attempt++) {
+    attemptCount = attempt + 1;
     await reserveWcbaRequestSlot(db);
     response = await fetch(target.toString(), {
       method: "GET",
@@ -135,6 +136,7 @@ export async function probeWcbaEndpoint({ key, params = {}, sourcePage, db = nul
     endpointKey: key,
     endpoint: target.toString(),
     sourcePage: page.toString(),
+    attemptCount,
     competitionId: "56",
     data
   };

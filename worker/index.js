@@ -392,7 +392,7 @@ export default {async fetch(req,env){
     const runId=Number(u.searchParams.get("run_id")||0),seasonId=Number(u.searchParams.get("season_id")||0),limit=Math.min(1000,Math.max(1,Number(u.searchParams.get("limit")||500))),offset=Math.max(0,Number(u.searchParams.get("offset")||0));
     let sql="SELECT l.id,l.run_id,l.season_id,l.stage,l.endpoint_key,l.label,l.player_external_id,l.request_params,l.http_status,l.api_status,l.snapshot_id,l.outcome,l.detail_json,l.task_type,l.request_id,l.request_url,l.request_method,l.response_bytes,l.response_sha256,l.error_type,l.error_message,l.stack_trace,l.duration_ms,l.attempt_no,l.created_at,s.endpoint AS snapshot_endpoint,s.parse_status AS snapshot_parse_status,s.parse_message AS snapshot_parse_message,s.response_sha256 AS snapshot_response_sha256,length(s.raw_json) AS snapshot_response_bytes FROM wcba_collection_logs l LEFT JOIN raw_api_snapshots s ON s.id=l.snapshot_id WHERE 1=1",args=[];
     if(runId>0){sql+=" AND l.run_id=?";args.push(runId)}if(seasonId>0){sql+=" AND l.season_id=?";args.push(seasonId)}
-    sql+=" ORDER BY l.id ASC LIMIT ? OFFSET ?";args.push(limit,offset);const rows=await all(env.DB,sql,args);return withCors(json({data:rows.data,count:rows.count}),req,env)
+    sql+=" ORDER BY l.id ASC LIMIT ? OFFSET ?";args.push(limit,offset);let rows;try{rows=await all(env.DB,sql,args)}catch(e){if(!/no such column/i.test(String(e?.message||e)))throw e;let legacy="SELECT id,run_id,season_id,stage,endpoint_key,label,player_external_id,request_params,http_status,api_status,snapshot_id,outcome,detail_json,created_at FROM wcba_collection_logs WHERE 1=1",legacyArgs=[];if(runId>0){legacy+=" AND run_id=?";legacyArgs.push(runId)}if(seasonId>0){legacy+=" AND season_id=?";legacyArgs.push(seasonId)}legacy+=" ORDER BY id ASC LIMIT ? OFFSET ?";legacyArgs.push(limit,offset);rows=await all(env.DB,legacy,legacyArgs)}return withCors(json({data:rows.data,count:rows.count}),req,env)
    }
    if(u.pathname==="/api/admin/status"&&req.method==="GET"){
 const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,status,processed,errors,message,started_at,finished_at FROM import_jobs ORDER BY id DESC LIMIT 20"),all(env.DB,"SELECT id,name,endpoint,verification_status,checked_at,notes FROM data_sources ORDER BY id DESC"),all(env.DB,"SELECT id,endpoint,object_key,fetched_at,parse_status,parse_message FROM raw_api_snapshots ORDER BY id DESC LIMIT 20")]);return withCors(json({jobs:jobs.data,sources:sources.data,snapshots:snaps.data}),req,env)}
@@ -461,7 +461,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
        return withCors(json({runId,status:"completed",nextOffset:offset,total:playerIds.length,done:true}),req,env)
       }
       stage="采集球员详情批次 offset="+offset;
-      const result=await collectWcbaPlayerBatch(env.DB,{playerIds,offset,runId,batchSize:1,phaseId:task.phase_id,seasonId,seasonName:task.season_name});
+      const result=await collectWcbaPlayerBatch(env.DB,{playerIds,offset,runId,batchSize:1,phaseId:task.phase_id,seasonId,seasonName:task.season_name,requestId});
       const latestTask=await first(env.DB,"SELECT status FROM wcba_collection_tasks WHERE run_id=?",[runId]);
       const pauseRequested=latestTask?.status==="paused";
       const nextOffset=result.requestsPaused||result.errors>0?offset:result.nextOffset;
@@ -474,7 +474,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
      stage="采集赛季基础数据（赛段、赛程、球员列表、球队排名）";
      const active=await first(env.DB,"SELECT r.id FROM sync_runs r LEFT JOIN wcba_collection_tasks t ON t.run_id=r.id WHERE r.season_id=? AND r.source_name='WCBA official API' AND (r.status IN ('running','queued','paused') OR t.status IN ('running','queued','paused')) ORDER BY r.id DESC LIMIT 1",[selectedSeason.id]);
      if(active)return withCors(json({error:"该赛季已有未结束的采集任务",run_id:active.id},409),req,env);
-     const result=await collectWcbaSeason(env.DB,{seasonId,seasonName:selectedSeason.name});
+     const result=await collectWcbaSeason(env.DB,{seasonId,seasonName:selectedSeason.name,requestId});
      if(result.runId){
       const taskStatus=result.playerIds?.length?(result.requestsPaused?"paused":"running"):"failed";
       await env.DB.prepare("INSERT INTO wcba_collection_tasks(run_id,season_id,official_season_id,season_name,phase_id,player_ids_json,next_offset,total_players,status,last_error) VALUES(?,?,?,?,?,?,0,?,?,?)")

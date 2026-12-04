@@ -48,6 +48,10 @@ D1 迁移文件必须按编号顺序全部应用，不能只执行初始化迁�
 9. `migrations/0009_match_score_events.sql`
 10. `migrations/0010_admin_login_lockout.sql`
 11. `migrations/0011_wcba_request_throttle.sql`
+12. `migrations/0012_wcba_collection_logs.sql`
+13. `migrations/0013_admin_data_trash.sql`
+14. `migrations/0014_wcba_collection_tasks.sql`
+15. `migrations/0015_wcba_independent_collection_tasks.sql`
 
 如果使用 Wrangler，先确认当前目录和 D1 数据库绑定正确，再对目标数据库执行迁移；本地与远程数据库需要分别确认迁移状态。迁移完成后访问 `/api/health`，检查 `ok`、`database` 和 `migrationsReady`。不要因为健康检查成功就推断所有业务数据已完成采集。
 
