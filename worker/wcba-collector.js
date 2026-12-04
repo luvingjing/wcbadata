@@ -153,7 +153,7 @@ const sha256 = async (value) => {
 // res.data as groups with {matchAreaId, area, datas}; each datas row carries
 // teamId/teamName/rank/wins/loses. Store the selected round in a namespaced
 // phase_id because the existing standings key is season + phase + team.
-async function upsertWcbaTeamStandings(db, payload, round, seasonId = SEASON_ID) {
+export async function upsertWcbaTeamStandings(db, payload, round, seasonId = SEASON_ID) {
   if (payload?.status !== 0) throw new Error("team_rank_wcba 业务状态不是 0");
   if (!Array.isArray(payload?.data)) throw new Error("team_rank_wcba 缺少 data 分组数组");
   const season = await db.prepare(
@@ -195,7 +195,7 @@ async function upsertWcbaTeamStandings(db, payload, round, seasonId = SEASON_ID)
 // The official match page reads matchinfoscores.data.home/away (teamScore,
 // periods), teamdata.data as [home, away], and scoreprocess.data as leadScore
 // events. Keep complete team/event objects in JSON rather than guessing metric names.
-async function persistWcbaMatchDetails(db, seasonId, phaseId, game, scoresPayload, teamPayload, processPayload) {
+export async function persistWcbaMatchDetails(db, seasonId, phaseId, game, scoresPayload, teamPayload, processPayload) {
   if (scoresPayload?.status !== 0 || !scoresPayload?.data || typeof scoresPayload.data !== "object") {
     throw new Error("matchinfoscores 缺少有效的 data 比赛详情对象");
   }
@@ -360,31 +360,10 @@ export async function collectWcbaSeason(db, { seasonId = SEASON_ID, seasonName =
     findValue(asData(latestSchedule),["currentMatchRound"]) ??
     findValue(asData(latestRank),["currentMatchRound"]);
 
-  // 2. 赛程菜单。官方接口若要求 roundId，仅将它作为技术分页/筛选参数；
-  // 遍历菜单中的所有真实 roundId 汇总比赛，前台展示按日期，不展示官方轮次。
-  const scheduleMenus = await safeCapture("schedule_menus","schedule_menus",SCHEDULE_PAGE.replace("seasonId=2286","seasonId="+encodeURIComponent(seasonId)),
-    phaseId ? {competitionId:COMPETITION_ID,phaseId} : {competitionId:COMPETITION_ID});
-  const scheduleData = asData(scheduleMenus);
-  const rounds = findArray(scheduleData,["rounds"]);
-  let scheduleResults = [];
-  if (rounds.length) {
-    for (const round of rounds) {
-      if (requestsPaused) break;
-      if (round?.roundId === undefined || round?.roundId === null) continue;
-      const r = await safeCapture("schedule_round_"+String(round.roundId),"schedules",SCHEDULE_PAGE.replace("seasonId=2286","seasonId="+encodeURIComponent(seasonId)),{competitionId:COMPETITION_ID,phaseId,roundId:String(round.roundId),teamId:""});
-      if (r) scheduleResults.push(...extractScheduleGames(asData(r)));
-    }
-    const seenGames = new Set();
-    scheduleResults = scheduleResults.filter(game => {
-      const id = String(game?.gameId ?? game?.matchId ?? game?.id ?? "");
-      if (!id || seenGames.has(id)) return false;
-      seenGames.add(id);
-      return true;
-    });
-  } else if (!requestsPaused) {
-    errors++;
-    results.push({label:"schedules",key:"schedules",ok:false,error:"官方赛程菜单未返回可用轮次 ID；未猜测参数"});
-  }
+  // Schedule fixtures, team records and match details are collected by their own task types.
+  // Discovery only retains the official phase context and the player ID list needed by dependent tasks.
+  const rounds = [];
+  const scheduleResults = [];
 
   // 3. 按 WCBA 球员页面源码复现初始化顺序：
   // lastlymatch -> matchmenus -> rounds 首尾 roundId -> playerbasicpage。
@@ -442,56 +421,11 @@ export async function collectWcbaSeason(db, { seasonId = SEASON_ID, seasonName =
   }
   const playerIds = [...new Set(playerRows.map(x=>x.playerId ?? x.id).filter(x=>x!==undefined && x!==null).map(String))];
 
-  // 5. 球员详情统计改为独立的短批次请求，避免一次执行累计数百个子请求。
-  // 由管理页面在本次采集完成后按 5 个球员一批调用 /api/admin/wcba/collect。
-  // 6. 球队排名使用官方最新赛程/比赛返回的 currentMatchRound。
-  if (currentRound !== undefined) {
-    const standingsRes = await safeCapture("team_standings","team_rank_wcba",RANK_PAGE,{competitionId:COMPETITION_ID,round:String(currentRound)});
-    if (standingsRes?.ok) {
-      try {
-        const persisted = await upsertWcbaTeamStandings(db, standingsRes.data, currentRound, seasonId);
-        results.push({label:"team_standings_normalized",key:"team_rank_wcba",ok:true,rowsWritten:persisted.rows,roundKey:persisted.roundKey});
-      } catch (e) {
-        errors++;
-        results.push({label:"team_standings_normalized",key:"team_rank_wcba",ok:false,error:"正式入库失败："+String(e?.message||e).slice(0,240)});
-      }
-    }
-  } else if (!requestsPaused) {
-    errors++;
-    results.push({label:"team_standings",key:"team_rank_wcba",ok:false,error:"官方最新比赛响应没有 currentMatchRound；未猜测 round"});
-  }
-  await safeCapture("team_rank_extra","team_rank_extra",RANK_PAGE.replace("seasonId=2286","seasonId="+encodeURIComponent(seasonId)),{});
-  await safeCapture("home_rank","team_rank_home",RANK_PAGE.replace("seasonId=2286","seasonId="+encodeURIComponent(seasonId)),{competitionId:COMPETITION_ID});
-
-  // 7. 比赛详情：遍历赛程中所有具有真实比赛 ID 的比赛，不再只采集前三场。
-  for (const game of scheduleResults) {
-    if (requestsPaused) break;
-    const matchId = game.matchId ?? game.id;
-    const gameId = game.gameId;
-    if (matchId === undefined || gameId === undefined) continue;
-    const detailPage = "https://www.cba.net.cn/wcbascsgqdsj/index.jhtml?gameId="+encodeURIComponent(gameId)+
-      "&matchId="+encodeURIComponent(matchId)+"&seasonId="+encodeURIComponent(seasonId)+"&competitionId=56";
-    const scoresRes = await safeCapture("match_scores_"+gameId,"match_scores",detailPage,{matchId:String(matchId),gameId:String(gameId)});
-    const teamRes = await safeCapture("match_team_data_"+gameId,"match_team_data",detailPage,{gameId:String(gameId)});
-    const processRes = await safeCapture("match_score_process_"+gameId,"match_score_process",detailPage,{gameId:String(gameId)});
-    if (scoresRes?.ok) {
-      try {
-        const persisted = await persistWcbaMatchDetails(db,seasonRow.id,phaseId,game,scoresRes.data,teamRes?.ok?teamRes.data:null,processRes?.ok?processRes.data:null);
-        results.push({label:"match_details_normalized_"+gameId,key:"match_scores",ok:true,...persisted});
-      } catch (e) {
-        errors++;
-        results.push({label:"match_details_normalized_"+gameId,key:"match_scores",ok:false,error:"比赛正式入库失败："+String(e?.message||e).slice(0,240)});
-      }
-    }
-  }
-
-  // Keep the run open while player detail batches are pending.
+  // Discovery stores the verified player IDs. Player profiles and statistics are processed by separate durable tasks.
   const successfulSnapshots = snapshotsSaved + duplicates;
-  // A run is not complete merely because raw responses were saved. It must
-  // have discovered both player IDs (for the follow-up player batches) and
-  // schedule fixtures (for match-detail collection). Preserve "partial" so
-  // the player-batch finalizer cannot later upgrade an incomplete run.
-  const collectionIncomplete = playerIds.length === 0 || scheduleResults.length === 0;
+  // A discovery run is complete only after it has found the official player IDs.
+  // Schedule fixtures and match details belong to their own independent tasks.
+  const collectionIncomplete = playerIds.length === 0;
   const status = successfulSnapshots === 0
     ? "failed"
     : (errors > 0 || collectionIncomplete)
