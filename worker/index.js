@@ -283,10 +283,10 @@ export default {async fetch(req,env){
     return withCors(json({ok:true,updated:ids.length,round_label:label}),req,env)
    }
    if(u.pathname==="/api/admin/wcba/logs"&&req.method==="GET"){
-    const runId=Number(u.searchParams.get("run_id")||0),seasonId=Number(u.searchParams.get("season_id")||0),limit=Math.min(1000,Math.max(1,Number(u.searchParams.get("limit")||500)));
+    const runId=Number(u.searchParams.get("run_id")||0),seasonId=Number(u.searchParams.get("season_id")||0),limit=Math.min(1000,Math.max(1,Number(u.searchParams.get("limit")||500))),offset=Math.max(0,Number(u.searchParams.get("offset")||0));
     let sql="SELECT id,run_id,season_id,stage,endpoint_key,label,player_external_id,request_params,http_status,api_status,snapshot_id,outcome,detail_json,created_at FROM wcba_collection_logs WHERE 1=1",args=[];
     if(runId>0){sql+=" AND run_id=?";args.push(runId)}if(seasonId>0){sql+=" AND season_id=?";args.push(seasonId)}
-    sql+=" ORDER BY id ASC LIMIT "+limit;const rows=await all(env.DB,sql,args);return withCors(json({data:rows.data,count:rows.count}),req,env)
+    sql+=" ORDER BY id ASC LIMIT ? OFFSET ?";args.push(limit,offset);const rows=await all(env.DB,sql,args);return withCors(json({data:rows.data,count:rows.count}),req,env)
    }
    if(u.pathname==="/api/admin/status"&&req.method==="GET"){
 const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,status,processed,errors,message,started_at,finished_at FROM import_jobs ORDER BY id DESC LIMIT 20"),all(env.DB,"SELECT id,name,endpoint,verification_status,checked_at,notes FROM data_sources ORDER BY id DESC"),all(env.DB,"SELECT id,endpoint,object_key,fetched_at,parse_status,parse_message FROM raw_api_snapshots ORDER BY id DESC LIMIT 20")]);return withCors(json({jobs:jobs.data,sources:sources.data,snapshots:snaps.data}),req,env)}
