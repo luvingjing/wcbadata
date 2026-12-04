@@ -38,6 +38,24 @@ const renderForeignNameReview=async()=>{
  });
 };
 $("refreshForeignNameReview")?.addEventListener("click",()=>renderForeignNameReview().catch(e=>msg("authStatus",e.message,"error")));
+const renderForeignNameCleanup=async()=>{
+ const d=await api("/api/admin/players/foreign-name-cleanup"),rows=d.data||[],root=$("foreignNameCleanup");
+ root.className="log-list";
+ root.innerHTML=rows.length?'<p class="hint">共提取 '+rows.length+' 人；可自动提出建议 '+(d.readyCount||0)+' 人。请逐条核对后保存。</p>'+rows.map(p=>{
+  const c=p.cleanup||{},suggested=c.status==="ready"?c.suggested:"";
+  const note=c.status==="ready"?(c.reason||"可整理"):(c.reason||"需要人工处理");
+  return '<article class="suspect-card"><b>'+esc(p.name_latin)+'</b><small>当前中文名：'+esc(p.name_zh)+' · 国籍：'+esc(p.nationality)+' · 球员 ID：'+p.id+'</small><p class="hint">'+esc(note)+(c.removedParts?.length?'；拟去掉：'+esc(c.removedParts.join("、")):"")+'</p><label>整理后的中文名<input id="cleanup-zh-'+p.id+'" value="'+esc(suggested)+'" placeholder="请人工核对后填写：首名·末名"></label><button data-cleanup-save="'+p.id+'" '+(!suggested?'class="secondary"':"")+' >保存规范姓名</button></article>';
+ }).join(""):'<div class="empty-block">没有找到已有中文译名的外籍 WCBA 球员。</div>';
+ root.querySelectorAll("[data-cleanup-save]").forEach(btn=>btn.onclick=async()=>{
+  const p=rows.find(x=>x.id===Number(btn.dataset.cleanupSave)),zh=$("cleanup-zh-"+p.id).value.trim();
+  if(!zh)return alert("请填写整理后的中文姓名");
+  if(zh.split("·").length!==2)return alert("中文姓名必须由首名和末名两部分组成，中间使用一个 ·");
+  if(!confirm("确认将“"+p.name_zh+"”修改为“"+zh+"”？"))return;
+  btn.disabled=true;
+  try{await api("/api/admin/players/foreign-name-cleanup/save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:p.id,expected_name_zh:p.name_zh,name_zh:zh})});msg("authStatus","外援中文姓名已规范化。","ok");await renderForeignNameCleanup()}catch(e){alert(e.message)}finally{btn.disabled=false}
+ });
+};
+$("refreshForeignNameCleanup")?.addEventListener("click",()=>renderForeignNameCleanup().catch(e=>msg("authStatus",e.message,"error")));
 const renderIncomplete=async()=>{const d=await api("/api/admin/players/incomplete"),rows=d.data||[],root=$("incompletePlayers");root.className="log-list";root.innerHTML=rows.length?rows.map(p=>'<div class="suspect-card"><b>'+esc(p.name_zh||p.name)+'</b><small>官方 ID：'+esc(p.official_player_id||"无")+'</small><div class="suspect-edit"><label>中文姓名<input id="inc-zh-'+p.id+'" value="'+esc(p.name_zh||p.name||"")+'"></label><label>拼音/罗马字母姓名<input id="inc-latin-'+p.id+'" value="'+esc(p.name_latin||"")+'"></label><label>出生日期<input id="inc-bday-'+p.id+'" value="'+esc(p.birthday||"")+'"></label><label>位置<select id="inc-pos-'+p.id+'"><option value="">未确认</option>'+["PG","SG","SF","PF","CENTER"].map(v=>'<option '+(p.position===v?"selected":"")+'>'+v+'</option>').join("")+'</select></label><button data-incomplete-save="'+p.id+'">保存资料</button></div></div>').join(""):'<div class="empty-block">没有缺少双语姓名的球员。</div>';root.querySelectorAll("button[data-incomplete-save]").forEach(btn=>btn.onclick=async()=>{const id=btn.dataset.incompleteSave;try{await api("/api/admin/players/update",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:Number(id),name_zh:document.getElementById("inc-zh-"+id).value,name_latin:document.getElementById("inc-latin-"+id).value,birthday:document.getElementById("inc-bday-"+id).value,position:document.getElementById("inc-pos-"+id).value})});await renderIncomplete();msg("authStatus","球员资料已保存。","ok")}catch(e){alert(e.message)}})};
 const loadCollectSeasons=async()=>{const d=await api("/api/admin/seasons"),select=$("collectSeasonSelect"),rows=d.data||[];const selected=select.value||"2286";select.innerHTML=rows.map(x=>'<option value="'+esc(x.official_season_id)+'">'+esc(x.name)+'（官方ID '+esc(x.official_season_id)+'）</option>').join("");if(rows.some(x=>String(x.official_season_id)===String(selected)))select.value=selected;else if(rows.some(x=>String(x.official_season_id)==="2286"))select.value="2286";if(!rows.length)select.innerHTML='<option value="2286">2026-2027（默认赛季）</option>';};
 $("discoverSeasons").onclick=async()=>{const button=$("discoverSeasons");button.disabled=true;try{const d=await api("/api/admin/wcba/seasons/discover",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});await loadCollectSeasons();msg("authStatus","已从官方页面发现 "+d.discovered+" 个赛季，新增登记 "+d.inserted+" 个。","ok")}catch(e){msg("authStatus","同步官方赛季失败："+e.message,"error")}finally{button.disabled=false}};
