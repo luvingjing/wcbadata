@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS wcba_collection_tasks (
   status TEXT NOT NULL DEFAULT 'running',
   lease_until INTEGER NOT NULL DEFAULT 0,
   last_error TEXT,
+  initial_warning TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   finished_at TEXT
