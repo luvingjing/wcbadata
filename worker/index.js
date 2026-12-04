@@ -193,7 +193,7 @@ export default {async fetch(req,env){
      await env.DB.prepare("UPDATE wcba_collection_tasks SET status=CASE WHEN next_offset>=total_players THEN 'completed' ELSE 'running' END,last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE run_id=?").bind(runId).run();
      await env.DB.prepare("UPDATE sync_runs SET status=(SELECT status FROM wcba_collection_tasks WHERE run_id=?),finished_at=CASE WHEN (SELECT status FROM wcba_collection_tasks WHERE run_id=?)='completed' THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?").bind(runId,runId,runId).run();
     }
-    const updated=await first(env.DB,"SELECT run_id,season_id,official_season_id,season_name,phase_id,player_ids_json,next_offset,total_players,status,last_error,task_type FROM wcba_collection_tasks WHERE run_id=?",[runId]);
+    let updated;try{updated=await first(env.DB,"SELECT run_id,season_id,official_season_id,season_name,phase_id,player_ids_json,next_offset,total_players,status,last_error,task_type FROM wcba_collection_tasks WHERE run_id=?",[runId])}catch(e){if(!/no such column/i.test(String(e?.message||e)))throw e;updated=await first(env.DB,"SELECT run_id,season_id,official_season_id,season_name,phase_id,player_ids_json,next_offset,total_players,status,last_error FROM wcba_collection_tasks WHERE run_id=?",[runId])}
     return withCors(json({ok:true,task:{...updated,player_ids:JSON.parse(updated.player_ids_json||"[]")}}),req,env)
    }
    if(u.pathname==="/api/admin/quality/repair"&&req.method==="POST"){
