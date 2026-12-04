@@ -132,7 +132,7 @@ export async function runWcbaDomainTask(db, task, requestId) {
   const seasonId = String(task.official_season_id);
   const seasonDbId = Number(task.season_id);
   const cursor = (() => { try { return JSON.parse(task.cursor_json || "{}"); } catch { return {}; } })();
-  let requestCount = 0, successCount = 0, errorCount = 0, snapshotCount = 0;
+  let requestCount = 0, successCount = 0, errorCount = 0, snapshotCount = 0, requestsPaused = false;
   const errorMessages = [];
   const runCapture = async (...args) => {
     requestCount++;
@@ -149,6 +149,7 @@ export async function runWcbaDomainTask(db, task, requestId) {
       }
       return result;
     } catch (error) {
+      if (error?.code === "WCBA_PAUSED") requestsPaused = true;
       if (!error?.wcbaCounted) {
         errorCount++;
         errorMessages.push(String(error?.message || error));
@@ -167,7 +168,7 @@ export async function runWcbaDomainTask(db, task, requestId) {
       findValue(latestRank.data, ["currentPhaseId","phaseId"]) ??
       findValue(phase.data, ["phaseId","id"]) ?? task.phase_id ?? "";
     const round = findValue(latestSchedule.data, ["currentMatchRound"]) ?? findValue(latestRank.data, ["currentMatchRound"]) ?? null;
-    return { done:true, nextOffset:1, total:1, cursor:{ phase_id:String(phaseId || ""), current_round:round }, phaseId:String(phaseId || ""), currentRound:round, requestCount, successCount, errorCount, snapshotCount };
+    return { done:true, nextOffset:1, total:1, cursor:{ phase_id:String(phaseId || ""), current_round:round }, phaseId:String(phaseId || ""), currentRound:round, requestCount, successCount, errorCount, snapshotCount, requestsPaused };
   }
 
   if (task.task_type === "schedules") {
@@ -206,7 +207,7 @@ export async function runWcbaDomainTask(db, task, requestId) {
     try { process = await runCapture("match_score_process", "match_score_process_" + gameId, detailPage, { gameId:String(gameId) }); } catch (e) { /* retain the score result and full failure log */ }
     const persisted = await persistWcbaMatchDetails(db, seasonDbId, task.phase_id, game, scores.data, team?.data ?? null, process?.data ?? null);
     const nextOffset = errorCount ? index : index + 1;
-    return { done:nextOffset >= games.length, nextOffset, total:games.length, cursor:{ match_count:games.length }, persisted, requestCount, successCount, errorCount, errorMessage:errorMessages.join("; "), snapshotCount };
+    return { done:nextOffset >= games.length, nextOffset, total:games.length, cursor:{ match_count:games.length }, persisted, requestCount, successCount, errorCount, errorMessage:errorMessages.join("; "), snapshotCount, requestsPaused };
   }
 
   if (task.task_type === "team_profiles" || task.task_type === "team_statistics") {
