@@ -246,7 +246,17 @@ async function persistWcbaMatchDetails(db, seasonId, phaseId, game, scoresPayloa
     teamStatsWritten++;
   }
   const scoreProcess = processPayload?.status === 0 && Array.isArray(processPayload.data) ? processPayload.data : [];
-  return { matchId:match.id, periodsWritten:Math.max(homePeriods.length,awayPeriods.length), teamStatsWritten, scoreProcessEvents:scoreProcess.length };
+  let scoreEventsWritten = 0;
+  for (let i = 0; i < scoreProcess.length; i++) {
+    const event = scoreProcess[i];
+    const leadScoreRaw = event?.leadScore;
+    const leadScore = leadScoreRaw === undefined || leadScoreRaw === null || leadScoreRaw === "" ? null : Number(leadScoreRaw);
+    await db.prepare(
+      "INSERT INTO match_score_events(match_id,event_index,lead_score,event_json) VALUES(?,?,?,?) ON CONFLICT(match_id,event_index) DO UPDATE SET lead_score=excluded.lead_score,event_json=excluded.event_json"
+    ).bind(match.id,i,Number.isFinite(leadScore)?leadScore:null,JSON.stringify(event)).run();
+    scoreEventsWritten++;
+  }
+  return { matchId:match.id, periodsWritten:Math.max(homePeriods.length,awayPeriods.length), teamStatsWritten, scoreProcessEvents:scoreProcess.length, scoreEventsWritten };
 }
 
 export async function collectWcbaSeason(db) {
