@@ -338,7 +338,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
        if(nextStatus==="completed"){
         const summary=await first(env.DB,"SELECT run_id,initial_warning,failed_players,failed_matches FROM wcba_collection_tasks WHERE id=?",[task.id]);
         const runStatus=summary?.initial_warning||Number(summary?.failed_players||0)>0||Number(summary?.failed_matches||0)>0?"partial":"completed";
-        await env.DB.prepare("UPDATE sync_runs SET status=?,finished_at=CURRENT_TIMESTAMP WHERE id=?").bind(runStatus,Number(summary.run_id)).run();
+        await env.DB.prepare("UPDATE sync_runs SET status=?,finished_at=CURRENT_TIMESTAMP WHERE id=?").bind(runStatus,Number(summary.run_id)).run().catch(()=>{});
        }
        const latest=await first(env.DB,"SELECT next_offset,total_players,next_match_offset,total_matches,matches_completed,profiles_completed,profiles_upserted,statistics_completed,stats_rows_written,snapshots_saved,snapshots_reused,errors,failed_players,status,last_error,lease_until FROM wcba_collection_tasks WHERE id=?",[task.id]);
        return withCors(json({ok:true,taskId:task.id,...result,task:latest,requestId,startedAt,stage}),req,env)
