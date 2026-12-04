@@ -273,12 +273,16 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
     try {
      const body=await req.json().catch(()=>({}));
      if(body.season_id&&String(body.season_id)!=="2286")return withCors(json({error:"当前采集器仅开放 WCBA 2026-2027 赛季（seasonId=2286）",stage,requestId,startedAt},400),req,env);
+     if(body.action==="latest") {
+      const task=await first(env.DB,"SELECT id,run_id,next_offset,total_players,profiles_completed,profiles_upserted,statistics_completed,stats_rows_written,snapshots_saved,snapshots_reused,errors,status,last_error,lease_until,updated_at FROM wcba_collection_tasks WHERE status IN ('running','paused') ORDER BY updated_at DESC LIMIT 1");
+      return withCors(json({ok:true,task}),req,env)
+     }
      if(body.task_id) {
       stage="执行可续接球员任务 "+str(body.task_id,80);
       const task=await first(env.DB,"SELECT * FROM wcba_collection_tasks WHERE id=?",[str(body.task_id,80)]);
       if(!task)return withCors(json({ok:false,error:"WCBA_TASK_NOT_FOUND",message:"采集任务不存在",requestId,startedAt,stage},404),req,env);
       if(body.action==="status") {
-       return withCors(json({ok:true,task:{id:task.id,runId:task.run_id,nextOffset:task.next_offset,totalPlayers:task.total_players,profilesCompleted:task.profiles_completed,profilesUpserted:task.profiles_upserted,statisticsCompleted:task.statistics_completed,statsRowsWritten:task.stats_rows_written,snapshotsSaved:task.snapshots_saved,snapshotsReused:task.snapshots_reused,errors:task.errors,status:task.status,lastError:task.last_error,updatedAt:task.updated_at}}),req,env)
+       return withCors(json({ok:true,task:{id:task.id,runId:task.run_id,nextOffset:task.next_offset,totalPlayers:task.total_players,profilesCompleted:task.profiles_completed,profilesUpserted:task.profiles_upserted,statisticsCompleted:task.statistics_completed,statsRowsWritten:task.stats_rows_written,snapshotsSaved:task.snapshots_saved,snapshotsReused:task.snapshots_reused,errors:task.errors,status:task.status,lastError:task.last_error,leaseUntil:task.lease_until,updatedAt:task.updated_at}}),req,env)
       }
       if(body.action==="resume") {
        await env.DB.prepare("UPDATE wcba_collection_tasks SET status='running',last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('paused','running')").bind(task.id).run();
