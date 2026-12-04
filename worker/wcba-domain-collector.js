@@ -132,14 +132,29 @@ export async function runWcbaDomainTask(db, task, requestId) {
   const seasonId = String(task.official_season_id);
   const seasonDbId = Number(task.season_id);
   const cursor = (() => { try { return JSON.parse(task.cursor_json || "{}"); } catch { return {}; } })();
-  let requestCount = 0, successCount = 0, snapshotCount = 0;
+  let requestCount = 0, successCount = 0, errorCount = 0, snapshotCount = 0;
+  const errorMessages = [];
   const runCapture = async (...args) => {
     requestCount++;
-    const result = await capture(db, task, requestId, ...args);
-    successCount += result.ok ? 1 : 0;
-    snapshotCount += result.snapshotId ? 1 : 0;
-    if (!result.ok) throw new Error("接口 " + result.endpointKey + " 返回失败；HTTP " + result.httpStatus + "；业务状态=" + String(result.data?.status));
-    return result;
+    try {
+      const result = await capture(db, task, requestId, ...args);
+      successCount += result.ok ? 1 : 0;
+      snapshotCount += result.snapshotId ? 1 : 0;
+      if (!result.ok) {
+        const error = new Error("接口 " + result.endpointKey + " 返回失败；HTTP " + result.httpStatus + "；业务状态=" + String(result.data?.status));
+        error.wcbaCounted = true;
+        errorCount++;
+        errorMessages.push(error.message);
+        throw error;
+      }
+      return result;
+    } catch (error) {
+      if (!error?.wcbaCounted) {
+        errorCount++;
+        errorMessages.push(String(error?.message || error));
+      }
+      throw error;
+    }
   };
 
   if (task.task_type === "season_phase") {
@@ -152,7 +167,7 @@ export async function runWcbaDomainTask(db, task, requestId) {
       findValue(latestRank.data, ["currentPhaseId","phaseId"]) ??
       findValue(phase.data, ["phaseId","id"]) ?? task.phase_id ?? "";
     const round = findValue(latestSchedule.data, ["currentMatchRound"]) ?? findValue(latestRank.data, ["currentMatchRound"]) ?? null;
-    return { done:true, nextOffset:1, total:1, cursor:{ phase_id:String(phaseId || ""), current_round:round }, phaseId:String(phaseId || ""), currentRound:round, requestCount, successCount, snapshotCount };
+    return { done:true, nextOffset:1, total:1, cursor:{ phase_id:String(phaseId || ""), current_round:round }, phaseId:String(phaseId || ""), currentRound:round, requestCount, successCount, errorCount, snapshotCount };
   }
 
   if (task.task_type === "schedules") {
@@ -172,14 +187,14 @@ export async function runWcbaDomainTask(db, task, requestId) {
       });
       index++;
     }
-    return { done:index >= rounds.length, nextOffset:index, total:rounds.length, cursor:{ rounds, round_index:index }, requestCount, successCount, snapshotCount };
+    return { done:index >= rounds.length, nextOffset:index, total:rounds.length, cursor:{ rounds, round_index:index }, requestCount, successCount, errorCount, snapshotCount };
   }
 
   if (task.task_type === "matches") {
     const games = await scheduleFixtures(db, seasonId);
     if (!games.length) throw new Error("未找到本赛季赛程原始快照；请先完成赛程采集任务");
     const index = Number(task.next_offset || 0);
-    if (index >= games.length) return { done:true, nextOffset:index, total:games.length, cursor:{ match_count:games.length }, requestCount, successCount, snapshotCount };
+    if (index >= games.length) return { done:true, nextOffset:index, total:games.length, cursor:{ match_count:games.length }, requestCount, successCount, errorCount, snapshotCount };
     const game = games[index];
     const matchId = game.matchId ?? game.id, gameId = game.gameId;
     if (matchId === undefined || gameId === undefined) throw new Error("赛程记录缺少官方 matchId/gameId，不能猜测");
@@ -190,8 +205,8 @@ export async function runWcbaDomainTask(db, task, requestId) {
     try { team = await runCapture("match_team_data", "match_team_data_" + gameId, detailPage, { gameId:String(gameId) }); } catch (e) { /* retain the score result and full failure log */ }
     try { process = await runCapture("match_score_process", "match_score_process_" + gameId, detailPage, { gameId:String(gameId) }); } catch (e) { /* retain the score result and full failure log */ }
     const persisted = await persistWcbaMatchDetails(db, seasonDbId, task.phase_id, game, scores.data, team?.data ?? null, process?.data ?? null);
-    const nextOffset = index + 1;
-    return { done:nextOffset >= games.length, nextOffset, total:games.length, cursor:{ match_count:games.length }, persisted, requestCount, successCount, snapshotCount };
+    const nextOffset = errorCount ? index : index + 1;
+    return { done:nextOffset >= games.length, nextOffset, total:games.length, cursor:{ match_count:games.length }, persisted, requestCount, successCount, errorCount, errorMessage:errorMessages.join("; "), snapshotCount };
   }
 
   if (task.task_type === "team_profiles" || task.task_type === "team_statistics") {
@@ -203,7 +218,7 @@ export async function runWcbaDomainTask(db, task, requestId) {
     let rowsWritten = 0;
     if (task.task_type === "team_profiles") rowsWritten = await saveTeamProfiles(db, seasonDbId, standings.data);
     else rowsWritten = (await upsertWcbaTeamStandings(db, standings.data, round, seasonId)).rows;
-    return { done:true, nextOffset:1, total:1, cursor:{ current_round:String(round), rows_written:rowsWritten }, rowsWritten, currentRound:round, requestCount, successCount, snapshotCount };
+    return { done:true, nextOffset:1, total:1, cursor:{ current_round:String(round), rows_written:rowsWritten }, rowsWritten, currentRound:round, requestCount, successCount, errorCount, snapshotCount };
   }
 
   throw new Error("不支持的独立采集任务类型：" + task.task_type);
