@@ -286,7 +286,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
       }
       if(body.action==="match_step") {
        const now=Math.floor(Date.now()/1000),lease=now+120;
-       const claimed=await env.DB.prepare("UPDATE wcba_collection_tasks SET lease_until=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('running','matches','paused') AND lease_until<? AND next_offset>=total_players AND next_match_offset<total_matches").bind(lease,task.id,now).run();
+       const claimed=await env.DB.prepare("UPDATE wcba_collection_tasks SET lease_until=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('running','matches','paused') AND lease_until<? AND next_offset=? AND next_match_offset=? AND current_match_attempts=? AND next_offset>=total_players AND next_match_offset<total_matches").bind(lease,task.id,now,Number(task.next_offset),Number(task.next_match_offset),Number(task.current_match_attempts||0)).run();
        if(Number(claimed.meta?.changes||0)!==1)return withCors(json({ok:false,error:"WCBA_TASK_BUSY_OR_MATCHES_FINISHED",message:"球员阶段未完成、比赛阶段正在执行或已完成",requestId,startedAt,stage},409),req,env);
        try{
         const games=JSON.parse(task.schedule_games_json||"[]");
@@ -324,7 +324,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
        await env.DB.prepare("UPDATE wcba_collection_tasks SET status='running',last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('paused','running')").bind(task.id).run();
       }
       const now=Math.floor(Date.now()/1000),lease=now+120;
-      const claimed=await env.DB.prepare("UPDATE wcba_collection_tasks SET lease_until=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='running' AND lease_until<? AND next_offset<total_players").bind(lease,task.id,now).run();
+      const claimed=await env.DB.prepare("UPDATE wcba_collection_tasks SET lease_until=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='running' AND lease_until<? AND next_offset=? AND current_player_attempts=? AND next_offset<total_players").bind(lease,task.id,now,Number(task.next_offset),Number(task.current_player_attempts||0)).run();
       if(Number(claimed.meta?.changes||0)!==1)return withCors(json({ok:false,error:"WCBA_TASK_BUSY_OR_FINISHED",message:"任务正在执行、已完成或等待恢复；请稍后查询状态",requestId,startedAt,stage},409),req,env);
       try {
        const ids=JSON.parse(task.player_ids_json);
