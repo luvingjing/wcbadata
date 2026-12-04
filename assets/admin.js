@@ -24,7 +24,75 @@ $("saveRoundLabel").onclick=()=>saveManualRound(false);
 $("clearRoundLabel").onclick=()=>saveManualRound(true);
 const renderIncomplete=async()=>{const d=await api("/api/admin/players/incomplete"),rows=d.data||[],root=$("incompletePlayers");root.className="log-list";root.innerHTML=rows.length?rows.map(p=>'<div class="suspect-card"><b>'+esc(p.name_zh||p.name)+'</b><small>官方 ID：'+esc(p.official_player_id||"无")+'</small><div class="suspect-edit"><label>中文姓名<input id="inc-zh-'+p.id+'" value="'+esc(p.name_zh||p.name||"")+'"></label><label>拼音/罗马字母姓名<input id="inc-latin-'+p.id+'" value="'+esc(p.name_latin||"")+'"></label><label>出生日期<input id="inc-bday-'+p.id+'" value="'+esc(p.birthday||"")+'"></label><label>位置<select id="inc-pos-'+p.id+'"><option value="">未确认</option>'+["PG","SG","SF","PF","CENTER"].map(v=>'<option '+(p.position===v?"selected":"")+'>'+v+'</option>').join("")+'</select></label><button data-incomplete-save="'+p.id+'">保存资料</button></div></div>').join(""):'<div class="empty-block">没有缺少双语姓名的球员。</div>';root.querySelectorAll("button[data-incomplete-save]").forEach(btn=>btn.onclick=async()=>{const id=btn.dataset.incompleteSave;try{await api("/api/admin/players/update",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:Number(id),name_zh:document.getElementById("inc-zh-"+id).value,name_latin:document.getElementById("inc-latin-"+id).value,birthday:document.getElementById("inc-bday-"+id).value,position:document.getElementById("inc-pos-"+id).value})});await renderIncomplete();msg("authStatus","球员资料已保存。","ok")}catch(e){alert(e.message)}})};
 $("copyCollectLog").onclick=async()=>{const out=$("collectStatus"),text=out.textContent||"";if(!text.trim())return msg("authStatus","当前没有可复制的采集日志。","error");try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text)}else{const area=document.createElement("textarea");area.value=text;area.setAttribute("readonly","");area.style.position="fixed";area.style.opacity="0";document.body.appendChild(area);area.select();const ok=document.execCommand("copy");area.remove();if(!ok)throw new Error("浏览器未允许复制，请长按日志文字手动复制。")}msg("authStatus","采集日志已复制，可以直接粘贴发送。","ok")}catch(e){msg("authStatus",e.message||"复制失败，请长按日志文字手动复制。","error")}};
-$("collectSeason").onclick=async()=>{collectStage="准备启动赛季采集";collectRequestId="";if(!authenticated)return msg("authStatus","请先登录管理员账户。","error");if(!confirm("开始采集 WCBA 2026-2027 赛季官方接口原始数据？球员详情将按每批 5 人分次执行。"))return;const out=$("collectStatus"),button=$("collectSeason");button.disabled=true;out.textContent="正在采集菜单、赛程和球员列表…";try{collectStage="基础采集请求：赛段、赛程菜单、球员列表、球队排名";const d=await api("/api/admin/wcba/collect",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({season_id:"2286"})});collectRequestId=d.requestId||"";collectStage="球员详情批次";let lines=["请求编号："+(d.requestId||"未提供"),"初始化状态："+d.status,"已保存快照："+d.snapshotsSaved,"赛程比赛候选数："+(d.matchesFound??"未识别"),"球员 ID 数："+(d.playerIdsCollected??"未识别"),"候选数组记录数："+d.recordsDetected+"（不是正式入库数量）","初始化失败接口数："+d.errors,"赛段 ID："+(d.phaseId||"未从官方响应识别")];out.textContent=lines.join("\n")+"\n\n"+(d.results||[]).map(x=>(x.ok?"✓ ":"✕ ")+x.key+"："+(x.ok?(x.recordsDetected+" 条候选记录"):(x.error||"失败"))).join("\n");const ids=d.playerIds||[];if(ids.length&&d.runId){let offset=0,totalSaved=0,totalReused=0,totalErrors=0,totalProfiles=0,totalImported=0,totalStats=0,collectionPaused=false;while(offset<ids.length){collectStage="球员详情批次 offset="+offset+"/"+ids.length;let b=await api("/api/admin/wcba/collect",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({season_id:"2286",player_ids:ids,offset,run_id:d.runId,phase_id:d.phaseId})});totalSaved+=b.snapshotsSaved||0;totalReused+=b.reused||0;totalErrors+=b.errors||0;totalProfiles+=b.profilesCompleted||0;totalImported+=b.profilesUpserted||0;totalStats+=b.statisticsCompleted||0;offset=b.nextOffset;out.textContent=lines.join("\n")+"\n球员详情进度："+offset+"/"+ids.length+"\n球员档案已完成："+totalProfiles+"/"+ids.length+"；正式入库："+totalImported+"；统计响应："+totalStats+"\n本轮新增快照："+totalSaved+"；复用已有快照："+totalReused+"；失败请求："+totalErrors+"\n当前批次："+(b.results||[]).map(x=>(x.ok?"✓ ":"✕ ")+x.label+(x.reused?"（复用）":x.error?"："+x.error:"")).join("\n");if(b.requestsPaused){collectionPaused=true;break;}}if(collectionPaused){out.textContent+="\n\n官方接口保护已触发，采集已自动暂停。请等待保护时间结束后再继续。";msg("authStatus","官方接口保护已触发，已停止后续请求。","error")}else{out.textContent+="\n\n球员档案采集批次处理完成。档案成功/复用："+totalProfiles+"/"+ids.length+"；统计响应："+totalStats+"；最终失败请求数："+totalErrors;msg("authStatus","WCBA 2026-2027 分批采集完成。","ok")}}else if(d.requestsPaused){out.textContent+="\n\n官方接口保护已触发，采集已自动暂停。请等待保护时间结束后再继续。";msg("authStatus","官方接口保护已触发，已停止后续请求。","error")}else{msg("authStatus","基础采集完成；没有识别到球员 ID，详情批次未启动。","error")}}catch(e){const detail=["采集中断："+e.message,"发生阶段："+(e.serverStage||e.stage||collectStage),"请求接口："+(e.endpoint||"/api/admin/wcba/collect"),"HTTP 状态："+(e.httpStatus||"无（网络或执行异常）"),"错误类型："+(e.errorType||e.name||"Error"),"请求编号："+(e.requestId||collectRequestId||"无"),"发生时间："+new Date().toISOString(),e.responseBody?"服务器原始响应："+e.responseBody:"",e.stack?"后端堆栈："+e.stack:""].filter(Boolean).join("\n");out.textContent+="\n"+detail;msg("authStatus",e.message,"error")}finally{button.disabled=false}};
+$("collectSeason").onclick=async()=>{
+ collectStage="检查是否有未完成的采集任务";collectRequestId="";
+ if(!authenticated)return msg("authStatus","请先登录管理员账户。","error");
+ const out=$("collectStatus"),button=$("collectSeason");button.disabled=true;
+ try{
+  let taskId="",task=null,init=null;
+  const latest=await api("/api/admin/wcba/collect",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({season_id:"2286",action:"latest"})});
+  if(latest.task){
+   const t=latest.task;
+   if(!confirm("发现未完成的采集任务："+t.next_offset+"/"+t.total_players+"。是否从已保存进度继续？"))return;
+   taskId=t.id;task=t;
+  }else{
+   if(!confirm("开始采集 WCBA 2026-2027 赛季官方接口数据？采集进度将保存在服务器，可中断续采。"))return;
+   collectStage="基础采集请求：赛段、赛程菜单、球员列表、球队排名";
+   out.textContent="正在采集菜单、赛程和球员列表…";
+   init=await api("/api/admin/wcba/collect",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({season_id:"2286"})});
+   collectRequestId=init.requestId||"";
+   taskId=init.taskId||"";
+   const lines=["请求编号："+(init.requestId||"未提供"),"初始化状态："+init.status,"已保存快照："+init.snapshotsSaved,"赛程比赛候选数："+(init.matchesFound??"未识别"),"球员 ID 数："+(init.playerIdsCollected??"未识别"),"候选数组记录数："+init.recordsDetected+"（不是正式入库数量）","初始化失败接口数："+init.errors,"赛段 ID："+(init.phaseId||"未从官方响应识别")];
+   out.textContent=lines.join("\n")+"\n\n"+(init.results||[]).map(x=>(x.ok?"✓ ":"✕ ")+x.key+"："+(x.ok?(x.recordsDetected+" 条候选记录"):(x.error||"失败"))).join("\n");
+   if(!taskId)throw new Error("基础采集未创建可续接任务。请检查初始化结果和球员 ID 数。");
+   task={id:taskId,next_offset:0,total_players:init.playerIdsCollected||0,status:"running"};
+  }
+  let cursor=Number(task.next_offset||0),recovering=false;
+  while(true){
+   collectStage="可续接球员任务 "+taskId+"，进度 "+cursor+"/"+task.total_players;
+   try{
+    const body={season_id:"2286",task_id:taskId,action:task.status==="paused"?"resume":"step"};
+    const b=await api("/api/admin/wcba/collect",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    task=b.task||task;cursor=Number(task.next_offset??b.nextOffset??cursor);recovering=false;
+   }catch(stepError){
+    if(stepError.httpStatus&&stepError.httpStatus!==409)throw stepError;
+    recovering=true;
+    out.textContent="采集请求连接中断，正在查询服务器保存的进度…\n任务："+taskId+"\n当前进度："+cursor+"/"+task.total_players;
+    let recovered=false;
+    for(let attempt=0;attempt<30;attempt++){
+     await new Promise(resolve=>setTimeout(resolve,5000));
+     const state=await api("/api/admin/wcba/collect",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({season_id:"2286",task_id:taskId,action:"status"})});
+     task=state.task||task;
+     const serverOffset=Number(task.nextOffset??task.next_offset??cursor);
+     if(serverOffset>cursor){cursor=serverOffset;recovered=true;break;}
+     if(task.status==="completed"||task.status==="paused"){cursor=serverOffset;recovered=true;break;}
+     const leaseUntil=Number(task.leaseUntil??task.lease_until??0);
+     if(!leaseUntil||leaseUntil<=Math.floor(Date.now()/1000)){recovered=true;break;}
+    }
+    if(!recovered)throw stepError;
+    if(task.status==="completed"||task.status==="paused")break;
+    continue;
+   }
+   const current=task;
+   const done=String(current.status)==="completed"||cursor>=Number(current.total_players||0);
+   out.textContent="持久化采集任务："+taskId+"\n"+
+    "球员详情进度："+cursor+"/"+current.total_players+"\n"+
+    "球员档案已完成："+current.profiles_completed+"；正式入库："+current.profiles_upserted+"\n"+
+    "统计响应："+current.statistics_completed+"；统计记录写入："+current.stats_rows_written+"\n"+
+    "新增快照："+current.snapshots_saved+"；复用快照："+current.snapshots_reused+"\n"+
+    "失败请求："+current.errors+"\n任务状态："+current.status+
+    (current.last_error?"\n最近错误："+current.last_error:"");
+   if(done)break;
+   if(current.status==="paused"){msg("authStatus","官方接口保护已触发，任务进度已保存；稍后可继续。","error");break;}
+  }
+  if(task.status==="completed"||cursor>=Number(task.total_players||0))msg("authStatus","WCBA 球员采集任务已完成。","ok");
+  else if(task.status==="paused")msg("authStatus","采集已安全暂停，进度已保存在服务器。","error");
+  else msg("authStatus","采集任务已保存，可稍后继续。","ok");
+ }catch(e){
+  const detail=["采集中断："+e.message,"发生阶段："+(e.serverStage||e.stage||collectStage),"请求接口："+(e.endpoint||"/api/admin/wcba/collect"),"HTTP 状态："+(e.httpStatus||"无（网络或执行异常）"),"错误类型："+(e.errorType||e.name||"Error"),"请求编号："+(e.requestId||collectRequestId||"无"),"发生时间："+new Date().toISOString(),e.responseBody?"服务器原始响应："+e.responseBody:"",e.stack?"后端堆栈："+e.stack:""].filter(Boolean).join("\n");
+  out.textContent+="\n"+detail;msg("authStatus",e.message,"error");
+ }finally{button.disabled=false}
+};
 $("backfillPlayerProfiles").onclick=async()=>{const button=$("backfillPlayerProfiles");button.disabled=true;try{if(!authenticated)throw Error("请先登录管理员账户");const d=await api("/api/admin/wcba/backfill-players",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({limit:500})});msg("authStatus","历史档案回填完成：读取 "+d.scanned+" 条，成功写入 "+d.imported+" 条，跳过 "+d.skipped+" 条；WCBA 正式球员记录 "+d.wcbaPlayersInDb+" 人。","ok");if(d.errors?.length)console.warn("球员档案回填异常",d.errors);await status()}catch(e){msg("authStatus","历史档案回填失败："+e.message,"error")}finally{button.disabled=false}};
 $("scanPlayers").onclick=async()=>{try{const d=await api("/api/admin/players/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});msg("authStatus","扫描完成：发现 "+d.scanned+" 组候选，新增 "+d.created+" 组待审核记录。","ok");await renderSuspects()}catch(e){msg("authStatus",e.message,"error")}};
 $("refreshSuspects").onclick=()=>renderSuspects().catch(e=>msg("authStatus",e.message,"error"));
