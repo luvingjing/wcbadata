@@ -69,7 +69,7 @@ $("collectSeason").onclick=async()=>{
    }
    if(task.status==="paused"){msg("authStatus","请求保护已触发，进度已保存；稍后可再次点击续采。","error");return;}
    cursor=val(task,"nextOffset","next_offset",cursor);
-   out.textContent="采集任务："+taskIdStable+"\n球员详情："+cursor+"/"+total+"\n档案入库："+val(task,"profilesUpserted","profiles_upserted")+"\n统计完成："+val(task,"statisticsCompleted","statistics_completed")+"\n失败请求："+val(task,"errors","errors")+"\n状态："+task.status;
+   out.textContent="采集任务："+taskIdStable+"\n球员详情："+cursor+"/"+total+"\n档案入库："+val(task,"profilesUpserted","profiles_upserted")+"\n统计完成："+val(task,"statisticsCompleted","statistics_completed")+"\n失败请求："+val(task,"errors","errors")+"\n最近错误："+(task.lastError||task.last_error||"无")+"\n状态："+task.status;
   }
   let matchCursor=val(task,"nextMatchOffset","next_match_offset"),matchTotal=val(task,"totalMatches","total_matches");
   while(matchCursor<matchTotal){
@@ -82,7 +82,7 @@ $("collectSeason").onclick=async()=>{
    }
    if(task.status==="paused"){msg("authStatus","官方接口保护已触发，比赛进度已保存；稍后可继续。","error");return;}
    matchCursor=val(task,"nextMatchOffset","next_match_offset",matchCursor);
-   out.textContent="采集任务："+taskIdStable+"\n球员详情："+cursor+"/"+total+"\n比赛详情："+matchCursor+"/"+matchTotal+"\n档案入库："+val(task,"profilesUpserted","profiles_upserted")+"\n统计完成："+val(task,"statisticsCompleted","statistics_completed")+"\n比赛已处理："+val(task,"matchesCompleted","matches_completed")+"\n失败球员："+val(task,"failedPlayers","failed_players")+"\n失败比赛："+val(task,"failedMatches","failed_matches")+"\n失败请求："+val(task,"errors","errors")+"\n状态："+task.status;
+   out.textContent="采集任务："+taskIdStable+"\n球员详情："+cursor+"/"+total+"\n比赛详情："+matchCursor+"/"+matchTotal+"\n档案入库："+val(task,"profilesUpserted","profiles_upserted")+"\n统计完成："+val(task,"statisticsCompleted","statistics_completed")+"\n比赛已处理："+val(task,"matchesCompleted","matches_completed")+"\n失败球员："+val(task,"failedPlayers","failed_players")+"\n失败比赛："+val(task,"failedMatches","failed_matches")+"\n失败请求："+val(task,"errors","errors")+"\n最近错误："+(task.lastError||task.last_error||"无")+"\n状态："+task.status;
   }
   task=await refresh(taskIdStable);
   if(task.status==="completed"&&(task.initialWarning||task.initial_warning)){
