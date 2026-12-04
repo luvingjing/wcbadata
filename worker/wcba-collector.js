@@ -137,6 +137,48 @@ const sha256 = async (value) => {
   return [...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join("");
 };
 
+// Persist the WCBA first-team ranking response. The official page renders
+// res.data as groups with {matchAreaId, area, datas}; each datas row carries
+// teamId/teamName/rank/wins/loses. Store the selected round in a namespaced
+// phase_id because the existing standings key is season + phase + team.
+async function upsertWcbaTeamStandings(db, payload, round) {
+  if (payload?.status !== 0) throw new Error("team_rank_wcba 业务状态不是 0");
+  if (!Array.isArray(payload?.data)) throw new Error("team_rank_wcba 缺少 data 分组数组");
+  const season = await db.prepare(
+    "SELECT id FROM seasons WHERE competition_id='56' AND official_season_id=?"
+  ).bind(SEASON_ID).first();
+  if (!season) throw new Error("WCBA 赛季尚未初始化，无法写入球队排名");
+  const roundKey = "round:" + String(round);
+  let rowsWritten = 0;
+  for (const group of payload.data) {
+    if (!Array.isArray(group?.datas)) continue;
+    for (const row of group.datas) {
+      if (row?.teamId === undefined || row?.teamId === null || !String(row.teamName || "").trim()) continue;
+      const officialTeamId = String(row.teamId);
+      await db.prepare(
+        "INSERT INTO teams(official_team_id,name,logo_key) VALUES(?,?,NULL) ON CONFLICT(official_team_id) DO UPDATE SET name=excluded.name"
+      ).bind(officialTeamId, String(row.teamName).trim()).run();
+      const team = await db.prepare("SELECT id FROM teams WHERE official_team_id=?").bind(officialTeamId).first();
+      if (!team) throw new Error("球队写入后无法读取：" + officialTeamId);
+      await db.prepare(
+        "INSERT OR IGNORE INTO team_seasons(season_id,team_id) VALUES(?,?)"
+      ).bind(season.id, team.id).run();
+      const rank = Number(row.rank), wins = Number(row.wins), losses = Number(row.loses);
+      await db.prepare(
+        "INSERT INTO team_standings(season_id,phase_id,team_id,rank,wins,losses,stats_json) VALUES(?,?,?,?,?,?,?) ON CONFLICT(season_id,phase_id,team_id) DO UPDATE SET rank=excluded.rank,wins=excluded.wins,losses=excluded.losses,stats_json=excluded.stats_json,updated_at=CURRENT_TIMESTAMP"
+      ).bind(
+        season.id, roundKey, team.id,
+        Number.isFinite(rank) ? rank : null,
+        Number.isFinite(wins) ? wins : null,
+        Number.isFinite(losses) ? losses : null,
+        JSON.stringify({ round: String(round), area: group.area ?? null, matchAreaId: group.matchAreaId ?? null, source: row })
+      ).run();
+      rowsWritten++;
+    }
+  }
+  return { rows: rowsWritten, roundKey };
+}
+
 export async function collectWcbaSeason(db) {
   const season = {name:"2026-2027",competition_id:COMPETITION_ID,official_season_id:SEASON_ID};
   await db.prepare("INSERT INTO seasons(name,competition_id,official_season_id,is_current) VALUES(?,?,?,1) ON CONFLICT(competition_id,official_season_id) DO UPDATE SET name=excluded.name,is_current=1")
@@ -291,7 +333,16 @@ export async function collectWcbaSeason(db) {
   // 由管理页面在本次采集完成后按 5 个球员一批调用 /api/admin/wcba/collect。
   // 6. 球队排名使用官方最新赛程/比赛返回的 currentMatchRound。
   if (currentRound !== undefined) {
-    await safeCapture("team_standings","team_rank_wcba",RANK_PAGE,{competitionId:COMPETITION_ID,round:String(currentRound)});
+    const standingsRes = await safeCapture("team_standings","team_rank_wcba",RANK_PAGE,{competitionId:COMPETITION_ID,round:String(currentRound)});
+    if (standingsRes?.ok) {
+      try {
+        const persisted = await upsertWcbaTeamStandings(db, standingsRes.data, currentRound);
+        results.push({label:"team_standings_normalized",key:"team_rank_wcba",ok:true,rowsWritten:persisted.rows,roundKey:persisted.roundKey});
+      } catch (e) {
+        errors++;
+        results.push({label:"team_standings_normalized",key:"team_rank_wcba",ok:false,error:"正式入库失败："+String(e?.message||e).slice(0,240)});
+      }
+    }
   } else {
     errors++;
     results.push({label:"team_standings",key:"team_rank_wcba",ok:false,error:"官方最新比赛响应没有 currentMatchRound；未猜测 round"});
