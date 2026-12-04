@@ -21,3 +21,13 @@ body[data-admin-page="system"] .admin-main>#system-tools{display:block}
 body[data-admin-page]:not([data-admin-page="home"]) .admin-main>.admin-navigation{display:none}
 body[data-admin-page] .topbar nav{display:flex;flex-wrap:wrap;gap:8px}
 body[data-admin-page] .topbar nav a{white-space:nowrap}
+
+/* 手机端后台导航折叠，避免导航占据主要屏幕 */
+.admin-nav-toggle{display:none}
+@media(max-width:800px){
+ body[data-admin-page] .topbar{position:relative;min-height:58px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px}
+ body[data-admin-page] .admin-nav-toggle{display:inline-flex;align-items:center;justify-content:center;margin-left:auto;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:#17243a;color:var(--text);font-size:13px;font-weight:700}
+ body[data-admin-page] .topbar nav{display:none;order:3;flex:0 0 100%;width:100%;flex-direction:column;align-items:stretch;gap:0;padding:4px 0 0}
+ body[data-admin-page] .topbar nav.open{display:flex}
+ body[data-admin-page] .topbar nav a{padding:10px 8px;border-top:1px solid var(--line);white-space:normal;font-size:14px}
+}
