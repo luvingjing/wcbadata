@@ -305,7 +305,18 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
         }
         const latest=await first(env.DB,"SELECT next_offset,total_players,next_match_offset,total_matches,matches_completed,failed_players,failed_matches,profiles_completed,profiles_upserted,statistics_completed,stats_rows_written,snapshots_saved,snapshots_reused,errors,status,last_error,lease_until FROM wcba_collection_tasks WHERE id=?",[task.id]);
         return withCors(json({ok:true,task:latest,matchResult:result,requestId,startedAt,stage}),req,env)
-       }catch(e){await env.DB.prepare("UPDATE wcba_collection_tasks SET status=CASE WHEN ?='WCBA_PAUSED' THEN 'paused' ELSE status END,lease_until=0,last_error=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(String(e?.code||""),str(e?.message||e,1200),task.id).run().catch(()=>{});throw e;}
+       }catch(e){
+        const paused=e?.code==="WCBA_PAUSED",attempts=Number(task.current_match_attempts||0)+(paused?0:1),skip=!paused&&attempts>=3;
+        const next=skip?Number(task.next_match_offset)+1:Number(task.next_match_offset);
+        const status=paused?"paused":next>=Number(task.total_matches)?"completed":"matches";
+        await env.DB.prepare("UPDATE wcba_collection_tasks SET next_match_offset=?,current_match_attempts=?,failed_matches=failed_matches+?,matches_completed=matches_completed+?,status=?,lease_until=0,last_error=?,updated_at=CURRENT_TIMESTAMP,finished_at=CASE WHEN ?='completed' THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?")
+         .bind(next,skip?0:attempts,skip?1:0,skip?1:0,status,str(e?.message||e,1200),status,task.id).run().catch(()=>{});
+        if(status==="completed"){
+         const summary=await first(env.DB,"SELECT run_id,initial_warning,failed_players,failed_matches FROM wcba_collection_tasks WHERE id=?",[task.id]).catch(()=>null);
+         if(summary){const runStatus=summary.initial_warning||Number(summary.failed_players||0)>0||Number(summary.failed_matches||0)>0?"partial":"completed";await env.DB.prepare("UPDATE sync_runs SET status=?,finished_at=CURRENT_TIMESTAMP WHERE id=?").bind(runStatus,Number(summary.run_id)).run().catch(()=>{});}
+        }
+        throw e;
+       }
       }
       if(body.action==="resume") {
        await env.DB.prepare("UPDATE wcba_collection_tasks SET status='running',last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('paused','running')").bind(task.id).run();
@@ -330,7 +341,15 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
        const latest=await first(env.DB,"SELECT next_offset,total_players,next_match_offset,total_matches,matches_completed,profiles_completed,profiles_upserted,statistics_completed,stats_rows_written,snapshots_saved,snapshots_reused,errors,failed_players,status,last_error,lease_until FROM wcba_collection_tasks WHERE id=?",[task.id]);
        return withCors(json({ok:true,taskId:task.id,...result,task:latest,requestId,startedAt,stage}),req,env)
       } catch(e) {
-       await env.DB.prepare("UPDATE wcba_collection_tasks SET lease_until=0,last_error=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(str(e?.message||e,1200),task.id).run().catch(()=>{});
+       const paused=e?.code==="WCBA_PAUSED",attempts=Number(task.current_player_attempts||0)+(paused?0:1),skip=!paused&&attempts>=3;
+       const next=skip?Number(task.next_offset)+1:Number(task.next_offset);
+       const status=paused?"paused":next>=Number(task.total_players)?(Number(task.total_matches)>0?"matches":"completed"):"running";
+       await env.DB.prepare("UPDATE wcba_collection_tasks SET next_offset=?,current_player_attempts=?,failed_players=failed_players+?,status=?,lease_until=0,last_error=?,updated_at=CURRENT_TIMESTAMP,finished_at=CASE WHEN ?='completed' THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?")
+        .bind(next,skip?0:attempts,skip?1:0,status,str(e?.message||e,1200),status,task.id).run().catch(()=>{});
+       if(status==="completed"){
+        const summary=await first(env.DB,"SELECT run_id,initial_warning,failed_players,failed_matches FROM wcba_collection_tasks WHERE id=?",[task.id]).catch(()=>null);
+        if(summary){const runStatus=summary.initial_warning||Number(summary.failed_players||0)>0||Number(summary.failed_matches||0)>0?"partial":"completed";await env.DB.prepare("UPDATE sync_runs SET status=?,finished_at=CURRENT_TIMESTAMP WHERE id=?").bind(runStatus,Number(summary.run_id)).run().catch(()=>{});}
+       }
        throw e;
       }
      }
