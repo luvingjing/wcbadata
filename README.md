@@ -12,7 +12,9 @@ WCBA 联赛数据平台。采用**单个 Cloudflare Pages 项目 + Pages Functio
 
 ## 目录
 
-- `index.html`、`schedule.html`、`standings.html`、`rankings.html`、`teams.html`、`team.html`、`players.html`、`player.html`、`match.html`、`data.html`、`search.html`：WCBA 数据门户公开页面。\n- `admin.html`、`assets/admin.js`：独立管理后台。\n- `assets/app.js`、`assets/portal.js`：首页和公开数据页交互逻辑。
+- `index.html`、`schedule.html`、`standings.html`、`rankings.html`、`teams.html`、`team.html`、`players.html`、`player.html`、`match.html`、`data.html`、`search.html`：WCBA 数据门户公开页面。
+- `admin.html`、`assets/admin.js`：独立管理后台。
+- `assets/app.js`、`assets/portal.js`：首页和公开数据页交互逻辑。
 - `functions/api/[[path]].js`：Pages Functions API 路由入口。
 - `worker/index.js`：API 处理逻辑模块，不作为独立 Worker 部署。
 - `worker/wcba-source.js`、`worker/wcba-collector.js`：WCBA 官方接口适配器与原始采集器。
