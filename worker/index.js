@@ -57,7 +57,7 @@ async function buildImportStatements(db,p){
    if(existing)playerId=existing.id;
    else{
     const rawName=str(p1.name),zhRaw=str(p1.name_zh)||(/[\u3400-\u9fff]/.test(rawName)?rawName:"");
-    const latinRaw=str(p1.name_latin),isChinesePlayer=/中国|china|chinese|香港|澳门|澳門|台湾|臺灣|hong\\s*kong|macao|macau|taiwan/i.test(str(p1.nationality))||(!str(p1.nationality)&&!!zhRaw),zh=isChinesePlayer?zhRaw:normalizeForeignChineseName(zhRaw,latinRaw),latin=normalizeRomanizedName(latinRaw,isChinesePlayer),display=zh||latin||rawName,pos=normalizePosition(p1.position);
+    const latinRaw=str(p1.name_latin),isChinesePlayer=/中国|china|chinese|香港|澳门|澳門|台湾|臺灣|hong\s*kong|macao|macau|taiwan/i.test(str(p1.nationality))||(!str(p1.nationality)&&!!zhRaw),zh=isChinesePlayer?zhRaw:normalizeForeignChineseName(zhRaw,latinRaw),latin=normalizeRomanizedName(latinRaw,isChinesePlayer),display=zh||latin||rawName,pos=normalizePosition(p1.position);
     await db.prepare("INSERT INTO players(official_player_id,name,name_zh,name_latin,profile_status,jersey_number,position,height_cm,weight_kg,birthday,nationality,photo_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(official_player_id) DO NOTHING")
      .bind(externalId,display,zh||null,latin||null,latin?"complete":"incomplete",str(p1.jersey_number)||null,pos,Number.isFinite(p1.height_cm)?p1.height_cm:null,Number.isFinite(p1.weight_kg)?p1.weight_kg:null,str(p1.birthday)||null,str(p1.nationality)||null,"assets/images/players/"+(playerPhotoName(display,latin)||display)+".webp").run();
     const created=await first(db,"SELECT id FROM players WHERE official_player_id=?",[externalId]);
@@ -294,10 +294,10 @@ export default {async fetch(req,env){
    }
    if(u.pathname==="/api/admin/players/foreign-name-cleanup/save"&&req.method==="POST"){
     const b=await req.json().catch(()=>({})),id=Number(b.id),expected=str(b.expected_name_zh,120),zh=str(b.name_zh,120);
-    if(!Number.isSafeInteger(id)||id<=0||!expected||!zh||!/[\\u3400-\\u9fff]/u.test(zh)||zh.split("·").length!==2)return withCors(json({error:"请提供球员 ID、原中文名和以一个居中点分隔的中文名"},400),req,env);
+    if(!Number.isSafeInteger(id)||id<=0||!expected||!zh||!/[\u3400-\u9fff]/u.test(zh)||zh.split("·").length!==2)return withCors(json({error:"请提供球员 ID、原中文名和以一个居中点分隔的中文名"},400),req,env);
     const player=await first(env.DB,"SELECT p.id,p.name_zh,p.nationality,p.name_latin FROM players p JOIN player_external_ids e ON e.player_id=p.id AND e.source='wcba' WHERE p.id=? AND p.identity_status='active'",[id]);
     if(!player||player.name_zh!==expected)return withCors(json({error:"球员不存在，或中文名已被其他操作修改，请刷新名单"},409),req,env);
-    if(/中国|china|chinese|香港|hong\\s*kong|澳门|澳門|macao|macau|台湾|臺灣|taiwan|chinese taipei/i.test(player.nationality||""))return withCors(json({error:"中国籍（含港澳台）球员不适用外援姓名规则"},400),req,env);
+    if(/中国|china|chinese|香港|hong\s*kong|澳门|澳門|macao|macau|台湾|臺灣|taiwan|chinese taipei/i.test(player.nationality||""))return withCors(json({error:"中国籍（含港澳台）球员不适用外援姓名规则"},400),req,env);
     if(prepareForeignNameForTransliteration(player.name_latin).status!=="ready")return withCors(json({error:"英文姓名结构不明确，不能自动整理"},400),req,env);
     const result=await env.DB.prepare("UPDATE players SET name=?,name_zh=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND name_zh=?").bind(zh,zh,id,expected).run();
     if(!result.meta?.changes)return withCors(json({error:"保存冲突，请刷新名单后重试"},409),req,env);
@@ -305,7 +305,7 @@ export default {async fetch(req,env){
    }
    if(u.pathname==="/api/admin/players/foreign-name-review/save"&&req.method==="POST"){
     const b=await req.json().catch(()=>({})),id=Number(b.id),zh=str(b.name_zh,120);
-    if(!Number.isSafeInteger(id)||id<=0||!zh||!/[\\u3400-\\u9fff]/u.test(zh))return withCors(json({error:"球员 ID 和有效中文译名必填"},400),req,env);
+    if(!Number.isSafeInteger(id)||id<=0||!zh||!/[\u3400-\u9fff]/u.test(zh))return withCors(json({error:"球员 ID 和有效中文译名必填"},400),req,env);
     const result=await env.DB.prepare("UPDATE players SET name=?,name_zh=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND COALESCE(TRIM(name_zh),'')='' AND EXISTS(SELECT 1 FROM player_external_ids e WHERE e.player_id=players.id AND e.source='wcba')").bind(zh,zh,id).run();
     if(!result.meta?.changes)return withCors(json({error:"球员不存在、已有中文名或不属于 WCBA"},409),req,env);
     return withCors(json({ok:true}),req,env)
