@@ -86,25 +86,40 @@ $("addData").onclick=async()=>{try{const table=$("dataTable").value,record=JSON.
 $("loadTrash").onclick=async()=>{try{const d=await api("/api/admin/trash");dataRoot.className="log-list";dataRoot.innerHTML=(d.data||[]).map(x=>'<article class="log-row"><div><b>#'+x.id+' · '+esc(x.table_name)+' / '+esc(x.record_id)+'</b><small>删除：'+esc(x.deleted_at)+' · 到期：'+esc(x.purge_after)+'</small></div><button class="secondary" data-restore-trash="'+x.id+'">恢复</button></article>').join("")||'<div class="empty-block">回收站为空。</div>';dataRoot.querySelectorAll("[data-restore-trash]").forEach(b=>b.onclick=async()=>{try{await api("/api/admin/trash/restore",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:Number(b.dataset.restoreTrash)})});$("loadTrash").click()}catch(e){alert(e.message)}})}catch(e){msg("authStatus",e.message,"error")}};
 $("loadQuality").onclick=async()=>{try{const d=await api("/api/admin/quality");dataRoot.className="log-list";dataRoot.innerHTML=d.checks.map(x=>'<article class="log-row"><div><b>'+esc(x.title)+' · '+x.count+' 条</b><small>'+esc(JSON.stringify(x.rows))+'</small>'+(x.title==="球员缺少官方 ID"?'<div class="button-row"><button class="secondary" data-quality-repair="player_official_id_from_mapping">从官方 ID 映射安全回填</button></div>':"")+'</div></article>').join("")}catch(e){msg("authStatus",e.message,"error")}};
 
-const independentTaskControls=document.createElement("div");independentTaskControls.className="button-row";independentTaskControls.innerHTML='<label>来源发现任务编号<input id="independentSourceRun" type="number" min="1" placeholder="输入任务编号"></label><button id="startPlayerProfiles" class="secondary" type="button">启动球员资料采集</button><button id="startPlayerStatistics" class="secondary" type="button">启动球员统计采集</button>';
+const independentTaskDefinitions=[
+ ["player_profiles","startPlayerProfiles","球员资料"],
+ ["player_statistics","startPlayerStatistics","球员统计"],
+ ["team_profiles","startTeamProfiles","球队资料"],
+ ["season_phase","startSeasonPhase","赛季与赛段"],
+ ["schedules","startSchedules","赛程"],
+ ["matches","startMatches","比赛数据"],
+ ["team_statistics","startTeamStatistics","球队统计"]
+];
+const independentTaskControls=document.createElement("div");independentTaskControls.className="button-row";
+independentTaskControls.innerHTML='<label>来源发现任务编号<input id="independentSourceRun" type="number" min="1" placeholder="输入已完成的发现任务编号"></label>'+independentTaskDefinitions.map(([type,id,label])=>'<button id="'+id+'" class="secondary" type="button">启动'+label+'采集</button>').join("");
 $("collectStatus").before(independentTaskControls);
-async function startIndependentPlayerTask(taskType){
+async function startIndependentTask(taskType){
  if(!authenticated)return msg("authStatus","请先登录管理员账户。","error");
  const sourceRunId=Number($("independentSourceRun").value);if(!Number.isInteger(sourceRunId)||sourceRunId<1)return msg("authStatus","请输入有效的来源发现任务编号。","error");
- try{const d=await api("/api/admin/wcba/tasks/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source_run_id:sourceRunId,task_type:taskType})});msg("authStatus","已创建独立任务 #"+d.run_id+"（"+taskType+"）。","ok");await driveSavedTask({run_id:d.run_id,official_season_id:"",total_players:d.total_players,next_offset:0,task_type:taskType});}catch(e){msg("authStatus",e.message+(e.migrationRequired?"；请先应用 migration 0015。":""),"error")}
+ try{
+  const d=await api("/api/admin/wcba/tasks/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source_run_id:sourceRunId,task_type:taskType})});
+  msg("authStatus","已创建独立任务 #"+d.run_id+"（"+taskType+"）。","ok");
+  await driveSavedTask({run_id:d.run_id,total_players:d.total_players,next_offset:0,task_type:taskType});
+ }catch(e){msg("authStatus",e.message+(e.migrationRequired?"；数据库迁移 0015 尚未生效。":""),"error")}
 }
-$("startPlayerProfiles").onclick=()=>startIndependentPlayerTask("player_profiles");
-$("startPlayerStatistics").onclick=()=>startIndependentPlayerTask("player_statistics");
-
+for(const [taskType,buttonId] of independentTaskDefinitions){
+ $(buttonId).onclick=()=>startIndependentTask(taskType);
+}
 async function driveSavedTask(task){
- const out=$("collectStatus");let offset=Number(task.next_offset||0);
- out.textContent="继续任务 #"+task.run_id+"，从 "+offset+"/"+task.total_players+" 恢复…";
- while(offset<Number(task.total_players||0)){
-  const endpoint=["player_profiles","player_statistics"].includes(task.task_type)?"/api/admin/wcba/tasks/run":"/api/admin/wcba/collect";
-  const b=await api(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({season_id:task.official_season_id,run_id:task.run_id})});
-  offset=Number(b.nextOffset??offset);
-  out.textContent="任务 #"+task.run_id+"："+offset+"/"+task.total_players+"；当前状态："+b.status+"；本批失败请求："+(b.errors||0);
-  if(b.status==="paused"||b.status==="failed"||b.done)break;
+ const out=$("collectStatus");let offset=Number(task.next_offset||0),total=Number(task.total_players||1),done=false;
+ out.textContent="继续任务 #"+task.run_id+"，从 "+offset+"/"+total+" 恢复…";
+ while(!done){
+  const b=await api("/api/admin/wcba/tasks/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({run_id:task.run_id})});
+  offset=Number(b.nextOffset??offset);total=Number(b.total??total);done=Boolean(b.done);
+  out.textContent="任务 #"+task.run_id+"（"+task.task_type+"）："+offset+"/"+total+"；状态："+(b.status||"运行中")+"；本批请求："+(b.requestCount??"—")+"；成功："+(b.successCount??"—")+"；失败："+(b.errorCount??b.errors??0)+"；快照："+(b.snapshotCount??b.snapshotsSaved??"—");
+  if(b.status==="paused"||b.status==="failed"||b.ok===false)break;
+  if(!done&&offset===Number(task.next_offset||0)&&!b.requestCount){out.textContent+="\n任务没有推进进度，已停止自动循环，请检查日志。";break;}
+  task.next_offset=offset;
  }
  await $("loadTasks").onclick();
 }
