@@ -1,6 +1,6 @@
 import { WCBA_ENDPOINTS, probeWcbaEndpoint } from "./wcba-source.js";
 import { collectWcbaSeason, collectWcbaPlayerBatch, backfillWcbaPlayerProfiles } from "./wcba-collector.js";
-import { normalizeRomanizedName } from "./name-normalizer.js";
+import { normalizeRomanizedName, prepareForeignNameForTransliteration } from "./name-normalizer.js";
 import { normalizePosition } from "./position-normalizer.js";
 // WCBA Stats API and protected ingestion endpoint.
 const json=(data,status=200,headers={})=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...headers}});
@@ -262,6 +262,18 @@ export default {async fetch(req,env){
       FROM player_identity_reviews r JOIN players a ON a.id=r.player_a_id JOIN players b ON b.id=r.player_b_id
       WHERE r.status='pending' ORDER BY CASE r.risk_level WHEN 'high' THEN 0 ELSE 1 END,r.id DESC LIMIT 300`);
     return withCors(json({data:rows.data}),req,env)
+   }
+   if(u.pathname==="/api/admin/players/foreign-name-review"&&req.method==="GET"){
+    const rows=await all(env.DB,`SELECT p.id,p.name,p.name_zh,p.name_latin,p.nationality,p.official_player_id,e.external_id wcba_external_id
+      FROM players p JOIN player_external_ids e ON e.player_id=p.id AND e.source='wcba'
+      WHERE p.identity_status='active' AND COALESCE(TRIM(p.name_zh),'')='' AND COALESCE(TRIM(p.name_latin),'')<>''
+      AND lower(COALESCE(p.nationality,'')) NOT LIKE '%中国%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%china%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%chinese%'
+      AND lower(COALESCE(p.nationality,'')) NOT LIKE '%香港%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%hong kong%'
+      AND lower(COALESCE(p.nationality,'')) NOT LIKE '%澳门%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%澳門%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%macao%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%macau%'
+      AND lower(COALESCE(p.nationality,'')) NOT LIKE '%台湾%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%臺灣%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%taiwan%'
+      AND lower(COALESCE(p.nationality,'')) NOT LIKE '%中华台北%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%chinese taipei%'
+      ORDER BY p.name LIMIT 100`);
+    return withCors(json({data:rows.data.map(p=>({...p,transliteration:prepareForeignNameForTransliteration(p.name_latin),reviewStatus:"待管理员填写中文译名"}))}),req,env)
    }
    if(u.pathname==="/api/admin/players/incomplete"&&req.method==="GET"){const rows=await all(env.DB,"SELECT id,name,name_zh,name_latin,birthday,position,official_player_id FROM players WHERE identity_status='active' AND (COALESCE(name_latin,'')='' OR (COALESCE(name_zh,'')='' AND lower(COALESCE(nationality,'')) IN ('中国','中国籍','china','chinese'))) ORDER BY name LIMIT 300");return withCors(json({data:rows.data}),req,env)}
    if(u.pathname==="/api/admin/players/scan"&&req.method==="POST"){
