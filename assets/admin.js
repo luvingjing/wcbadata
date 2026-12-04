@@ -34,7 +34,7 @@ const renderForeignNameReview=async()=>{
   const id=Number(btn.dataset.foreignSave),zh=document.getElementById("foreign-zh-"+id).value.trim();
   if(!zh)return alert("请先填写中文译名");
   if(!confirm("确认保存中文译名："+zh+"？"))return;
-  try{const p=rows.find(x=>x.id===id);await api("/api/admin/players/update",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,name_zh:zh,name_latin:p.name_latin,birthday:"",position:""})});msg("authStatus","外籍球员中文译名已保存。","ok");await renderForeignNameReview()}catch(e){alert(e.message)}
+  try{const p=rows.find(x=>x.id===id);await api("/api/admin/players/foreign-name-review/save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,name_zh:zh})});msg("authStatus","外籍球员中文译名已保存。","ok");await renderForeignNameReview()}catch(e){alert(e.message)}
  });
 };
 $("refreshForeignNameReview")?.addEventListener("click",()=>renderForeignNameReview().catch(e=>msg("authStatus",e.message,"error")));
