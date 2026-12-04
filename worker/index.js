@@ -1,6 +1,6 @@
 import { WCBA_ENDPOINTS, probeWcbaEndpoint } from "./wcba-source.js";
 import { collectWcbaSeason, collectWcbaPlayerBatch, backfillWcbaPlayerProfiles } from "./wcba-collector.js";
-import { normalizeRomanizedName, prepareForeignNameForTransliteration } from "./name-normalizer.js";
+import { normalizeRomanizedName, prepareForeignNameForTransliteration, prepareForeignChineseNameCleanup } from "./name-normalizer.js";
 import { normalizePosition } from "./position-normalizer.js";
 // WCBA Stats API and protected ingestion endpoint.
 const json=(data,status=200,headers={})=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...headers}});
@@ -275,6 +275,33 @@ export default {async fetch(req,env){
       AND lower(COALESCE(p.nationality,'')) NOT LIKE '%中华台北%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%chinese taipei%'
       ORDER BY p.name LIMIT 100`);
     return withCors(json({count:rows.count,data:rows.data.map(p=>{const transliteration=prepareForeignNameForTransliteration(p.name_latin);return {...p,needsTranslation:true,transliteration,transliterationStatus:transliteration.status==="ready"?"可提取首末词":"需人工检查姓名结构",reviewStatus:"待管理员填写中文译名"}})}),req,env)
+   }
+
+   if(u.pathname==="/api/admin/players/foreign-name-cleanup"&&req.method==="GET"){
+    const rows=await all(env.DB,`SELECT p.id,p.name,p.name_zh,p.name_latin,p.nationality,p.official_player_id,e.external_id wcba_external_id
+      FROM players p JOIN player_external_ids e ON e.player_id=p.id AND e.source='wcba'
+      WHERE p.identity_status='active' AND COALESCE(TRIM(p.name_zh),'')<>''
+      AND COALESCE(TRIM(p.name_latin),'')<>''
+      AND COALESCE(TRIM(p.nationality),'')<>''
+      AND lower(COALESCE(p.nationality,'')) NOT LIKE '%中国%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%china%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%chinese%'
+      AND lower(COALESCE(p.nationality,'')) NOT LIKE '%香港%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%hong kong%'
+      AND lower(COALESCE(p.nationality,'')) NOT LIKE '%澳门%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%澳門%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%macao%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%macau%'
+      AND lower(COALESCE(p.nationality,'')) NOT LIKE '%台湾%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%臺灣%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%taiwan%'
+      AND lower(COALESCE(p.nationality,'')) NOT LIKE '%中华台北%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%chinese taipei%'
+      ORDER BY p.name LIMIT 300`);
+    const data=rows.data.map(p=>({...p,cleanup:prepareForeignChineseNameCleanup(p.name_latin,p.name_zh)}));
+    return withCors(json({count:data.length,readyCount:data.filter(p=>p.cleanup.status==="ready"&&p.cleanup.suggested!==p.name_zh).length,data}),req,env)
+   }
+   if(u.pathname==="/api/admin/players/foreign-name-cleanup/save"&&req.method==="POST"){
+    const b=await req.json().catch(()=>({})),id=Number(b.id),expected=str(b.expected_name_zh,120),zh=str(b.name_zh,120);
+    if(!Number.isSafeInteger(id)||id<=0||!expected||!zh||!/[\\u3400-\\u9fff]/u.test(zh)||zh.split("·").length!==2)return withCors(json({error:"请提供球员 ID、原中文名和以一个居中点分隔的中文名"},400),req,env);
+    const player=await first(env.DB,"SELECT p.id,p.name_zh,p.nationality,p.name_latin FROM players p JOIN player_external_ids e ON e.player_id=p.id AND e.source='wcba' WHERE p.id=? AND p.identity_status='active'",[id]);
+    if(!player||player.name_zh!==expected)return withCors(json({error:"球员不存在，或中文名已被其他操作修改，请刷新名单"},409),req,env);
+    if(/中国|china|chinese|香港|hong\\s*kong|澳门|澳門|macao|macau|台湾|臺灣|taiwan|chinese taipei/i.test(player.nationality||""))return withCors(json({error:"中国籍（含港澳台）球员不适用外援姓名规则"},400),req,env);
+    if(prepareForeignNameForTransliteration(player.name_latin).status!=="ready")return withCors(json({error:"英文姓名结构不明确，不能自动整理"},400),req,env);
+    const result=await env.DB.prepare("UPDATE players SET name=?,name_zh=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND name_zh=?").bind(zh,zh,id,expected).run();
+    if(!result.meta?.changes)return withCors(json({error:"保存冲突，请刷新名单后重试"},409),req,env);
+    return withCors(json({ok:true}),req,env)
    }
    if(u.pathname==="/api/admin/players/foreign-name-review/save"&&req.method==="POST"){
     const b=await req.json().catch(()=>({})),id=Number(b.id),zh=str(b.name_zh,120);
