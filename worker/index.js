@@ -152,12 +152,12 @@ export default {async fetch(req,env){
      if(!response.ok)return withCors(json({error:"官方赛季页面请求失败",httpStatus:response.status},502),req,env);
      const html=(await response.text()).slice(0,3000000);
      const found=new Map();
-     const optionRe=/<option\\b[^>]*value\\s*=\\s*["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/option>/gi;
+     const optionRe=/<option\b[^>]*value\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/option>/gi;
      for(const match of html.matchAll(optionRe)){
       const officialId=String(match[1]||"").trim();
-      const label=String(match[2]||"").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/\\s+/g," ").trim();
-      const year=label.match(/(20\\d{2})\\s*[-—–至]\s*(20\\d{2})/);
-      if(!year||Number(year[1])<2014||Number(year[2])>2035||!/^\\d+$/.test(officialId))continue;
+      const label=String(match[2]||"").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/\s+/g," ").trim();
+      const year=label.match(/(20\d{2})\s*[-—–至]\s*(20\d{2})/);
+      if(!year||Number(year[1])<2014||Number(year[2])>2035||!/^\d+$/.test(officialId))continue;
       found.set(officialId,{officialId,name:year[1]+"-"+year[2]});
      }
      if(!found.size)return withCors(json({error:"已读取官方页面，但未从 HTML 选项中识别到赛季 ID；未写入任何赛季。",htmlBytes:html.length},502),req,env);
