@@ -20,14 +20,16 @@ WCBA 联赛数据平台。采用**单个 Cloudflare Pages 项目 + Pages Functio
 
 ## Pages 配置
 
-仓库根目录的 `wrangler.toml` 已改为 Pages 配置，项目名为 `wcbadata`，静态输出目录为仓库根目录 `.`，并声明 D1 绑定 `DB`。Cloudflare Pages 项目需要连接 GitHub 仓库 `luvingjing/wcbadata` 的 `main` 分支。无需创建 `wcba-api` Worker。
+仓库根目录的 `wrangler.toml` 使用 Pages 配置，项目名为 `wcbadata`，静态输出目录为仓库根目录 `.`，并声明 D1 绑定 `DB`。Cloudflare Pages 项目连接 GitHub 仓库 `luvingjing/wcbadata` 的 `main` 分支。无需创建独立 Worker。
 
-Pages 项目的 D1 绑定应为：
+Pages 项目的 D1 绑定：
 
 - Variable name：`DB`
 - D1 database：`wcba-db`
 
-Pages 项目还需要设置 Secret `ADMIN_TOKEN`。管理员在 `/admin.html` 输入同一密钥；密钥不要提交到 GitHub，也不要发给他人。
+管理员使用**用户名和密码登录**，后台操作通过 HttpOnly 会话 Cookie 维持登录状态，不需要每次操作重新输入密钥。会话有效期为 7 天，到期后重新使用管理员账号登录即可。
+
+只有首次创建管理员账户时，才需要在 Pages 环境变量中设置一次性 Secret `ADMIN_BOOTSTRAP_KEY`，并在管理页首次初始化时输入。管理员账户创建成功后，日常登录和后台操作均不使用该初始化密钥。不要把初始化密钥或管理员密码提交到 GitHub。
 
 ## 数据库迁移
 
