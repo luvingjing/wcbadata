@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS wcba_collection_tasks (
   snapshots_saved INTEGER NOT NULL DEFAULT 0,
   snapshots_reused INTEGER NOT NULL DEFAULT 0,
   errors INTEGER NOT NULL DEFAULT 0,
+  failed_players INTEGER NOT NULL DEFAULT 0,
+  current_player_attempts INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'running',
   lease_until INTEGER NOT NULL DEFAULT 0,
   last_error TEXT,
