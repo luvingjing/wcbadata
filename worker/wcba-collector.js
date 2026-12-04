@@ -276,7 +276,7 @@ export async function collectWcbaSeason(db, { deferMatchDetails = false } = {}) 
     const requestJson = JSON.stringify(p);
     const endpointPath = WCBA_ENDPOINTS[key]?.path;
     if (endpointPath) {
-      const prior = await db.prepare("SELECT id,endpoint,raw_json FROM raw_api_snapshots WHERE endpoint LIKE ? AND request_params=? AND parse_status='captured' ORDER BY id DESC LIMIT 1")
+      const prior = await db.prepare("SELECT id,endpoint,raw_json FROM raw_api_snapshots WHERE endpoint LIKE ? AND request_params=? AND parse_status='captured' AND fetched_at>=datetime('now','-20 minutes') ORDER BY id DESC LIMIT 1")
         .bind("%"+endpointPath+"%",requestJson).first();
       if (prior) {
         try {
@@ -550,7 +550,7 @@ async function upsertWcbaPlayerSeasonStats(db, externalPlayerId, payload, phaseI
  * Process a bounded player batch in its own Pages Function invocation.
  * Successful snapshots are reused; failed/missing requests are retried.
  */
-export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId, batchSize = 5, phaseId = "", deferRunFinalization = false }) {
+export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId, batchSize = 5, phaseId = "", deferRunFinalization = false, snapshotSince = null }) {
   if (!Array.isArray(playerIds) || !playerIds.length) throw new Error("player_ids 必须是非空数组");
   // 球员基本资料接口 player_header 不依赖 phaseId；缺少 phaseId 时仍完成资料采集，
   // 仅跳过依赖赛段的统计接口，避免赛程参数问题阻断球员档案。
@@ -580,8 +580,8 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
       try {
         const requestJson = JSON.stringify(req.params);
         const pathLike = req.key === "player_header" ? "%/cbamatch/player/playerheader%" : "%/cbamatch/player/playerstatistics%";
-        const prior = await db.prepare("SELECT id,parse_status,raw_json FROM raw_api_snapshots WHERE endpoint LIKE ? AND request_params=? ORDER BY id DESC LIMIT 1")
-          .bind(pathLike, requestJson).first();
+        const prior = await db.prepare("SELECT id,parse_status,raw_json FROM raw_api_snapshots WHERE endpoint LIKE ? AND request_params=? AND parse_status='captured' AND fetched_at>=COALESCE(?,datetime('now','-20 minutes')) ORDER BY id DESC LIMIT 1")
+          .bind(pathLike, requestJson, snapshotSince).first();
         if (prior?.parse_status === "captured") {
           reused++;
           if (req.key === "player_header") {
@@ -649,7 +649,7 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
 }
 
 /** Collect exactly one scheduled match per invocation. */
-export async function collectWcbaMatchStep(db, { game, phaseId = "" }) {
+export async function collectWcbaMatchStep(db, { game, phaseId = "", snapshotSince = null }) {
   if (!game || typeof game !== "object") throw new Error("缺少比赛记录");
   const matchId=game.matchId ?? game.id, gameId=game.gameId;
   if (matchId===undefined || gameId===undefined) throw new Error("赛程缺少 matchId/gameId");
@@ -664,7 +664,7 @@ export async function collectWcbaMatchStep(db, { game, phaseId = "" }) {
   for(const [key,params] of specs){
     const pathMap={match_scores:"%/cbamatch/games/matchinfoscores%",match_team_data:"%/cbamatch/games/team/teamdata%",match_score_process:"%/cbamatch/games/team/scoreprocess%"};
     const requestJson=JSON.stringify(params);
-    const prior=await db.prepare("SELECT id,raw_json FROM raw_api_snapshots WHERE endpoint LIKE ? AND request_params=? AND parse_status='captured' ORDER BY id DESC LIMIT 1").bind(pathMap[key],requestJson).first();
+    const prior=await db.prepare("SELECT id,raw_json FROM raw_api_snapshots WHERE endpoint LIKE ? AND request_params=? AND parse_status='captured' AND fetched_at>=COALESCE(?,datetime('now','-20 minutes')) ORDER BY id DESC LIMIT 1").bind(pathMap[key],requestJson,snapshotSince).first();
     if(prior){
       try{payloads[key]=JSON.parse(prior.raw_json);reused++;diagnostics.push({key,ok:true,reused:true,snapshotId:prior.id});continue;}
       catch(e){diagnostics.push({key,ok:false,error:"已保存快照无法解析："+String(e?.message||e).slice(0,200)});errors++;continue;}
