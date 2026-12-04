@@ -25,7 +25,7 @@ const randomHex=(n=32)=>hex(crypto.getRandomValues(new Uint8Array(n)));
 const sessionCookie=(token,maxAge)=>"wcba_admin_session="+encodeURIComponent(token)+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+maxAge;
 const sameOrigin=req=>{const origin=req.headers.get("Origin");return !origin||origin===new URL(req.url).origin};
 const sessionAdmin=async(req,env)=>{const token=cookieValue(req,"wcba_admin_session");if(!token)return false;const row=await first(env.DB,"SELECT u.id FROM admin_sessions s JOIN admin_users u ON u.id=s.admin_user_id WHERE s.token_hash=? AND s.expires_at>? AND u.is_active=1",[await sha256(token),new Date().toISOString()]);return !!row};
-const monitorTokenMatches=(req,env)=>{const expected=String(env.MONITOR_TOKEN||""),supplied=String(req.headers.get("Authorization")||"").replace(/^Bearer\\s+/i,"");if(!expected||expected.length!==supplied.length)return false;let diff=0;for(let i=0;i<expected.length;i++)diff|=expected.charCodeAt(i)^supplied.charCodeAt(i);return diff===0};
+const monitorTokenMatches=(req,env)=>{const expected=String(env.MONITOR_TOKEN||""),supplied=String(req.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");if(!expected||expected.length!==supplied.length)return false;let diff=0;for(let i=0;i<expected.length;i++)diff|=expected.charCodeAt(i)^supplied.charCodeAt(i);return diff===0};
 
 function validateImport(p){
  if(!p||p.schema_version!==1||!p.season||!str(p.season.name)||!str(p.season.competition_id)||!str(p.season.official_season_id))throw new Error("schema_version 必须为 1，且 season.name、competition_id、official_season_id 必填");
@@ -143,7 +143,7 @@ export default {async fetch(req,env){
    return withCors(json({ok:true,purged:Number(result.meta?.changes||0),at:new Date().toISOString()}),req,env)
   }
   if(u.pathname==="/api/monitor/wcba"&&req.method==="POST"){
-   const expected=String(env.MONITOR_TOKEN||""),supplied=String(req.headers.get("Authorization")||"").replace(/^Bearer\\s+/i,"");
+   const expected=String(env.MONITOR_TOKEN||""),supplied=String(req.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
    let authorized=expected.length>0&&expected.length===supplied.length;
    if(authorized){let diff=0;for(let i=0;i<expected.length;i++)diff|=expected.charCodeAt(i)^supplied.charCodeAt(i);authorized=diff===0}
    if(!authorized)return withCors(json({error:"Unauthorized"},401),req,env);
@@ -175,7 +175,7 @@ export default {async fetch(req,env){
      const now=Date.now();
      const intervals={player_profiles:24,player_statistics:24,team_profiles:24,season_phase:24,schedules:6,matches:6,team_statistics:24};
      const candidates=[];
-     if(playerIdsChanged)candidates.push("player_profiles");
+     if(playerIdsChanged){candidates.push("player_profiles");candidates.push("player_statistics");}
      if(phaseChanged)candidates.push("season_phase");
      if(scheduleChanged)candidates.push("schedules");
      for(const type of Object.keys(intervals)){
