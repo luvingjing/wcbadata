@@ -289,7 +289,7 @@ export default {async fetch(req,env){
       AND lower(COALESCE(p.nationality,'')) NOT LIKE '%台湾%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%臺灣%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%taiwan%'
       AND lower(COALESCE(p.nationality,'')) NOT LIKE '%中华台北%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%chinese taipei%'
       ORDER BY p.name LIMIT 300`);
-    const data=rows.data.map(p=>({...p,cleanup:prepareForeignChineseNameCleanup(p.name_latin,p.name_zh)})).filter(p=>p.cleanup.status!=="ready"||p.cleanup.suggested!==p.name_zh);
+    const data=rows.data.map(p=>({...p,cleanup:prepareForeignChineseNameCleanup(p.name_latin,p.name_zh)})).filter(p=>{const name=String(p.name_zh||"").trim();const alreadyNormalized=/^[\u3400-\u9fff]+·[\u3400-\u9fff]+$/u.test(name);return !alreadyNormalized&&(p.cleanup.status!=="ready"||p.cleanup.suggested!==name)});
     return withCors(json({count:data.length,readyCount:data.filter(p=>p.cleanup.status==="ready").length,data}),req,env)
    }
    if(u.pathname==="/api/admin/players/foreign-name-cleanup/save"&&req.method==="POST"){
