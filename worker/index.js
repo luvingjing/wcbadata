@@ -133,6 +133,13 @@ export default {async fetch(req,env){
    }
    return withCors(json({error:"Not found"},404),req,env)
   }
+  if(u.pathname==="/api/internal/trash/purge"&&req.method==="POST"){
+   const expected=String(env.WCBA_TRASH_PURGE_TOKEN||"");
+   const supplied=String(req.headers.get("Authorization")||"").replace(/^Bearer\\s+/i,"");
+   if(!expected||supplied.length!==expected.length||supplied!==expected)return withCors(json({error:"Unauthorized"},401),req,env);
+   const result=await env.DB.prepare("DELETE FROM admin_trash WHERE purge_after<=CURRENT_TIMESTAMP").run();
+   return withCors(json({ok:true,purged:Number(result.meta?.changes||0),at:new Date().toISOString()}),req,env)
+  }
   if(u.pathname.startsWith("/api/admin/")){
    if(!await sessionAdmin(req,env))return withCors(json({error:"Unauthorized"},401),req,env);
    if(u.pathname==="/api/admin/seasons"&&req.method==="GET"){
