@@ -12,7 +12,7 @@ WCBA 联赛数据平台。采用**单个 Cloudflare Pages 项目 + Pages Functio
 
 ## 目录
 
-- `index.html`、`admin.html`、`assets/`：前端和管理页。
+- `index.html`、`schedule.html`、`standings.html`、`rankings.html`、`teams.html`、`team.html`、`players.html`、`player.html`、`match.html`、`data.html`、`search.html`：WCBA 数据门户公开页面。\n- `admin.html`、`assets/admin.js`：独立管理后台。\n- `assets/app.js`、`assets/portal.js`：首页和公开数据页交互逻辑。
 - `functions/api/[[path]].js`：Pages Functions API 路由入口。
 - `worker/index.js`：API 处理逻辑模块，不作为独立 Worker 部署。
 - `worker/wcba-source.js`、`worker/wcba-collector.js`：WCBA 官方接口适配器与原始采集器。
@@ -59,6 +59,6 @@ WCBA 官方接口采集使用 D1 共享请求调度状态：全局请求间隔�
 
 ## API
 
-公开读取：`GET /api/health`、`/api/seasons`、`/api/summary?seasonId=`、`/api/schedule?seasonId=`、`/api/standings?seasonId=`、`/api/teams?seasonId=`、`/api/players?seasonId=`、`/api/rankings?seasonId=&category=pts`。
+公开读取：`GET /api/health`、`/api/seasons`、`/api/summary?seasonId=`、`/api/schedule?seasonId=`、`/api/standings?seasonId=&phaseId=`、`/api/phases?seasonId=`、`/api/teams?seasonId=`、`/api/teams/:id?seasonId=`、`/api/players?seasonId=&q=`、`/api/players/:officialPlayerId`、`/api/rankings?seasonId=&category=pts&phaseId=`、`/api/matches/:id`。
 
 管理 API 使用 `Authorization: Bearer <ADMIN_TOKEN>`。管理页面不会将密钥保存到浏览器本地存储。
