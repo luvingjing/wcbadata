@@ -4,7 +4,7 @@ const api = async path => {
   if (!response.ok) throw new Error("API 请求失败（" + response.status + "）");
   return response.json();
 };
-let seasonId = "";
+let seasonId = "";\nconst initialQuery = new URLSearchParams(location.search).get("q") || "";\n$("playerSearch").value = initialQuery;
 let searchTimer;
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -59,4 +59,4 @@ $("playerSearch").addEventListener("input", () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(loadPlayers, 180);
 });
-init();
+\n$("navToggle")?.addEventListener("click",()=>{const nav=$("mainNav"),open=nav.classList.toggle("open");$("navToggle").setAttribute("aria-expanded",String(open))});\n$("globalSearch")?.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.value.trim())location.href="/players.html?q="+encodeURIComponent(e.target.value.trim())});\ninit();
