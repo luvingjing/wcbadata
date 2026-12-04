@@ -102,6 +102,19 @@ const findArray = (v, keys, depth=0) => {
   }
   return [];
 };
+
+// WCBA schedule responses are grouped by date; each date group contains
+// its actual fixtures in a "games" array. Flatten every date group so the
+// match-detail collection loop receives game records, not date containers.
+const extractScheduleGames = (payload) => {
+  const groups = findArray(payload, ["list","rows","records","matches","matchList","data"]);
+  if (!groups.length) return [];
+  return groups.flatMap(group =>
+    group && typeof group === "object" && Array.isArray(group.games)
+      ? group.games
+      : [group]
+  );
+};
 const findValue = (v, keys, depth=0) => {
   if (depth > 5 || v == null || typeof v !== "object") return undefined;
   for (const k of keys) if (v[k] !== undefined && v[k] !== null && v[k] !== "") return v[k];
@@ -205,7 +218,7 @@ export async function collectWcbaSeason(db) {
     for (const round of rounds) {
       if (round?.roundId === undefined || round?.roundId === null) continue;
       const r = await safeCapture("schedule_round_"+String(round.roundId),"schedules",SCHEDULE_PAGE,{competitionId:COMPETITION_ID,phaseId,roundId:String(round.roundId),teamId:""});
-      if (r) scheduleResults.push(...findArray(asData(r),["list","rows","records","matches","matchList","data"]));
+      if (r) scheduleResults.push(...extractScheduleGames(asData(r)));
     }
     const seenGames = new Set();
     scheduleResults = scheduleResults.filter(game => {
