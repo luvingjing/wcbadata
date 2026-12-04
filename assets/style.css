@@ -47,3 +47,8 @@
  .portal-shortcuts{grid-template-columns:1fr}
 }
 @media(max-width:520px){.header-tools{grid-template-columns:minmax(0,1fr) auto}.admin-link{display:none}.hero-home{padding-top:36px}.metrics article{min-height:100px}}
+
+.page-tools button{border:1px solid var(--accent);border-radius:8px;background:var(--accent);color:#17200d;padding:9px 14px;font-weight:700;cursor:pointer}
+.page-tools button.secondary{background:#17243a;color:var(--text);border-color:var(--line)}
+.page-tools label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}
+.page-tools input[type=date]{color-scheme:dark}
