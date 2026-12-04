@@ -421,7 +421,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
       return withCors(json({...result,nextOffset,status:taskStatus,done:taskStatus==="completed",requestId,startedAt,stage}),req,env)
      }
      stage="采集赛季基础数据（赛段、赛程、球员列表、球队排名）";
-     const active=await first(env.DB,"SELECT id FROM sync_runs WHERE season_id=? AND source_name='WCBA official API' AND status IN ('running','queued','paused') ORDER BY id DESC LIMIT 1",[selectedSeason.id]);
+     const active=await first(env.DB,"SELECT r.id FROM sync_runs r LEFT JOIN wcba_collection_tasks t ON t.run_id=r.id WHERE r.season_id=? AND r.source_name='WCBA official API' AND (r.status IN ('running','queued','paused') OR t.status IN ('running','queued','paused')) ORDER BY r.id DESC LIMIT 1",[selectedSeason.id]);
      if(active)return withCors(json({error:"该赛季已有未结束的采集任务",run_id:active.id},409),req,env);
      const result=await collectWcbaSeason(env.DB,{seasonId,seasonName:selectedSeason.name});
      if(result.runId){
