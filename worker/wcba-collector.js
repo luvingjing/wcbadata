@@ -542,28 +542,38 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
   let snapshotsSaved = 0, reused = 0, errors = 0, recordsDetected = 0, profilesCompleted = 0, profilesUpserted = 0, statisticsCompleted = 0, statsRowsWritten = 0, requestsPaused = false;
 
   for (const playerId of batch) {
-    // 已有完整档案且当前赛段四类统计均已入库时，直接跳过官方接口请求。
-    // 只跳过完整记录；档案或统计不完整的球员仍按原流程补采。
-    if (verifiedPhaseId) {
-      const existing = await db.prepare(
-        "SELECT p.id,p.profile_status,(SELECT COUNT(DISTINCT ps.count_type) FROM player_season_stats ps JOIN seasons s ON s.id=ps.season_id WHERE ps.player_id=p.id AND s.competition_id='56' AND s.official_season_id=? AND ps.phase_id=?) AS stats_count FROM players p JOIN player_external_ids e ON e.player_id=p.id WHERE e.source='wcba' AND e.external_id=?"
-      ).bind(SEASON_ID, verifiedPhaseId, playerId).first();
-      if (existing?.profile_status === "complete" && Number(existing.stats_count || 0) >= 4) {
-        results.push({label:"player_"+playerId,key:"player",ok:true,skipped:true,reason:"球员档案及当前赛段统计已完整入库"});
-        profilesCompleted++;
-        statisticsCompleted += 4;
-        continue;
-      }
-    }
+    // 按正式入库记录逐项跳过：已存在的球员档案不再重复请求/写入，
+    // 已存在的统计类型也不再重复处理；只补齐缺失项。
+    const existingPlayer = await db.prepare(
+      "SELECT p.id FROM players p JOIN player_external_ids e ON e.player_id=p.id WHERE e.source='wcba' AND e.external_id=?"
+    ).bind(playerId).first();
     const sourcePage = "https://www.cba.net.cn/wcbaqyzhsj/index.jhtml?competitionId=56&seasonId=2286&playerId=" + encodeURIComponent(playerId);
-    const requests = [{key:"player_header",params:{seasonId:SEASON_ID,playerId},label:"player_header_"+playerId}];
+    const requests = [];
+    if (!existingPlayer) {
+      requests.push({key:"player_header",params:{seasonId:SEASON_ID,playerId},label:"player_header_"+playerId});
+    } else {
+      profilesCompleted++;
+      results.push({label:"player_header_"+playerId,key:"player_header",ok:true,skipped:true,reason:"球员档案已存在"});
+    }
     if (verifiedPhaseId) {
+      const season = await db.prepare("SELECT id FROM seasons WHERE competition_id='56' AND official_season_id=?").bind(SEASON_ID).first();
       for (const dataType of ["1","2"]) {
         const countTypes = dataType === "1" ? ["0","1","2"] : ["1"];
-        for (const countType of countTypes) requests.push({
-          key:"player_statistics",params:{seasonId:SEASON_ID,phaseId:verifiedPhaseId,playerId,dataType,countType},
-          label:"player_stats_"+playerId+"_d"+dataType+"_c"+countType
-        });
+        for (const countType of countTypes) {
+          const sourceCountType = dataType + ":" + countType;
+          const saved = existingPlayer && season ? await db.prepare(
+            "SELECT 1 AS found FROM player_season_stats WHERE season_id=? AND player_id=? AND phase_id=? AND count_type=? LIMIT 1"
+          ).bind(season.id, existingPlayer.id, verifiedPhaseId, sourceCountType).first() : null;
+          if (saved) {
+            statisticsCompleted++;
+            results.push({label:"player_stats_"+playerId+"_d"+dataType+"_c"+countType,key:"player_statistics",ok:true,skipped:true,reason:"该项统计已正式入库"});
+            continue;
+          }
+          requests.push({
+            key:"player_statistics",params:{seasonId:SEASON_ID,phaseId:verifiedPhaseId,playerId,dataType,countType},
+            label:"player_stats_"+playerId+"_d"+dataType+"_c"+countType
+          });
+        }
       }
     }
     for (const req of requests) {
