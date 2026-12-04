@@ -41,7 +41,7 @@ async function reserveWcbaRequestSlot(db) {
     error.code = "WCBA_PAUSED";
     throw error;
   }
-  const slot = await db.prepare("UPDATE wcba_request_control SET next_request_at=MAX(next_request_at,unixepoch(),CASE WHEN requests_in_window>=30 AND window_started_at>unixepoch()-120 THEN window_started_at+90 ELSE 0 END)+2,requests_in_window=CASE WHEN window_started_at<=unixepoch()-120 THEN 1 ELSE requests_in_window+1 END,window_started_at=CASE WHEN window_started_at<=unixepoch()-120 THEN unixepoch() ELSE window_started_at END WHERE id=1 RETURNING next_request_at").first();
+  const slot = await db.prepare("UPDATE wcba_request_control SET next_request_at=MAX(next_request_at,unixepoch(),CASE WHEN requests_in_window>=60 AND window_started_at>unixepoch()-60 THEN window_started_at+60 ELSE 0 END)+1,requests_in_window=CASE WHEN window_started_at<=unixepoch()-60 THEN 1 ELSE requests_in_window+1 END,window_started_at=CASE WHEN window_started_at<=unixepoch()-60 THEN unixepoch() ELSE window_started_at END WHERE id=1 RETURNING next_request_at").first();
   const waitMs = Math.max(0, Number(slot?.next_request_at||0)*1000-Date.now());
   if (waitMs) await sleep(waitMs);
   state = await db.prepare("SELECT paused_until FROM wcba_request_control WHERE id=1").first();
