@@ -358,7 +358,9 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
       const result=await collectWcbaPlayerBatch(env.DB,{playerIds:body.player_ids,offset:Number(body.offset||0),runId:Number(body.run_id),batchSize:1,phaseId:String(body.phase_id||"")});
       return withCors(json({...result,requestId,startedAt,stage}),req,env)
      }
-     stage="采集赛季基础数据（赛段、赛程、球员列表、球队排名）";
+     const activeTask=await first(env.DB,"SELECT id,status,next_offset,total_players,next_match_offset,total_matches FROM wcba_collection_tasks WHERE status IN ('initializing','running','paused','matches') ORDER BY updated_at DESC LIMIT 1");
+     if(activeTask)return withCors(json({ok:false,error:"WCBA_TASK_ALREADY_ACTIVE",message:"已有 WCBA 采集任务尚未结束，请先续采现有任务。",task:activeTask,requestId,startedAt},409),req,env);
+     stage="采集赛季基础数据（赛段、赛程菜单、球员列表、球队排名）";
      const result=await collectWcbaSeason(env.DB,{deferMatchDetails:true});
      let taskId="";
      if((result.playerIds?.length||result.scheduleGames?.length)&&result.runId) {
