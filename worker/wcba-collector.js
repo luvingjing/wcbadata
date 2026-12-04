@@ -327,7 +327,7 @@ export async function collectWcbaSeason(db, { seasonId = SEASON_ID, seasonName =
 
   // 1. 官方赛段与当前轮次信息。
   const phaseRes = await safeCapture("phase_menus","match_phase_menus",SCHEDULE_PAGE.replace("seasonId=2286","seasonId="+encodeURIComponent(seasonId)),{});
-  const latestSchedule = await safeCapture("latest_match_schedule","match_lastly_schedule",SCHEDULE_PAGE,{competitionId:COMPETITION_ID});
+  const latestSchedule = await safeCapture("latest_match_schedule","match_lastly_schedule",SCHEDULE_PAGE.replace("seasonId=2286","seasonId="+encodeURIComponent(seasonId)),{competitionId:COMPETITION_ID});
   const latestPlayer = await safeCapture("player_latest_match","match_lastly",PLAYER_PAGE.replace("seasonId=2286","seasonId="+encodeURIComponent(seasonId)),{competitionId:COMPETITION_ID});
   const latestRank = await safeCapture("latest_match","match_lastly",RANK_PAGE.replace("seasonId=2286","seasonId="+encodeURIComponent(seasonId)),{competitionId:COMPETITION_ID});
   if (requestsPaused) {
@@ -450,7 +450,7 @@ export async function collectWcbaSeason(db, { seasonId = SEASON_ID, seasonName =
     results.push({label:"team_standings",key:"team_rank_wcba",ok:false,error:"官方最新比赛响应没有 currentMatchRound；未猜测 round"});
   }
   await safeCapture("team_rank_extra","team_rank_extra",RANK_PAGE.replace("seasonId=2286","seasonId="+encodeURIComponent(seasonId)),{});
-  await safeCapture("home_rank","team_rank_home",RANK_PAGE,{competitionId:COMPETITION_ID});
+  await safeCapture("home_rank","team_rank_home",RANK_PAGE.replace("seasonId=2286","seasonId="+encodeURIComponent(seasonId)),{competitionId:COMPETITION_ID});
 
   // 7. 比赛详情：遍历赛程中所有具有真实比赛 ID 的比赛，不再只采集前三场。
   for (const game of scheduleResults) {
