@@ -32,3 +32,8 @@ CREATE TABLE IF NOT EXISTS wcba_collection_tasks (
 
 CREATE INDEX IF NOT EXISTS idx_wcba_collection_tasks_status
   ON wcba_collection_tasks(status, updated_at);
+
+-- Only one WCBA season collection may be active at a time.
+CREATE UNIQUE INDEX IF NOT EXISTS ux_wcba_collection_tasks_single_active
+  ON wcba_collection_tasks((1))
+  WHERE status IN ('initializing', 'running', 'paused', 'matches');
