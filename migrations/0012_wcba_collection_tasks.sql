@@ -8,6 +8,8 @@ CREATE TABLE IF NOT EXISTS wcba_collection_tasks (
   next_match_offset INTEGER NOT NULL DEFAULT 0,
   total_matches INTEGER NOT NULL DEFAULT 0,
   matches_completed INTEGER NOT NULL DEFAULT 0,
+  failed_matches INTEGER NOT NULL DEFAULT 0,
+  current_match_attempts INTEGER NOT NULL DEFAULT 0,
   next_offset INTEGER NOT NULL DEFAULT 0,
   total_players INTEGER NOT NULL DEFAULT 0,
   profiles_completed INTEGER NOT NULL DEFAULT 0,
