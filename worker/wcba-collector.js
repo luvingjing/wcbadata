@@ -417,7 +417,7 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
             statisticsCompleted++;
             statsRowsWritten += persisted.rows;
           }
-          results.push({label:req.label,key:req.key,ok:true,reused:true,snapshotId:prior.id,recordsDetected:0,...(req.key==="player_header"?{imported:true}:{req.key==="player_statistics"?{normalized:true}:{})});
+          results.push({label:req.label,key:req.key,ok:true,reused:true,snapshotId:prior.id,recordsDetected:0,...(req.key==="player_header"?{imported:true}:req.key==="player_statistics"?{normalized:true}:{})});
           continue;
         }
         const result = await probeWcbaEndpoint({key:req.key,params:req.params,sourcePage});
