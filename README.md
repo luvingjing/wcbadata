@@ -31,20 +31,25 @@ Pages 项目还需要设置 Secret `ADMIN_TOKEN`。管理员在 `/admin.html` �
 
 ## 数据库迁移
 
-按顺序应用：
+D1 迁移文件必须按编号顺序全部应用，不能只执行初始化迁移：
 
 1. `migrations/0001_init.sql`
 2. `migrations/0002_data_quality.sql`
 3. `migrations/0003_player_identity.sql`
 4. `migrations/0004_raw_api_payloads.sql`
+5. `migrations/0005_manual_match_round.sql`
+6. `migrations/0006_admin_accounts.sql`
+7. `migrations/0007_dedupe_wcba_2026_2027_season.sql`
+8. `migrations/0008_merge_wcba_season_name_variants.sql`
+9. `migrations/0009_match_score_events.sql`
 
-不要跳过前面的迁移。迁移完成后访问 `/api/health`，应返回 `ok: true`、`database: true`、`migrationsReady: true`。
+如果使用 Wrangler，先确认当前目录和 D1 数据库绑定正确，再对目标数据库执行迁移；本地与远程数据库需要分别确认迁移状态。迁移完成后访问 `/api/health`，检查 `ok`、`database` 和 `migrationsReady`。不要因为健康检查成功就推断所有业务数据已完成采集。
 
-## WCBA 数据来源约束
+## WCBA 数据来源与标准化范围
 
-仅允许中国篮协官网 WCBA 页面：HTTPS 的 `cba.net.cn/wcba...` 或 `www.cba.net.cn/wcba...`，且赛事 ID 固定为 `competitionId=56)。2026—2027 赛季 ID 为 `2286`。禁止使用男子 CBA、NBL 或其他联赛数据。
+仅允许中国篮协官网 WCBA 页面：HTTPS 的 `cba.net.cn/wcba...` 或 `www.cba.net.cn/wcba...`，赛事 ID 固定为 `competitionId=56`；2026—2027 赛季 ID 为 `2286`。禁止混入男子 CBA、NBL 或其他联赛数据。
 
-当前采集器只保存经接口返回的原始 JSON 和摘要到 `raw_api_snapshots`，不等于已经完成标准化数据入库。必须先验证真实接口响应和字段映射，再将数据写入球队、球员、比赛及统计表。
+采集器保留官方接口原始响应，同时对已核实字段执行标准化写入。目前已覆盖球员档案、球员赛季统计、球队排名、比赛基本信息、单节比分、球队单场统计和比赛得分过程。其他接口或尚未核实字段仍可能只保存在 `raw_api_snapshots`，不能据此认定所有球员/球队/比赛统计都已完整入库。正式部署后仍需检查 D1 迁移状态、采集任务结果及实际数据行数。
 
 ## API
 
