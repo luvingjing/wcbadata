@@ -275,7 +275,9 @@ export async function collectWcbaSeason(db, { deferMatchDetails = false } = {}) 
     if (!["match_scores","match_team_data","match_score_process"].includes(key) && p.seasonId === undefined) p.seasonId=SEASON_ID;
     const requestJson = JSON.stringify(p);
     const endpointPath = WCBA_ENDPOINTS[key]?.path;
-    if (endpointPath) {
+    // match_lastly is intentionally requested from two different official pages;
+    // its Referer context may change the response, so never reuse across those calls.
+    if (endpointPath && key !== "match_lastly") {
       const prior = await db.prepare("SELECT id,endpoint,raw_json FROM raw_api_snapshots WHERE endpoint LIKE ? AND request_params=? AND parse_status='captured' AND fetched_at>=datetime('now','-20 minutes') ORDER BY id DESC LIMIT 1")
         .bind("%"+endpointPath+"%",requestJson).first();
       if (prior) {
