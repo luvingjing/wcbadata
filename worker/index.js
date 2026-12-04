@@ -135,6 +135,58 @@ export default {async fetch(req,env){
   }
   if(u.pathname.startsWith("/api/admin/")){
    if(!await sessionAdmin(req,env))return withCors(json({error:"Unauthorized"},401),req,env);
+   if(u.pathname==="/api/admin/seasons"&&req.method==="GET"){
+    const rows=await all(env.DB,"SELECT id,name,competition_id,official_season_id,start_date,end_date,is_current FROM seasons WHERE competition_id='56' AND CAST(substr(name,1,4) AS INTEGER)>=2014 ORDER BY CAST(substr(name,1,4) AS INTEGER) DESC,id DESC");
+    return withCors(json({data:rows.data}),req,env)
+   }
+   if(u.pathname==="/api/admin/tasks"&&req.method==="GET"){
+    const runs=await all(env.DB,"SELECT id,source_name,season_id,status,records_read,records_written,message,started_at,finished_at FROM sync_runs ORDER BY id DESC LIMIT 100");
+    const jobs=await all(env.DB,"SELECT id,job_type,season_id,status,processed,errors,message,started_at,finished_at FROM import_jobs ORDER BY id DESC LIMIT 100");
+    return withCors(json({runs:runs.data,jobs:jobs.data}),req,env)
+   }
+   if(u.pathname==="/api/admin/quality"&&req.method==="GET"){
+    const checks=[
+     ["球员缺少官方 ID","SELECT id,name FROM players WHERE COALESCE(official_player_id,'')='' LIMIT 200"],
+     ["球员缺少位置","SELECT id,name FROM players WHERE COALESCE(position,'')='' AND identity_status='active' LIMIT 200"],
+     ["球员统计 JSON 异常","SELECT season_id,player_id,phase_id,count_type FROM player_season_stats WHERE json_valid(stats_json)=0 LIMIT 200"],
+     ["比赛缺少主客队","SELECT id,official_match_id FROM matches WHERE home_team_id IS NULL OR away_team_id IS NULL LIMIT 200"],
+     ["比赛比分不完整","SELECT id,official_match_id FROM matches WHERE (home_score IS NULL)<>(away_score IS NULL) LIMIT 200"],
+     ["疑似重复球员姓名","SELECT lower(trim(name)) name_key,COUNT(*) total,GROUP_CONCAT(id) ids FROM players WHERE identity_status='active' GROUP BY lower(trim(name)) HAVING COUNT(*)>1 LIMIT 200"]
+    ];
+    const results=[];for(const [title,sql] of checks){const rows=await all(env.DB,sql);results.push({title,count:rows.count,rows:rows.data})}
+    return withCors(json({checks:results,checkedAt:new Date().toISOString()}),req,env)
+   }
+   if(u.pathname==="/api/admin/data"&&req.method==="GET"){
+    const schemas={players:["id","official_player_id","name","name_zh","name_latin","jersey_number","position","height_cm","weight_kg","birthday","nationality","current_team_id","profile_status","identity_status"],teams:["id","official_team_id","name","short_name","city"],matches:["id","official_match_id","official_game_id","season_id","phase_id","round_label","match_date","status","home_team_id","away_team_id","home_score","away_score","venue"],seasons:["id","name","competition_id","official_season_id","start_date","end_date","is_current"],player_season_stats:["season_id","player_id","team_id","phase_id","count_type","stats_json"],team_standings:["season_id","phase_id","team_id","rank","wins","losses","stats_json"],player_rankings:["season_id","phase_id","category","player_id","rank","value","stats_json"],data_sources:["id","name","endpoint","verification_status","notes","checked_at"]};
+    const table=str(u.searchParams.get("table"),40),q=str(u.searchParams.get("q"),100),seasonId=Number(u.searchParams.get("season_id")||0),cols=schemas[table];
+    if(!cols)return withCors(json({error:"不支持的数据表",tables:Object.keys(schemas)},400),req,env);
+    const where=[],args=[];if(q&&["players","teams","matches","seasons","data_sources"].includes(table)){const searchable={players:"name LIKE ? OR name_zh LIKE ? OR name_latin LIKE ? OR official_player_id LIKE ?",teams:"name LIKE ? OR short_name LIKE ? OR official_team_id LIKE ?",matches:"official_match_id LIKE ? OR round_label LIKE ?",seasons:"name LIKE ? OR official_season_id LIKE ?",data_sources:"name LIKE ? OR endpoint LIKE ?"}[table];where.push("("+searchable+")");for(const _ of searchable.match(/\?/g))args.push("%"+q+"%")}
+    if(seasonId>0&&["matches","player_season_stats","team_standings","player_rankings"].includes(table)){where.push("season_id=?");args.push(seasonId)}
+    const sql="SELECT "+cols.join(",")+" FROM "+table+(where.length?" WHERE "+where.join(" AND "):"")+" ORDER BY "+(cols.includes("id")?"id DESC":"rowid DESC")+" LIMIT 300";
+    const rows=await all(env.DB,sql,args);return withCors(json({table,columns:cols,data:rows.data,count:rows.count}),req,env)
+   }
+   if(u.pathname==="/api/admin/trash"&&req.method==="GET"){
+    const rows=await all(env.DB,"SELECT id,table_name,record_id,deleted_at,purge_after FROM admin_trash WHERE purge_after>CURRENT_TIMESTAMP ORDER BY id DESC LIMIT 300");
+    return withCors(json({data:rows.data}),req,env)
+   }
+   if(u.pathname==="/api/admin/data"&&(req.method==="POST"||req.method==="PUT"||req.method==="DELETE")){
+    const schemas={players:["official_player_id","name","name_zh","name_latin","jersey_number","position","height_cm","weight_kg","birthday","nationality","current_team_id","profile_status","identity_status"],teams:["official_team_id","name","short_name","city","logo_key"],matches:["official_match_id","official_game_id","season_id","phase_id","round_label","match_date","status","home_team_id","away_team_id","home_score","away_score","venue"],seasons:["name","competition_id","official_season_id","start_date","end_date","is_current"],player_season_stats:["season_id","player_id","team_id","phase_id","count_type","stats_json"],team_standings:["season_id","phase_id","team_id","rank","wins","losses","stats_json"],player_rankings:["season_id","phase_id","category","player_id","rank","value","stats_json"],data_sources:["name","endpoint","verification_status","notes","checked_at"]};
+    const body=await req.json().catch(()=>({})),table=str(body.table,40),cols=schemas[table];if(!cols)return withCors(json({error:"不支持的数据表"},400),req,env);
+    if(req.method==="POST"){const keys=cols.filter(k=>Object.prototype.hasOwnProperty.call(body.record||{},k));if(!keys.length)return withCors(json({error:"没有可写入字段"},400),req,env);const vals=keys.map(k=>body.record[k]);const r=await env.DB.prepare("INSERT INTO "+table+"("+keys.join(",")+") VALUES("+keys.map(()=>"?").join(",")+")").bind(...vals).run();return withCors(json({ok:true,id:r.meta?.last_row_id}),req,env)}
+    const id=Number(body.id);if(!Number.isSafeInteger(id)||id<=0)return withCors(json({error:"记录 ID 无效"},400),req,env);
+    if(req.method==="PUT"){const keys=cols.filter(k=>Object.prototype.hasOwnProperty.call(body.record||{},k));if(!keys.length)return withCors(json({error:"没有可更新字段"},400),req,env);await env.DB.prepare("UPDATE "+table+" SET "+keys.map(k=>k+"=?").join(",")+" WHERE id=?").bind(...keys.map(k=>body.record[k]),id).run();return withCors(json({ok:true}),req,env)}
+    const row=await first(env.DB,"SELECT * FROM "+table+" WHERE id=?",[id]);if(!row)return withCors(json({error:"记录不存在"},404),req,env);
+    await env.DB.prepare("INSERT INTO admin_trash(table_name,record_id,record_json,purge_after) VALUES(?,?,?,datetime('now','+30 days'))").bind(table,id,JSON.stringify(row)).run();
+    try{await env.DB.prepare("DELETE FROM "+table+" WHERE id=?",[id]).run()}catch(e){await env.DB.prepare("DELETE FROM admin_trash WHERE table_name=? AND record_id=?",[table,id]).run();return withCors(json({error:"该记录仍被其他数据引用，未删除；请先处理关联数据。",detail:str(e.message,300)},409),req,env)}
+    return withCors(json({ok:true,trashDays:30}),req,env)
+   }
+   if(u.pathname==="/api/admin/trash/restore"&&req.method==="POST"){
+    const body=await req.json().catch(()=>({})),id=Number(body.id);if(!Number.isSafeInteger(id)||id<=0)return withCors(json({error:"回收站记录 ID 无效"},400),req,env);
+    const item=await first(env.DB,"SELECT * FROM admin_trash WHERE id=? AND purge_after>CURRENT_TIMESTAMP",[id]);if(!item)return withCors(json({error:"记录不存在或已超过30天恢复期限"},404),req,env);
+    const allowed={players:["id","official_player_id","name","name_zh","name_latin","jersey_number","position","height_cm","weight_kg","birthday","nationality","photo_key","current_team_id","profile_status","identity_status","merged_into_player_id","updated_at"],teams:["id","official_team_id","name","short_name","city","logo_key"],matches:["id","official_match_id","official_game_id","season_id","phase_id","round_id","round_label","match_date","status","home_team_id","away_team_id","home_score","away_score","venue","updated_at"],seasons:["id","name","competition_id","official_season_id","start_date","end_date","is_current","created_at"],data_sources:["id","name","endpoint","verification_status","notes","checked_at"]};
+    const cols=allowed[item.table_name];if(!cols)return withCors(json({error:"该类型暂不支持恢复"},400),req,env);
+    const record=JSON.parse(item.record_json),keys=cols.filter(k=>Object.prototype.hasOwnProperty.call(record,k));await env.DB.prepare("INSERT INTO "+item.table_name+"("+keys.join(",")+") VALUES("+keys.map(()=>"?").join(",")+")").bind(...keys.map(k=>record[k])).run();await env.DB.prepare("DELETE FROM admin_trash WHERE id=?",[id]).run();return withCors(json({ok:true}),req,env)
+   }
    if(u.pathname==="/api/admin/players/suspects"&&req.method==="GET"){
     const rows=await all(env.DB,`SELECT r.id review_id,r.risk_level,r.match_reasons,r.status,
       a.id player_a_id,a.name player_a_name,a.name_zh player_a_name_zh,a.name_latin player_a_name_latin,a.birthday player_a_birthday,a.position player_a_position,a.nationality player_a_nationality,a.official_player_id player_a_official_id,
