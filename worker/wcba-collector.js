@@ -322,6 +322,11 @@ export async function collectWcbaSeason(db) {
   const latestSchedule = await safeCapture("latest_match_schedule","match_lastly_schedule",SCHEDULE_PAGE,{competitionId:COMPETITION_ID});
   const latestPlayer = await safeCapture("player_latest_match","match_lastly",PLAYER_PAGE,{competitionId:COMPETITION_ID});
   const latestRank = await safeCapture("latest_match","match_lastly",RANK_PAGE,{competitionId:COMPETITION_ID});
+  if (requestsPaused) {
+    await db.prepare("UPDATE sync_runs SET status='partial',records_read=?,records_written=?,message=?,finished_at=CURRENT_TIMESTAMP WHERE id=?")
+      .bind(recordsDetected,snapshotsSaved,JSON.stringify({results,requestsPaused:true}).slice(0,4000),runId).run();
+    return {season,runId,status:"partial",recordsDetected,snapshotsSaved,duplicates,errors,requestsPaused:true,phaseId:"",currentRound:null,scheduleRoundsCollected:0,matchesFound:0,playerIdsCollected:0,playerIds:[],results};
+  }
   const phaseIdValue =
     findValue(asData(latestPlayer),["currentPhaseId","phaseId"]) ??
     findValue(asData(latestSchedule),["currentPhaseId","phaseId"]) ??
@@ -356,7 +361,7 @@ export async function collectWcbaSeason(db) {
       seenGames.add(id);
       return true;
     });
-  } else {
+  } else if (!requestsPaused) {
     errors++;
     results.push({label:"schedules",key:"schedules",ok:false,error:"官方赛程菜单未返回可用轮次 ID；未猜测参数"});
   }
@@ -378,7 +383,7 @@ export async function collectWcbaSeason(db) {
   const roundEnd = roundIds.length ? roundIds[roundIds.length-1] : "";
   const playerMenuKeys = playerMenuData && typeof playerMenuData === "object" && !Array.isArray(playerMenuData)
     ? Object.keys(playerMenuData).slice(0,30) : [];
-  results.push({label:"player_round_range",key:"match_menus",ok:roundIds.length>0,
+  if (!requestsPaused) results.push({label:"player_round_range",key:"match_menus",ok:roundIds.length>0,
     httpStatus:playerMenus?.httpStatus,jsonValid:playerMenus?.jsonValid,apiStatus:playerMenus?.data?.status,
     dataKeys:playerMenuKeys,roundCount:playerRounds.length,
     roundSample:playerRounds.slice(0,3),roundSta,roundEnd,
@@ -431,7 +436,7 @@ export async function collectWcbaSeason(db) {
         results.push({label:"team_standings_normalized",key:"team_rank_wcba",ok:false,error:"正式入库失败："+String(e?.message||e).slice(0,240)});
       }
     }
-  } else {
+  } else if (!requestsPaused) {
     errors++;
     results.push({label:"team_standings",key:"team_rank_wcba",ok:false,error:"官方最新比赛响应没有 currentMatchRound；未猜测 round"});
   }
