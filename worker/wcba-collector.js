@@ -542,6 +542,19 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
   let snapshotsSaved = 0, reused = 0, errors = 0, recordsDetected = 0, profilesCompleted = 0, profilesUpserted = 0, statisticsCompleted = 0, statsRowsWritten = 0, requestsPaused = false;
 
   for (const playerId of batch) {
+    // 已有完整档案且当前赛段四类统计均已入库时，直接跳过官方接口请求。
+    // 只跳过完整记录；档案或统计不完整的球员仍按原流程补采。
+    if (verifiedPhaseId) {
+      const existing = await db.prepare(
+        "SELECT p.id,p.profile_status,(SELECT COUNT(DISTINCT ps.count_type) FROM player_season_stats ps JOIN seasons s ON s.id=ps.season_id WHERE ps.player_id=p.id AND s.competition_id='56' AND s.official_season_id=? AND ps.phase_id=?) AS stats_count FROM players p JOIN player_external_ids e ON e.player_id=p.id WHERE e.source='wcba' AND e.external_id=?"
+      ).bind(SEASON_ID, verifiedPhaseId, playerId).first();
+      if (existing?.profile_status === "complete" && Number(existing.stats_count || 0) >= 4) {
+        results.push({label:"player_"+playerId,key:"player",ok:true,skipped:true,reason:"球员档案及当前赛段统计已完整入库"});
+        profilesCompleted++;
+        statisticsCompleted += 4;
+        continue;
+      }
+    }
     const sourcePage = "https://www.cba.net.cn/wcbaqyzhsj/index.jhtml?competitionId=56&seasonId=2286&playerId=" + encodeURIComponent(playerId);
     const requests = [{key:"player_header",params:{seasonId:SEASON_ID,playerId},label:"player_header_"+playerId}];
     if (verifiedPhaseId) {
