@@ -298,7 +298,7 @@ export default {async fetch(req,env){
     const player=await first(env.DB,"SELECT p.id,p.name_zh,p.nationality,p.name_latin FROM players p JOIN player_external_ids e ON e.player_id=p.id AND e.source='wcba' WHERE p.id=? AND p.identity_status='active'",[id]);
     if(!player||player.name_zh!==expected)return withCors(json({error:"球员不存在，或中文名已被其他操作修改，请刷新名单"},409),req,env);
     if(/中国|china|chinese|香港|hong\s*kong|澳门|澳門|macao|macau|台湾|臺灣|taiwan|chinese taipei/i.test(player.nationality||""))return withCors(json({error:"中国籍（含港澳台）球员不适用外援姓名规则"},400),req,env);
-    if(prepareForeignNameForTransliteration(player.name_latin).status!=="ready")return withCors(json({error:"英文姓名结构不明确，不能自动整理"},400),req,env);
+    // This is an administrator-confirmed manual edit; do not block saving just because the Latin source name has an unusual structure.
     const result=await env.DB.prepare("UPDATE players SET name=?,name_zh=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND name_zh=?").bind(zh,zh,id,expected).run();
     if(!result.meta?.changes)return withCors(json({error:"保存冲突，请刷新名单后重试"},409),req,env);
     return withCors(json({ok:true}),req,env)
