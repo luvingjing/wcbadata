@@ -313,7 +313,16 @@ export async function collectWcbaSeason(db) {
 
   // Keep the run open while player detail batches are pending.
   const successfulSnapshots = snapshotsSaved + duplicates;
-  const status = successfulSnapshots === 0 ? "failed" : errors > 0 ? "partial" : (playerIds.length ? "running" : "completed");
+  // A run is not complete merely because raw responses were saved. It must
+  // have discovered both player IDs (for the follow-up player batches) and
+  // schedule fixtures (for match-detail collection). Preserve "partial" so
+  // the player-batch finalizer cannot later upgrade an incomplete run.
+  const collectionIncomplete = playerIds.length === 0 || scheduleResults.length === 0;
+  const status = successfulSnapshots === 0
+    ? "failed"
+    : (errors > 0 || collectionIncomplete)
+      ? "partial"
+      : "running";
   await db.prepare("UPDATE sync_runs SET status=?,records_read=?,records_written=?,message=?,finished_at=CURRENT_TIMESTAMP WHERE id=?")
     .bind(status,recordsDetected,snapshotsSaved,JSON.stringify({results,duplicates,phaseId,currentRound,scheduleRounds:rounds.length,playerIds}).slice(0,4000),runId).run();
   return {season,runId,status,recordsDetected,snapshotsSaved,duplicates,errors,phaseId,currentRound,
