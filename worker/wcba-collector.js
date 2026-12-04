@@ -498,8 +498,8 @@ export async function collectWcbaSeason(db, { deferMatchDetails = false } = {}) 
     : (errors > 0 || collectionIncomplete)
       ? "partial"
       : "running";
-  await db.prepare("UPDATE sync_runs SET status=?,records_read=?,records_written=?,message=?,finished_at=CURRENT_TIMESTAMP WHERE id=?")
-    .bind(status,recordsDetected,snapshotsSaved,JSON.stringify({results,duplicates,phaseId,currentRound,scheduleRounds:rounds.length,playerIds}).slice(0,4000),runId).run();
+  await db.prepare("UPDATE sync_runs SET status=?,records_read=?,records_written=?,message=?,finished_at=CASE WHEN ?='running' THEN NULL ELSE CURRENT_TIMESTAMP END WHERE id=?")
+    .bind(status,recordsDetected,snapshotsSaved,JSON.stringify({results,duplicates,phaseId,currentRound,scheduleRounds:rounds.length,playerIds}).slice(0,4000),status,runId).run();
   return {season,runId,status,recordsDetected,snapshotsSaved,duplicates,errors,requestsPaused,phaseId,currentRound,
     scheduleRoundsCollected:rounds.length,
     matchesFound:scheduleResults.length,
