@@ -1,4 +1,4 @@
-import { normalizeRomanizedName } from "./name-normalizer.js";
+import { normalizeRomanizedName, normalizeForeignChineseName } from "./name-normalizer.js";
 import { normalizePosition } from "./position-normalizer.js";
 import { probeWcbaEndpoint } from "./wcba-source.js";
 
@@ -15,10 +15,11 @@ async function upsertWcbaPlayerProfile(db, payload, seasonId = SEASON_ID, season
   const externalId = String(info.playerId);
   await db.prepare("INSERT INTO seasons(name,competition_id,official_season_id,is_current) VALUES(?,?,?,?) ON CONFLICT(competition_id,official_season_id) DO UPDATE SET name=excluded.name").bind(seasonName,"56",String(seasonId),String(seasonId)===SEASON_ID?1:0).run();
   const rawPlayerName = String(info.playerName).trim();
-  const nameZh = /[\u3400-\u9fff]/.test(rawPlayerName) ? rawPlayerName : "";
+  const rawNameZh = /[\u3400-\u9fff]/.test(rawPlayerName) ? rawPlayerName : "";
   const latinRaw = String(info.playerNameEn || "").trim();
   const countryName = String(info.countryName || "").trim();
-  const isChinesePlayer = /中国|china|chinese/i.test(countryName) || (!countryName && !!nameZh);
+  const isChinesePlayer = /中国|china|chinese|香港|澳门|澳門|台湾|臺灣|hong\s*kong|macao|macau|taiwan/i.test(countryName) || (!countryName && !!rawNameZh);
+  const nameZh = isChinesePlayer ? rawNameZh : normalizeForeignChineseName(rawNameZh);
   const latin = normalizeRomanizedName(latinRaw || nameZh, isChinesePlayer) || null;
   const position = normalizePosition(info.position);
   const height = Number(info.height), weight = Number(info.weight);
@@ -63,10 +64,11 @@ export async function backfillWcbaPlayerProfiles(db, limit = 200) {
   for (const p of existingNames.results || []) {
     const isChinesePlayer = /中国|china|chinese/i.test(String(p.nationality || "")) || (!p.nationality && !!p.name_zh);
     const latin = normalizeRomanizedName(p.name_latin || p.name_zh, isChinesePlayer);
-    const display = p.name_zh || latin;
+    const normalizedNameZh = isChinesePlayer ? p.name_zh : normalizeForeignChineseName(p.name_zh);
+    const display = normalizedNameZh || latin;
     const position = normalizePosition(p.position);
-    if (latin !== p.name_latin || (display && display !== p.name) || (position && position !== p.position)) {
-      await db.prepare("UPDATE players SET name_latin=?,name=?,position=COALESCE(?,position),updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(latin,display,position,p.id).run();
+    if (latin !== p.name_latin || normalizedNameZh !== p.name_zh || (display && display !== p.name) || (position && position !== p.position)) {
+      await db.prepare("UPDATE players SET name_latin=?,name_zh=?,name=?,position=COALESCE(?,position),updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(latin,normalizedNameZh,display,position,p.id).run();
       namesNormalized++;
     }
   }
