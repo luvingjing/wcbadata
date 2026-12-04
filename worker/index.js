@@ -173,7 +173,7 @@ export default {async fetch(req,env){
     }catch(e){return withCors(json({error:"官方赛季列表发现失败",message:str(e?.message||e,800)},502),req,env)}
    }
    if(u.pathname==="/api/admin/tasks"&&req.method==="GET"){
-    const runs=await all(env.DB,"SELECT r.id,r.source_name,r.season_id,r.status,r.records_read,r.records_written,r.message,r.started_at,r.finished_at,t.official_season_id,t.season_name,t.phase_id,t.next_offset,t.total_players,t.last_error FROM sync_runs r LEFT JOIN wcba_collection_tasks t ON t.run_id=r.id ORDER BY r.id DESC LIMIT 100");
+    const runs=await all(env.DB,"SELECT r.id,r.source_name,r.season_id,COALESCE(t.status,r.status) AS status,r.records_read,r.records_written,r.message,r.started_at,r.finished_at,t.official_season_id,t.season_name,t.phase_id,t.next_offset,t.total_players,t.last_error FROM sync_runs r LEFT JOIN wcba_collection_tasks t ON t.run_id=r.id ORDER BY r.id DESC LIMIT 100");
     const jobs=await all(env.DB,"SELECT id,job_type,season_id,status,processed,errors,message,started_at,finished_at FROM import_jobs ORDER BY id DESC LIMIT 100");
     return withCors(json({runs:runs.data,jobs:jobs.data}),req,env)
    }
