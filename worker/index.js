@@ -456,6 +456,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
      }
     }
     try{await first(env.DB,"SELECT task_type FROM wcba_collection_tasks LIMIT 1")}catch(e){return withCors(json({error:"独立采集任务需要先应用数据库迁移 0015",migrationRequired:true},503),req,env)}
+    if(!["season_discovery","season_full"].includes(source.task_type)||source.status!=="completed")return withCors(json({error:"来源任务必须是已完成的赛季发现任务"},409),req,env);
     const active=await first(env.DB,"SELECT run_id FROM wcba_collection_tasks WHERE season_id=? AND task_type=? AND status IN ('queued','running','paused') LIMIT 1",[source.season_id,taskType]);
     if(active)return withCors(json({error:"该赛季已有同类型未结束任务",run_id:active.run_id},409),req,env);
     const run=await env.DB.prepare("INSERT INTO sync_runs(source_name,season_id,status,message) VALUES(?,?,'running',?)").bind("WCBA independent: "+taskType,source.season_id,"独立采集任务，来源发现任务 #"+sourceRunId).run();
@@ -522,7 +523,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
      if(active)return withCors(json({error:"该赛季已有未结束的采集任务",run_id:active.id},409),req,env);
      const result=await collectWcbaSeason(env.DB,{seasonId,seasonName:selectedSeason.name,requestId});
      if(result.runId){
-      const taskStatus=result.playerIds?.length?(result.requestsPaused?"paused":"completed"):"failed";
+      const taskStatus=result.playerIds?.length&&!result.requestsPaused?"completed":"failed";
       await env.DB.prepare("INSERT INTO wcba_collection_tasks(run_id,season_id,official_season_id,season_name,phase_id,player_ids_json,next_offset,total_players,status,last_error) VALUES(?,?,?,?,?,?,0,?,?,?)")
        .bind(result.runId,selectedSeason.id,seasonId,selectedSeason.name,String(result.phaseId||""),JSON.stringify(result.playerIds||[]),Number(result.playerIds?.length||0),taskStatus,result.errors>0?JSON.stringify((result.results||[]).filter(x=>!x.ok)).slice(0,3000):null).run();
       try{await env.DB.prepare("UPDATE wcba_collection_tasks SET task_type='season_discovery',progress_done=total_players,progress_total=total_players,cursor_json=? WHERE run_id=?").bind(JSON.stringify({player_ids_discovered:result.playerIds?.length||0}),result.runId).run()}catch(e){if(!/no such column/i.test(String(e?.message||e)))throw e}
