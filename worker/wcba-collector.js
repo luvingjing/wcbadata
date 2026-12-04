@@ -530,7 +530,7 @@ async function upsertWcbaPlayerSeasonStats(db, externalPlayerId, payload, phaseI
  * Process a bounded player batch in its own Pages Function invocation.
  * Successful snapshots are reused; failed/missing requests are retried.
  */
-export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId, batchSize = 5, phaseId = "" }) {
+export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId, batchSize = 5, phaseId = "", deferRunFinalization = false }) {
   if (!Array.isArray(playerIds) || !playerIds.length) throw new Error("player_ids 必须是非空数组");
   // 球员基本资料接口 player_header 不依赖 phaseId；缺少 phaseId 时仍完成资料采集，
   // 仅跳过依赖赛段的统计接口，避免赛程参数问题阻断球员档案。
@@ -622,9 +622,9 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
   const nextOffset = requestsPaused ? offset : offset + batch.length;
   const done = !requestsPaused && nextOffset >= ids.length;
   const priorRun = await db.prepare("SELECT status FROM sync_runs WHERE id=?").bind(Number(runId)).first();
-  const finalStatus = requestsPaused ? "partial" : done ? (errors > 0 || priorRun?.status === "partial" ? "partial" : "completed") : "running";
+  const finalStatus = requestsPaused ? "partial" : done && !deferRunFinalization ? (errors > 0 || priorRun?.status === "partial" ? "partial" : "completed") : priorRun?.status === "partial" ? "partial" : "running";
   await db.prepare("UPDATE sync_runs SET records_read=COALESCE(records_read,0)+?,records_written=COALESCE(records_written,0)+?,message=?,status=?,finished_at=CASE WHEN ?=1 THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?")
-    .bind(recordsDetected,snapshotsSaved,JSON.stringify({playerBatch:{offset,nextOffset,total:ids.length,errors}}).slice(0,4000),finalStatus,done?1:0,Number(runId)).run();
+    .bind(recordsDetected,snapshotsSaved,JSON.stringify({playerBatch:{offset,nextOffset,total:ids.length,errors,deferRunFinalization}}).slice(0,4000),finalStatus,done&&!deferRunFinalization?1:0,Number(runId)).run();
   return {runId:Number(runId),offset,nextOffset,total:ids.length,batchSize:batch.length,done,status:finalStatus,requestsPaused,snapshotsSaved,reused,recordsDetected,profilesCompleted,profilesUpserted,statisticsCompleted,statsRowsWritten,statisticsSkipped:!verifiedPhaseId,errors,results};
 }
 
