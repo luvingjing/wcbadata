@@ -10,6 +10,7 @@ let totalCount = 0;
 let hasMore = false;
 let loading = false;
 let requestToken = 0;
+let teamOptionsToken = 0;
 const PAGE_SIZE = 10;
 const MAX_PLAYERS = 9999;
 const initialQuery = new URLSearchParams(location.search).get("q") || "";
@@ -24,7 +25,8 @@ function renderPlayers(rows) {
     const name = p.name_zh || p.name || "姓名待补";
     const secondary = p.name_latin || (p.name_zh ? "英文名待补" : "罗马字母姓名待补");
     const team = p.team || "球队待补";
-    return '<a class="player-card player-card-link" href="/player.html?id=' + encodeURIComponent(p.official_player_id) + '"><div class="avatar"><span>' + escapeHtml(name.slice(0,1)) + '</span>' + (photo ? '<img src="' + escapeHtml(photo) + '" alt="' + escapeHtml(name) + '" loading="lazy" onerror="this.remove()">' : "") + '</div><div><strong>' + escapeHtml(name) + '</strong><small>' + escapeHtml(secondary) + ' · ' + escapeHtml(team) + ' · ' + (p.jersey_number ? "#" + escapeHtml(p.jersey_number) + " · " : "") + escapeHtml(p.position || "位置待补") + '</small></div></a>';
+    const physical = [p.height_cm ? p.height_cm + "cm" : "", p.weight_kg ? p.weight_kg + "kg" : ""].filter(Boolean).join(" / ");
+    return '<a class="player-card player-card-link" href="/player.html?id=' + encodeURIComponent(p.official_player_id) + '"><div class="avatar"><span>' + escapeHtml(name.slice(0,1)) + '</span>' + (photo ? '<img src="' + escapeHtml(photo) + '" alt="' + escapeHtml(name) + '" loading="lazy" onerror="this.remove()">' : "") + '</div><div><strong>' + escapeHtml(name) + '</strong><small>' + escapeHtml(secondary) + ' · ' + escapeHtml(team) + ' · ' + (p.jersey_number ? "#" + escapeHtml(p.jersey_number) + " · " : "") + escapeHtml(p.position || "位置待补") + (physical ? " · " + escapeHtml(physical) : "") + '</small></div></a>';
   }).join("");
   if (cards) $("playerList").insertAdjacentHTML("beforeend", cards);
 }
@@ -43,9 +45,12 @@ async function loadPlayers(reset = false) {
   } else if (loading || !hasMore || offset >= MAX_PLAYERS) return;
   const token = requestToken;
   const q = encodeURIComponent($("playerSearch").value.trim());
+    const teamId = encodeURIComponent($("teamFilter").value);
+    const position = encodeURIComponent($("positionFilter").value);
+    const sort = encodeURIComponent($("playerSort").value);
   loading = true;
   try {
-    const result = await api('/api/players?seasonId=' + encodeURIComponent(seasonId) + '&q=' + q + '&limit=' + PAGE_SIZE + '&offset=' + offset);
+    const result = await api('/api/players?seasonId=' + encodeURIComponent(seasonId) + '&q=' + q + '&teamId=' + teamId + '&position=' + position + '&sort=' + sort + '&limit=' + PAGE_SIZE + '&offset=' + offset);
     if (token !== requestToken) return;
     const rows = (result?.data || []).slice(0, MAX_PLAYERS - offset);
     totalCount = Number(result?.totalCount ?? 0);
@@ -71,6 +76,19 @@ function maybeLoadMore() {
   }
 }
 
+async function loadTeamOptions() {
+  const token = ++teamOptionsToken;
+  const select = $("teamFilter");
+  const selected = select.value;
+  try {
+    const result = await api("/api/teams?seasonId=" + encodeURIComponent(seasonId));
+    if (token !== teamOptionsToken) return;
+    const teams = result?.data || [];
+    select.innerHTML = '<option value="">全部球队</option>' + teams.map(t => '<option value="' + escapeHtml(t.id) + '">' + escapeHtml(t.name) + '</option>').join("");
+    if (teams.some(t => String(t.id) === selected)) select.value = selected;
+  } catch { select.innerHTML = '<option value="">全部球队</option>'; }
+}
+
 async function init() {
   try {
     const result = await api("/api/seasons");
@@ -84,6 +102,7 @@ async function init() {
     }
     seasonId = String(active.id);
     $("seasonSelect").value = seasonId;
+    await loadTeamOptions();
     await loadPlayers(true);
   } catch {
     $("directoryCount").textContent = "API 暂不可用";
@@ -92,8 +111,12 @@ async function init() {
 }
 $("seasonSelect").addEventListener("change", async event => {
   seasonId = event.target.value;
+  await loadTeamOptions();
   await loadPlayers(true);
 });
+$("teamFilter").addEventListener("change", () => loadPlayers(true));
+$("positionFilter").addEventListener("change", () => loadPlayers(true));
+$("playerSort").addEventListener("change", () => loadPlayers(true));
 $("playerSearch").addEventListener("input", () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => loadPlayers(true), 180);
