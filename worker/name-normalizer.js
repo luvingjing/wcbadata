@@ -59,10 +59,10 @@ export function normalizeRomanizedName(value, isChineseName = false) {
 export function prepareForeignChineseNameCleanup(latinName, chineseName) {
   const parsed = prepareForeignNameForTransliteration(latinName);
   const original = String(chineseName ?? "").normalize("NFKC").trim();
-  if (parsed.status !== "ready" || !/[\\u3400-\\u9fff]/u.test(original)) {
+  if (parsed.status !== "ready" || !/[\u3400-\u9fff]/u.test(original)) {
     return { status: "review", original, suggested: "", reason: parsed.reason || "中文译名为空或不含汉字" };
   }
-  const parts = original.split(/[\\s\\u00b7\\u0387\\u2022\\u2027\\u30fb\\u3001.。/／\\\\|｜_＿—–-]+/u).filter(Boolean);
+  const parts = original.split(/[\s\u00b7\u0387\u2022\u2027\u30fb\u3001.。/／\\\\|｜_＿—–-]+/u).filter(Boolean);
   if (parts.length < 2) {
     return { status: "review", original, suggested: "", reason: "中文译名没有明确分段，不能安全推断中间名位置" };
   }
