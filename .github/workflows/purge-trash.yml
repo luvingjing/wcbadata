@@ -14,6 +14,6 @@ jobs:
         run: |
           test -n "$SITE_URL"
           test -n "$PURGE_TOKEN"
-          curl --fail-with-body --silent --show-error -X POST \\
-            -H "Authorization: Bearer $PURGE_TOKEN" \\
+          curl --fail-with-body --silent --show-error -X POST \
+            -H "Authorization: Bearer $PURGE_TOKEN" \
             "$SITE_URL/api/internal/trash/purge"
