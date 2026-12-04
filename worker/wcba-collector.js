@@ -1,6 +1,6 @@
 import { normalizeRomanizedName } from "./name-normalizer.js";
 import { normalizePosition } from "./position-normalizer.js";
-import { probeWcbaEndpoint } from "./wcba-source.js";
+import { WCBA_ENDPOINTS, probeWcbaEndpoint } from "./wcba-source.js";
 
 const SEASON_ID = "2286";
 const COMPETITION_ID = "56";
@@ -259,7 +259,7 @@ async function persistWcbaMatchDetails(db, seasonId, phaseId, game, scoresPayloa
   return { matchId:match.id, periodsWritten:Math.max(homePeriods.length,awayPeriods.length), teamStatsWritten, scoreProcessEvents:scoreProcess.length, scoreEventsWritten };
 }
 
-export async function collectWcbaSeason(db) {
+export async function collectWcbaSeason(db, { deferMatchDetails = false } = {}) {
   const season = {name:"2026-2027",competition_id:COMPETITION_ID,official_season_id:SEASON_ID};
   await db.prepare("INSERT INTO seasons(name,competition_id,official_season_id,is_current) VALUES(?,?,?,1) ON CONFLICT(competition_id,official_season_id) DO UPDATE SET name=excluded.name,is_current=1")
     .bind(season.name,season.competition_id,season.official_season_id).run();
@@ -273,11 +273,33 @@ export async function collectWcbaSeason(db) {
   async function capture(label,key,sourcePage,params={}) {
     const p = {...params};
     if (!["match_scores","match_team_data","match_score_process"].includes(key) && p.seasonId === undefined) p.seasonId=SEASON_ID;
+    const requestJson = JSON.stringify(p);
+    const endpointPath = WCBA_ENDPOINTS[key]?.path;
+    // match_lastly is intentionally requested from two different official pages;
+    // its Referer context may change the response, so never reuse across those calls.
+    if (endpointPath && key !== "match_lastly") {
+      const prior = await db.prepare("SELECT id,endpoint,raw_json FROM raw_api_snapshots WHERE endpoint LIKE ? AND request_params=? AND parse_status='captured' AND fetched_at>=datetime('now','-20 minutes') ORDER BY id DESC LIMIT 1")
+        .bind("%"+endpointPath+"%",requestJson).first();
+      if (prior) {
+        try {
+          const data = JSON.parse(prior.raw_json);
+          const count = countArrays(data);
+          recordsDetected += count;
+          duplicates++;
+          const item = {label,key,ok:true,httpStatus:200,apiStatus:data?.status,recordsDetected:count,snapshotId:prior.id,duplicate:true,reused:true};
+          results.push(item);
+          return {ok:true,httpStatus:200,jsonValid:true,data,endpoint:prior.endpoint,snapshotId:prior.id,count,reused:true};
+        } catch (e) {
+          results.push({label,key,ok:false,error:"已保存快照无法解析："+String(e?.message||e).slice(0,240)});
+          errors++;
+          return null;
+        }
+      }
+    }
     const result = await probeWcbaEndpoint({key,params:p,sourcePage,db});
     const raw = result.jsonValid ? JSON.stringify(result.data) : JSON.stringify({nonJsonResponse:result.rawBody.slice(0,100000)});
     if (raw.length > 900000) throw new Error("响应超过 D1 单条安全存储限制，未保存");
     const digest = await sha256(raw);
-    const requestJson = JSON.stringify(p);
     const existing = await db.prepare("SELECT id FROM raw_api_snapshots WHERE endpoint=? AND request_params=? AND response_sha256=? LIMIT 1")
       .bind(result.endpoint,requestJson,digest).first();
     let snapshotId = existing?.id ?? null;
@@ -443,8 +465,9 @@ export async function collectWcbaSeason(db) {
   await safeCapture("team_rank_extra","team_rank_extra",RANK_PAGE,{});
   await safeCapture("home_rank","team_rank_home",RANK_PAGE,{competitionId:COMPETITION_ID});
 
-  // 7. 比赛详情：遍历赛程中所有具有真实比赛 ID 的比赛，不再只采集前三场。
-  for (const game of scheduleResults) {
+  // Match detail requests are deferred to their own short, resumable task steps.
+  // This keeps season initialization from making three extra requests per fixture.
+  if (!deferMatchDetails) for (const game of scheduleResults) {
     if (requestsPaused) break;
     const matchId = game.matchId ?? game.id;
     const gameId = game.gameId;
@@ -477,13 +500,14 @@ export async function collectWcbaSeason(db) {
     : (errors > 0 || collectionIncomplete)
       ? "partial"
       : "running";
-  await db.prepare("UPDATE sync_runs SET status=?,records_read=?,records_written=?,message=?,finished_at=CURRENT_TIMESTAMP WHERE id=?")
-    .bind(status,recordsDetected,snapshotsSaved,JSON.stringify({results,duplicates,phaseId,currentRound,scheduleRounds:rounds.length,playerIds}).slice(0,4000),runId).run();
+  await db.prepare("UPDATE sync_runs SET status=?,records_read=?,records_written=?,message=?,finished_at=CASE WHEN ?='running' THEN NULL ELSE CURRENT_TIMESTAMP END WHERE id=?")
+    .bind(status,recordsDetected,snapshotsSaved,JSON.stringify({results,duplicates,phaseId,currentRound,scheduleRounds:rounds.length,playerIds}).slice(0,4000),status,runId).run();
   return {season,runId,status,recordsDetected,snapshotsSaved,duplicates,errors,requestsPaused,phaseId,currentRound,
     scheduleRoundsCollected:rounds.length,
     matchesFound:scheduleResults.length,
     playerIdsCollected:playerIds.length,
     playerIds,
+    scheduleGames:scheduleResults,
     results};
 }
 
@@ -528,7 +552,7 @@ async function upsertWcbaPlayerSeasonStats(db, externalPlayerId, payload, phaseI
  * Process a bounded player batch in its own Pages Function invocation.
  * Successful snapshots are reused; failed/missing requests are retried.
  */
-export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId, batchSize = 5, phaseId = "" }) {
+export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId, batchSize = 5, phaseId = "", deferRunFinalization = false, snapshotSince = null }) {
   if (!Array.isArray(playerIds) || !playerIds.length) throw new Error("player_ids 必须是非空数组");
   // 球员基本资料接口 player_header 不依赖 phaseId；缺少 phaseId 时仍完成资料采集，
   // 仅跳过依赖赛段的统计接口，避免赛程参数问题阻断球员档案。
@@ -558,8 +582,8 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
       try {
         const requestJson = JSON.stringify(req.params);
         const pathLike = req.key === "player_header" ? "%/cbamatch/player/playerheader%" : "%/cbamatch/player/playerstatistics%";
-        const prior = await db.prepare("SELECT id,parse_status,raw_json FROM raw_api_snapshots WHERE endpoint LIKE ? AND request_params=? ORDER BY id DESC LIMIT 1")
-          .bind(pathLike, requestJson).first();
+        const prior = await db.prepare("SELECT id,parse_status,raw_json FROM raw_api_snapshots WHERE endpoint LIKE ? AND request_params=? AND parse_status='captured' AND fetched_at>=COALESCE(?,datetime('now','-20 minutes')) ORDER BY id DESC LIMIT 1")
+          .bind(pathLike, requestJson, snapshotSince).first();
         if (prior?.parse_status === "captured") {
           reused++;
           if (req.key === "player_header") {
@@ -620,8 +644,54 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
   const nextOffset = requestsPaused ? offset : offset + batch.length;
   const done = !requestsPaused && nextOffset >= ids.length;
   const priorRun = await db.prepare("SELECT status FROM sync_runs WHERE id=?").bind(Number(runId)).first();
-  const finalStatus = requestsPaused ? "partial" : done ? (errors > 0 || priorRun?.status === "partial" ? "partial" : "completed") : "running";
+  const finalStatus = requestsPaused ? "partial" : done && !deferRunFinalization ? (errors > 0 || priorRun?.status === "partial" ? "partial" : "completed") : priorRun?.status === "partial" ? "partial" : "running";
   await db.prepare("UPDATE sync_runs SET records_read=COALESCE(records_read,0)+?,records_written=COALESCE(records_written,0)+?,message=?,status=?,finished_at=CASE WHEN ?=1 THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?")
-    .bind(recordsDetected,snapshotsSaved,JSON.stringify({playerBatch:{offset,nextOffset,total:ids.length,errors}}).slice(0,4000),finalStatus,done?1:0,Number(runId)).run();
+    .bind(recordsDetected,snapshotsSaved,JSON.stringify({playerBatch:{offset,nextOffset,total:ids.length,errors,deferRunFinalization}}).slice(0,4000),finalStatus,done&&!deferRunFinalization?1:0,Number(runId)).run();
   return {runId:Number(runId),offset,nextOffset,total:ids.length,batchSize:batch.length,done,status:finalStatus,requestsPaused,snapshotsSaved,reused,recordsDetected,profilesCompleted,profilesUpserted,statisticsCompleted,statsRowsWritten,statisticsSkipped:!verifiedPhaseId,errors,results};
+}
+
+/** Collect exactly one scheduled match per invocation. */
+export async function collectWcbaMatchStep(db, { game, phaseId = "", snapshotSince = null }) {
+  if (!game || typeof game !== "object") throw new Error("缺少比赛记录");
+  const matchId=game.matchId ?? game.id, gameId=game.gameId;
+  if (matchId===undefined || gameId===undefined) throw new Error("赛程缺少 matchId/gameId");
+  const page="https://www.cba.net.cn/wcbascsgqdsj/index.jhtml?gameId="+encodeURIComponent(gameId)+"&matchId="+encodeURIComponent(matchId)+"&seasonId=2286&competitionId=56";
+  const specs=[
+    ["match_scores",{matchId:String(matchId),gameId:String(gameId)}],
+    ["match_team_data",{gameId:String(gameId)}],
+    ["match_score_process",{gameId:String(gameId)}]
+  ];
+  const payloads={},diagnostics=[];
+  let snapshotsSaved=0,reused=0,errors=0;
+  for(const [key,params] of specs){
+    const pathMap={match_scores:"%/cbamatch/games/matchinfoscores%",match_team_data:"%/cbamatch/games/team/teamdata%",match_score_process:"%/cbamatch/games/team/scoreprocess%"};
+    const requestJson=JSON.stringify(params);
+    const prior=await db.prepare("SELECT id,raw_json FROM raw_api_snapshots WHERE endpoint LIKE ? AND request_params=? AND parse_status='captured' AND fetched_at>=COALESCE(?,datetime('now','-20 minutes')) ORDER BY id DESC LIMIT 1").bind(pathMap[key],requestJson,snapshotSince).first();
+    if(prior){
+      try{payloads[key]=JSON.parse(prior.raw_json);reused++;diagnostics.push({key,ok:true,reused:true,snapshotId:prior.id});continue;}
+      catch(e){diagnostics.push({key,ok:false,error:"已保存快照无法解析："+String(e?.message||e).slice(0,200)});errors++;continue;}
+    }
+    const result=await probeWcbaEndpoint({key,params,sourcePage:page,db});
+    const raw=result.jsonValid?JSON.stringify(result.data):JSON.stringify({nonJsonResponse:String(result.rawBody||"").slice(0,100000)});
+    if(raw.length>900000)throw new Error(key+" 响应超过 D1 单条安全存储限制");
+    const digest=await sha256(raw);
+    const duplicate=await db.prepare("SELECT id FROM raw_api_snapshots WHERE endpoint=? AND request_params=? AND response_sha256=? LIMIT 1").bind(result.endpoint,requestJson,digest).first();
+    let snapshotId=duplicate?.id??null;
+    if(duplicate)reused++;
+    else{
+      const ins=await db.prepare("INSERT INTO raw_api_snapshots(endpoint,request_params,object_key,response_sha256,parse_status,parse_message,raw_json) VALUES(?,?,?,?,?,?,?)")
+        .bind(result.endpoint,requestJson,"d1-json:match_"+String(gameId)+"_"+key,digest,result.ok?"captured":"http_error",result.ok?"WCBA 原始响应已保存":"HTTP "+result.httpStatus,raw).run();
+      snapshotId=ins.meta?.last_row_id;snapshotsSaved++;
+    }
+    if(result.ok)payloads[key]=result.data;
+    else{errors++;diagnostics.push({key,ok:false,httpStatus:result.httpStatus,error:"接口未成功；HTTP "+result.httpStatus+"；业务状态="+String(result.data?.status)});}
+    if(result.ok)diagnostics.push({key,ok:true,snapshotId});
+  }
+  const season=await db.prepare("SELECT id FROM seasons WHERE competition_id='56' AND official_season_id=?").bind(SEASON_ID).first();
+  if(!season)throw new Error("WCBA 赛季尚未初始化");
+  if(payloads.match_scores){
+    try{await persistWcbaMatchDetails(db,season.id,String(phaseId||""),game,payloads.match_scores,payloads.match_team_data||null,payloads.match_score_process||null);}
+    catch(e){errors++;diagnostics.push({key:"normalize",ok:false,error:String(e?.message||e).slice(0,300)});}
+  }
+  return {ok:errors===0,matchId:String(matchId),gameId:String(gameId),snapshotsSaved,reused,errors,results:diagnostics};
 }
