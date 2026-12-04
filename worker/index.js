@@ -275,6 +275,13 @@ export default {async fetch(req,env){
       ORDER BY p.name LIMIT 100`);
     return withCors(json({data:rows.data.map(p=>({...p,transliteration:prepareForeignNameForTransliteration(p.name_latin),reviewStatus:"待管理员填写中文译名"}))}),req,env)
    }
+   if(u.pathname==="/api/admin/players/foreign-name-review/save"&&req.method==="POST"){
+    const b=await req.json().catch(()=>({})),id=Number(b.id),zh=str(b.name_zh,120);
+    if(!Number.isSafeInteger(id)||id<=0||!zh||!/[\\u3400-\\u9fff]/u.test(zh))return withCors(json({error:"球员 ID 和有效中文译名必填"},400),req,env);
+    const result=await env.DB.prepare("UPDATE players SET name=?,name_zh=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND COALESCE(TRIM(name_zh),'')='' AND EXISTS(SELECT 1 FROM player_external_ids e WHERE e.player_id=players.id AND e.source='wcba')").bind(zh,zh,id).run();
+    if(!result.meta?.changes)return withCors(json({error:"球员不存在、已有中文名或不属于 WCBA"},409),req,env);
+    return withCors(json({ok:true}),req,env)
+   }
    if(u.pathname==="/api/admin/players/incomplete"&&req.method==="GET"){const rows=await all(env.DB,"SELECT id,name,name_zh,name_latin,birthday,position,official_player_id FROM players WHERE identity_status='active' AND (COALESCE(name_latin,'')='' OR (COALESCE(name_zh,'')='' AND lower(COALESCE(nationality,'')) IN ('中国','中国籍','china','chinese'))) ORDER BY name LIMIT 300");return withCors(json({data:rows.data}),req,env)}
    if(u.pathname==="/api/admin/players/scan"&&req.method==="POST"){
     const candidates=await all(env.DB,`SELECT a.id a_id,b.id b_id,
