@@ -196,6 +196,12 @@ export default {async fetch(req,env){
     const updated=await first(env.DB,"SELECT run_id,season_id,official_season_id,season_name,phase_id,player_ids_json,next_offset,total_players,status,last_error FROM wcba_collection_tasks WHERE run_id=?",[runId]);
     return withCors(json({ok:true,task:{...updated,player_ids:JSON.parse(updated.player_ids_json||"[]")}}),req,env)
    }
+   if(u.pathname==="/api/admin/quality/repair"&&req.method==="POST"){
+    const body=await req.json().catch(()=>({}));
+    if(body.type!=="player_official_id_from_mapping")return withCors(json({error:"不支持的自动修复类型；仅允许从 WCBA 官方 ID 映射表回填"},400),req,env);
+    const result=await env.DB.prepare("UPDATE players SET official_player_id=(SELECT e.external_id FROM player_external_ids e WHERE e.player_id=players.id AND e.source='wcba' ORDER BY e.id LIMIT 1),updated_at=CURRENT_TIMESTAMP WHERE COALESCE(official_player_id,'')='' AND EXISTS(SELECT 1 FROM player_external_ids e WHERE e.player_id=players.id AND e.source='wcba')").run();
+    return withCors(json({ok:true,type:body.type,updated:Number(result.meta?.changes||0),message:"仅从已有 WCBA 官方 ID 映射回填，没有推断或修改球员姓名、位置。"}),req,env)
+   }
    if(u.pathname==="/api/admin/quality"&&req.method==="GET"){
     const checks=[
      ["球员缺少官方 ID","SELECT id,name FROM players WHERE COALESCE(official_player_id,'')='' LIMIT 200"],
