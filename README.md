@@ -52,8 +52,24 @@ D1 迁移文件必须按编号顺序全部应用，不能只执行初始化迁�
 13. `migrations/0013_admin_data_trash.sql`
 14. `migrations/0014_wcba_collection_tasks.sql`
 15. `migrations/0015_wcba_independent_collection_tasks.sql`
+16. `migrations/0016_wcba_scheduled_monitoring.sql`
 
 如果使用 Wrangler，先确认当前目录和 D1 数据库绑定正确，再对目标数据库执行迁移；本地与远程数据库需要分别确认迁移状态。迁移完成后访问 `/api/health`，检查 `ok`、`database` 和 `migrationsReady`。不要因为健康检查成功就推断所有业务数据已完成采集。
+
+迁移 `0016_wcba_scheduled_monitoring.sql` 新增定时监测运行记录和变化事件表，不修改现有业务表、球员字段或统计口径。应用前请先备份并确认目标为远程 `wcba-db`；迁移完成后，自动监测 API 才会启用。
+
+### GitHub Actions 自动监测
+
+仓库包含 `.github/workflows/wcba-monitor.yml`，默认每 6 小时运行一次，也支持 GitHub Actions 手动触发。它监测当前标记为 `is_current` 的 WCBA 赛季（若没有则取最新赛季），调用官方赛季发现流程，比较球员 ID、赛段和官方响应快照，并按变化情况及复核周期创建七类独立采集任务。任务按依赖顺序执行：球员资料先于球员统计，赛程先于比赛数据。单个任务失败或暂停不会自动改写其他任务的状态。
+
+首次启用需要配置同一个高强度随机令牌，令牌不得提交到仓库：
+
+1. 在 Cloudflare Pages 项目的 Functions 环境变量/Secrets 中新增 Secret：`MONITOR_TOKEN`。
+2. 在 GitHub 仓库 Settings → Secrets and variables → Actions → Secrets 中新增同名 Secret：`MONITOR_TOKEN`，值与 Cloudflare 完全一致。
+3. 在 GitHub 仓库 Settings → Secrets and variables → Actions → Variables 中新增变量 `WCBA_API_BASE_URL`，值为已部署的 Pages 站点根地址，例如 `https://你的项目.pages.dev`，不要在末尾添加路径。
+4. 确认 D1 已应用迁移 0016，然后在 GitHub Actions 手动运行 `WCBA scheduled monitoring` 验证首次执行。
+
+监测令牌只允许访问自动监测创建的任务启动/执行路由，不能用于普通管理员接口。监测历史可在后台「数据采集」页面查看。七类任务仍由各自采集器执行；后台任务列表保留启动、暂停、继续和失败重试控制。GitHub Actions 定时任务不可用时，管理员仍可在后台手动执行七类采集器。
 
 迁移 `0015_wcba_independent_collection_tasks.sql` 为独立采集器增加任务类型、游标、进度计数和请求级诊断字段；旧任务保留为 `season_full`，不删除历史任务或日志。采集日志包含请求编号、任务类别、接口地址和参数、HTTP/业务状态、响应长度与 SHA-256、快照引用、重试次数、耗时及异常堆栈。原始接口正文继续保存在 `raw_api_snapshots`，通过日志中的 `snapshot_id` 关联。旧版数据库在应用该迁移前，API 会回退到旧日志字段，避免迁移未执行时阻断现有采集。
 
