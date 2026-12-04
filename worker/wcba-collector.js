@@ -311,7 +311,7 @@ export async function collectWcbaSeason(db, { seasonId = SEASON_ID, seasonName =
     }
     const count = result.ok ? countArrays(result.data) : 0;
     recordsDetected += count;
-    const item = {label,key,ok:result.ok,httpStatus:result.httpStatus,apiStatus:result.data?.status,jsonValid:result.jsonValid,responseBytes:result.rawBody?.length||0,responseSha256:digest,endpoint:result.endpoint,requestParams:p,durationMs:Date.now()-requestStartedAt,recordsDetected:count,snapshotId,duplicate:!!existing};
+    const item = {label,key,ok:result.ok,httpStatus:result.httpStatus,apiStatus:result.data?.status,jsonValid:result.jsonValid,responseBytes:result.rawBody?.length||0,responseSha256:digest,attemptCount:result.attemptCount,endpoint:result.endpoint,requestParams:p,durationMs:Date.now()-requestStartedAt,recordsDetected:count,snapshotId,duplicate:!!existing};
     if (!result.ok) {
       errors++;
       item.error = "接口未成功；HTTP "+result.httpStatus+"；JSON="+result.jsonValid+
