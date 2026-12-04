@@ -21,9 +21,11 @@ export function prepareForeignNameForTransliteration(value) {
 }
 
 // Foreign players' Chinese transliterations use one consistent separator: U+00B7 MIDDLE DOT.
-export function normalizeForeignChineseName(value) {
+export function normalizeForeignChineseName(value, latinName = "") {
   const raw = String(value ?? "").normalize("NFKC").trim();
   if (!raw || !/[\u3400-\u9fff]/.test(raw)) return raw;
+  const cleanup = latinName ? prepareForeignChineseNameCleanup(latinName, raw) : null;
+  if (cleanup?.status === "ready") return cleanup.suggested;
   return raw
     .replace(/[\s\u00b7\u0387\u2022\u2027\u30fb\u3001\/／\\|｜_＿—–-]+/gu, "·")
     .replace(/·+/gu, "·")
