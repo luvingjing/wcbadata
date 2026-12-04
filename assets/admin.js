@@ -60,7 +60,6 @@ $("collectSeason").onclick=async()=>{
   const taskIdStable=taskId;
   let cursor=val(task,"nextOffset","next_offset"),total=val(task,"totalPlayers","total_players");
   while(cursor<total){
-   if(task.status==="paused"){msg("authStatus","请求保护已触发，进度已保存；稍后可再次点击续采。","error");return;}
    collectStage="球员详情 "+cursor+"/"+total;
    try{
     const result=await send({season_id:"2286",task_id:taskIdStable,action:task.status==="paused"?"resume":"step"});
@@ -68,12 +67,12 @@ $("collectSeason").onclick=async()=>{
    }catch(e){
     task=await waitForLease(taskIdStable,cursor,"nextOffset");
    }
+   if(task.status==="paused"){msg("authStatus","请求保护已触发，进度已保存；稍后可再次点击续采。","error");return;}
    cursor=val(task,"nextOffset","next_offset",cursor);
    out.textContent="采集任务："+taskIdStable+"\n球员详情："+cursor+"/"+total+"\n档案入库："+val(task,"profilesUpserted","profiles_upserted")+"\n统计完成："+val(task,"statisticsCompleted","statistics_completed")+"\n失败请求："+val(task,"errors","errors")+"\n状态："+task.status;
   }
   let matchCursor=val(task,"nextMatchOffset","next_match_offset"),matchTotal=val(task,"totalMatches","total_matches");
   while(matchCursor<matchTotal){
-   if(task.status==="paused"){msg("authStatus","官方接口保护已触发，比赛进度已保存；稍后可继续。","error");return;}
    collectStage="比赛详情 "+matchCursor+"/"+matchTotal;
    try{
     await send({season_id:"2286",task_id:taskIdStable,action:"match_step"});
@@ -81,6 +80,7 @@ $("collectSeason").onclick=async()=>{
    }catch(e){
     task=await waitForLease(taskIdStable,matchCursor,"nextMatchOffset");
    }
+   if(task.status==="paused"){msg("authStatus","官方接口保护已触发，比赛进度已保存；稍后可继续。","error");return;}
    matchCursor=val(task,"nextMatchOffset","next_match_offset",matchCursor);
    out.textContent="采集任务："+taskIdStable+"\n球员详情："+cursor+"/"+total+"\n比赛详情："+matchCursor+"/"+matchTotal+"\n档案入库："+val(task,"profilesUpserted","profiles_upserted")+"\n统计完成："+val(task,"statisticsCompleted","statistics_completed")+"\n比赛已处理："+val(task,"matchesCompleted","matches_completed")+"\n失败球员："+val(task,"failedPlayers","failed_players")+"\n失败比赛："+val(task,"failedMatches","failed_matches")+"\n失败请求："+val(task,"errors","errors")+"\n状态："+task.status;
   }
