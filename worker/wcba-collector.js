@@ -62,7 +62,7 @@ export async function backfillWcbaPlayerProfiles(db, limit = 200) {
   const existingNames = await db.prepare("SELECT p.id,p.name,p.name_zh,p.name_latin,p.nationality,p.position FROM players p WHERE EXISTS(SELECT 1 FROM player_external_ids e WHERE e.player_id=p.id AND e.source='wcba') AND (COALESCE(p.name_latin,'')<>'' OR COALESCE(p.name_zh,'')<>'')").all();
   let namesNormalized = 0;
   for (const p of existingNames.results || []) {
-    const isChinesePlayer = /中国|china|chinese/i.test(String(p.nationality || "")) || (!p.nationality && !!p.name_zh);
+    const isChinesePlayer = /中国|china|chinese|香港|澳门|澳門|台湾|臺灣|hong\s*kong|macao|macau|taiwan/i.test(String(p.nationality || "")) || (!p.nationality && !!p.name_zh);
     const latin = normalizeRomanizedName(p.name_latin || p.name_zh, isChinesePlayer);
     const normalizedNameZh = isChinesePlayer ? p.name_zh : normalizeForeignChineseName(p.name_zh, p.name_latin);
     const display = normalizedNameZh || latin;
