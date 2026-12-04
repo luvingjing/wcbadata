@@ -111,7 +111,7 @@ const extractScheduleGames = (payload) => {
   if (!groups.length) return [];
   return groups.flatMap(group =>
     group && typeof group === "object" && Array.isArray(group.games)
-      ? group.games
+      ? group.games.map(game => ({ ...game, _scheduleDate: group.date ?? null }))
       : [group]
   );
 };
@@ -177,6 +177,76 @@ async function upsertWcbaTeamStandings(db, payload, round) {
     }
   }
   return { rows: rowsWritten, roundKey };
+}
+
+// Persist a fixture and its match-detail payloads into the relational tables.
+// The official match page reads matchinfoscores.data.home/away (teamScore,
+// periods), teamdata.data as [home, away], and scoreprocess.data as leadScore
+// events. Keep complete team/event objects in JSON rather than guessing metric names.
+async function persistWcbaMatchDetails(db, seasonId, phaseId, game, scoresPayload, teamPayload, processPayload) {
+  if (scoresPayload?.status !== 0 || !scoresPayload?.data || typeof scoresPayload.data !== "object") {
+    throw new Error("matchinfoscores 缺少有效的 data 比赛详情对象");
+  }
+  const detail = scoresPayload.data;
+  const teamRows = Array.isArray(teamPayload?.data) ? teamPayload.data : [];
+  const homeStats = teamRows[0] && typeof teamRows[0] === "object" ? teamRows[0] : null;
+  const awayStats = teamRows[1] && typeof teamRows[1] === "object" ? teamRows[1] : null;
+  const home = detail.home && typeof detail.home === "object" ? detail.home : {};
+  const away = detail.away && typeof detail.away === "object" ? detail.away : {};
+  const resolveTeam = async (source, stats) => {
+    const id = source.teamId ?? stats?.teamId;
+    if (id === undefined || id === null || String(id) === "") return null;
+    const name = source.teamName ?? source.teamAbbr ?? stats?.teamName ?? stats?.teamAbbr;
+    if (name) {
+      await db.prepare("INSERT INTO teams(official_team_id,name,logo_key) VALUES(?,?,NULL) ON CONFLICT(official_team_id) DO UPDATE SET name=excluded.name")
+        .bind(String(id),String(name)).run();
+    }
+    const row = await db.prepare("SELECT id FROM teams WHERE official_team_id=?").bind(String(id)).first();
+    if (row) await db.prepare("INSERT OR IGNORE INTO team_seasons(season_id,team_id) VALUES(?,?)").bind(seasonId,row.id).run();
+    return row?.id ?? null;
+  };
+  const homeTeamId = await resolveTeam(home,homeStats);
+  const awayTeamId = await resolveTeam(away,awayStats);
+  const officialMatchId = String(game.matchId ?? game.id ?? "");
+  const officialGameId = String(game.gameId ?? "");
+  if (!officialMatchId || !officialGameId) throw new Error("赛程缺少 matchId/gameId");
+  const homeScoreRaw = home.teamScore;
+  const awayScoreRaw = away.teamScore;
+  const homeScore = homeScoreRaw === undefined || homeScoreRaw === null || homeScoreRaw === "" ? null : Number(homeScoreRaw);
+  const awayScore = awayScoreRaw === undefined || awayScoreRaw === null || awayScoreRaw === "" ? null : Number(awayScoreRaw);
+  const matchDate = detail.gameDate ?? game._scheduleDate ?? game.gameDate ?? null;
+  await db.prepare(
+    "INSERT INTO matches(official_match_id,official_game_id,season_id,phase_id,round_id,match_date,status,home_team_id,away_team_id,home_score,away_score,venue) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(official_match_id) DO UPDATE SET official_game_id=excluded.official_game_id,season_id=excluded.season_id,phase_id=excluded.phase_id,round_id=excluded.round_id,match_date=COALESCE(excluded.match_date,matches.match_date),status=excluded.status,home_team_id=COALESCE(excluded.home_team_id,matches.home_team_id),away_team_id=COALESCE(excluded.away_team_id,matches.away_team_id),home_score=excluded.home_score,away_score=excluded.away_score,updated_at=CURRENT_TIMESTAMP"
+  ).bind(
+    officialMatchId,officialGameId,seasonId,String(phaseId || ""),String(game.roundId ?? ""),
+    matchDate ? String(matchDate) : null,
+    detail.gameStatus === undefined ? null : String(detail.gameStatus),
+    homeTeamId,awayTeamId,
+    Number.isFinite(homeScore) ? homeScore : null,
+    Number.isFinite(awayScore) ? awayScore : null,
+    detail.venue ?? detail.gymnasium ?? null
+  ).run();
+  const match = await db.prepare("SELECT id FROM matches WHERE official_match_id=?").bind(officialMatchId).first();
+  if (!match) throw new Error("比赛记录写入后无法读取：" + officialMatchId);
+  const homePeriods = Array.isArray(home.periods) ? home.periods : [];
+  const awayPeriods = Array.isArray(away.periods) ? away.periods : [];
+  for (let i=0; i<Math.max(homePeriods.length,awayPeriods.length); i++) {
+    const hs = homePeriods[i] === undefined || homePeriods[i] === null || homePeriods[i] === "" ? null : Number(homePeriods[i]);
+    const as = awayPeriods[i] === undefined || awayPeriods[i] === null || awayPeriods[i] === "" ? null : Number(awayPeriods[i]);
+    await db.prepare(
+      "INSERT INTO match_period_scores(match_id,period,home_score,away_score) VALUES(?,?,?,?) ON CONFLICT(match_id,period) DO UPDATE SET home_score=excluded.home_score,away_score=excluded.away_score"
+    ).bind(match.id,i<4 ? "Q"+(i+1) : "OT"+(i-3),Number.isFinite(hs)?hs:null,Number.isFinite(as)?as:null).run();
+  }
+  let teamStatsWritten = 0;
+  for (const [stats,teamId] of [[homeStats,homeTeamId],[awayStats,awayTeamId]]) {
+    if (!stats || !teamId) continue;
+    await db.prepare(
+      "INSERT INTO team_match_stats(match_id,team_id,stats_json) VALUES(?,?,?) ON CONFLICT(match_id,team_id) DO UPDATE SET stats_json=excluded.stats_json,updated_at=CURRENT_TIMESTAMP"
+    ).bind(match.id,teamId,JSON.stringify(stats)).run();
+    teamStatsWritten++;
+  }
+  const scoreProcess = processPayload?.status === 0 && Array.isArray(processPayload.data) ? processPayload.data : [];
+  return { matchId:match.id, periodsWritten:Math.max(homePeriods.length,awayPeriods.length), teamStatsWritten, scoreProcessEvents:scoreProcess.length };
 }
 
 export async function collectWcbaSeason(db) {
@@ -357,9 +427,18 @@ export async function collectWcbaSeason(db) {
     if (matchId === undefined || gameId === undefined) continue;
     const detailPage = "https://www.cba.net.cn/wcbascsgqdsj/index.jhtml?gameId="+encodeURIComponent(gameId)+
       "&matchId="+encodeURIComponent(matchId)+"&seasonId=2286&competitionId=56";
-    await safeCapture("match_scores_"+gameId,"match_scores",detailPage,{matchId:String(matchId),gameId:String(gameId)});
-    await safeCapture("match_team_data_"+gameId,"match_team_data",detailPage,{gameId:String(gameId)});
-    await safeCapture("match_score_process_"+gameId,"match_score_process",detailPage,{gameId:String(gameId)});
+    const scoresRes = await safeCapture("match_scores_"+gameId,"match_scores",detailPage,{matchId:String(matchId),gameId:String(gameId)});
+    const teamRes = await safeCapture("match_team_data_"+gameId,"match_team_data",detailPage,{gameId:String(gameId)});
+    const processRes = await safeCapture("match_score_process_"+gameId,"match_score_process",detailPage,{gameId:String(gameId)});
+    if (scoresRes?.ok) {
+      try {
+        const persisted = await persistWcbaMatchDetails(db,seasonRow.id,phaseId,game,scoresRes.data,teamRes?.ok?teamRes.data:null,processRes?.ok?processRes.data:null);
+        results.push({label:"match_details_normalized_"+gameId,key:"match_scores",ok:true,...persisted});
+      } catch (e) {
+        errors++;
+        results.push({label:"match_details_normalized_"+gameId,key:"match_scores",ok:false,error:"比赛正式入库失败："+String(e?.message||e).slice(0,240)});
+      }
+    }
   }
 
   // Keep the run open while player detail batches are pending.
