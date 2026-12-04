@@ -361,7 +361,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
      stage="采集赛季基础数据（赛段、赛程、球员列表、球队排名）";
      const result=await collectWcbaSeason(env.DB,{deferMatchDetails:true});
      let taskId="";
-     if(result.playerIds?.length&&result.runId) {
+     if((result.playerIds?.length||result.scheduleGames?.length)&&result.runId) {
       taskId=randomHex(12);
       await env.DB.prepare("INSERT INTO wcba_collection_tasks(id,run_id,season_id,phase_id,player_ids_json,schedule_games_json,total_players,total_matches,status,initial_warning) VALUES(?,?,?,?,?,?,?,?,?,?)")
        .bind(taskId,Number(result.runId),"2286",String(result.phaseId||""),JSON.stringify(result.playerIds),JSON.stringify(result.scheduleGames||[]),result.playerIds.length,(result.scheduleGames||[]).length,"running",(result.status!=="running"||result.errors>0||!(result.scheduleGames||[]).length)?("基础采集状态="+result.status+"；失败接口="+result.errors+"；识别比赛="+(result.scheduleGames||[]).length+"；请核对初始化接口结果").slice(0,1200):null).run();
