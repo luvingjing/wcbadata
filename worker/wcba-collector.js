@@ -84,21 +84,21 @@ export async function backfillWcbaPlayerProfiles(db, limit = 200) {
 }
 
 const asArray = (v) => Array.isArray(v) ? v : [];
-// Only return arrays attached to an explicitly requested property. Traverse arrays
-// as containers, but never mistake an arbitrary nested array for the target dataset.
+// Accept a response that is itself an array, or an array stored under
+// one of the explicitly requested property names. Do not treat unrelated
+// nested arrays as the target dataset.
 const findArray = (v, keys, depth=0) => {
   if (depth > 8 || v == null || typeof v !== "object") return [];
-  if (Array.isArray(v)) {
-    for (const item of v) {
-      const got = findArray(item, keys, depth+1);
-      if (got.length) return got;
-    }
-    return [];
-  }
+  // Some WCBA endpoints return the records array directly (not { data: [...] }).
+  if (Array.isArray(v)) return depth === 0 ? v : [];
   for (const k of keys) if (Array.isArray(v[k])) return v[k];
   for (const x of Object.values(v)) {
-    const got = findArray(x, keys, depth+1);
-    if (got.length) return got;
+    // Recurse through objects only; arrays are accepted only at the root or
+    // through an explicitly named key above.
+    if (x && typeof x === "object" && !Array.isArray(x)) {
+      const got = findArray(x, keys, depth+1);
+      if (got.length) return got;
+    }
   }
   return [];
 };
