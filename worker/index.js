@@ -1,5 +1,5 @@
 import { WCBA_ENDPOINTS, probeWcbaEndpoint } from "./wcba-source.js";
-import { collectWcbaSeason, collectWcbaPlayerBatch, backfillWcbaPlayerProfiles } from "./wcba-collector.js";
+import { collectWcbaSeason, collectWcbaPlayerBatch, collectWcbaMatchStep, backfillWcbaPlayerProfiles } from "./wcba-collector.js";
 import { normalizeRomanizedName } from "./name-normalizer.js";
 import { normalizePosition } from "./position-normalizer.js";
 // WCBA Stats API and protected ingestion endpoint.
@@ -274,7 +274,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
      const body=await req.json().catch(()=>({}));
      if(body.season_id&&String(body.season_id)!=="2286")return withCors(json({error:"当前采集器仅开放 WCBA 2026-2027 赛季（seasonId=2286）",stage,requestId,startedAt},400),req,env);
      if(body.action==="latest") {
-      const task=await first(env.DB,"SELECT id,run_id,next_offset,total_players,profiles_completed,profiles_upserted,statistics_completed,stats_rows_written,snapshots_saved,snapshots_reused,errors,status,last_error,lease_until,updated_at FROM wcba_collection_tasks WHERE status IN ('running','paused') ORDER BY updated_at DESC LIMIT 1");
+      const task=await first(env.DB,"SELECT id,run_id,next_offset,total_players,next_match_offset,total_matches,matches_completed,profiles_completed,profiles_upserted,statistics_completed,stats_rows_written,snapshots_saved,snapshots_reused,errors,status,last_error,lease_until,updated_at FROM wcba_collection_tasks WHERE status IN ('running','paused') ORDER BY updated_at DESC LIMIT 1");
       return withCors(json({ok:true,task}),req,env)
      }
      if(body.task_id) {
@@ -282,7 +282,23 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
       const task=await first(env.DB,"SELECT * FROM wcba_collection_tasks WHERE id=?",[str(body.task_id,80)]);
       if(!task)return withCors(json({ok:false,error:"WCBA_TASK_NOT_FOUND",message:"采集任务不存在",requestId,startedAt,stage},404),req,env);
       if(body.action==="status") {
-       return withCors(json({ok:true,task:{id:task.id,runId:task.run_id,nextOffset:task.next_offset,totalPlayers:task.total_players,profilesCompleted:task.profiles_completed,profilesUpserted:task.profiles_upserted,statisticsCompleted:task.statistics_completed,statsRowsWritten:task.stats_rows_written,snapshotsSaved:task.snapshots_saved,snapshotsReused:task.snapshots_reused,errors:task.errors,status:task.status,lastError:task.last_error,leaseUntil:task.lease_until,updatedAt:task.updated_at}}),req,env)
+       return withCors(json({ok:true,task:{id:task.id,runId:task.run_id,nextOffset:task.next_offset,totalPlayers:task.total_players,nextMatchOffset:task.next_match_offset,totalMatches:task.total_matches,matchesCompleted:task.matches_completed,profilesCompleted:task.profiles_completed,profilesUpserted:task.profiles_upserted,statisticsCompleted:task.statistics_completed,statsRowsWritten:task.stats_rows_written,snapshotsSaved:task.snapshots_saved,snapshotsReused:task.snapshots_reused,errors:task.errors,status:task.status,lastError:task.last_error,leaseUntil:task.lease_until,updatedAt:task.updated_at}}),req,env)
+      }
+      if(body.action==="match_step") {
+       const now=Math.floor(Date.now()/1000),lease=now+120;
+       const claimed=await env.DB.prepare("UPDATE wcba_collection_tasks SET lease_until=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('running','matches') AND lease_until<? AND next_offset>=total_players AND next_match_offset<total_matches").bind(lease,task.id,now).run();
+       if(Number(claimed.meta?.changes||0)!==1)return withCors(json({ok:false,error:"WCBA_TASK_BUSY_OR_MATCHES_FINISHED",message:"球员阶段未完成、比赛阶段正在执行或已完成",requestId,startedAt,stage},409),req,env);
+       try{
+        const games=JSON.parse(task.schedule_games_json||"[]");
+        const game=games[Number(task.next_match_offset)];
+        const result=await collectWcbaMatchStep(env.DB,{game,phaseId:String(task.phase_id||"")});
+        const next=Number(task.next_match_offset)+1;
+        const status=next>=Number(task.total_matches)?"completed":"matches";
+        await env.DB.prepare("UPDATE wcba_collection_tasks SET next_match_offset=?,matches_completed=matches_completed+1,snapshots_saved=snapshots_saved+?,snapshots_reused=snapshots_reused+?,errors=errors+?,status=?,lease_until=0,last_error=?,updated_at=CURRENT_TIMESTAMP,undefined")
+         .bind(next,result.snapshotsSaved,result.reused,result.errors,status,result.errors?JSON.stringify(result.results).slice(0,1200):null,status,task.id).run();
+        const latest=await first(env.DB,"SELECT next_offset,total_players,next_match_offset,total_matches,matches_completed,profiles_completed,profiles_upserted,statistics_completed,stats_rows_written,snapshots_saved,snapshots_reused,errors,status,last_error,lease_until FROM wcba_collection_tasks WHERE id=?",[task.id]);
+        return withCors(json({ok:true,task:latest,matchResult:result,requestId,startedAt,stage}),req,env)
+       }catch(e){await env.DB.prepare("UPDATE wcba_collection_tasks SET lease_until=0,last_error=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(str(e?.message||e,1200),task.id).run().catch(()=>{});throw e;}
       }
       if(body.action==="resume") {
        await env.DB.prepare("UPDATE wcba_collection_tasks SET status='running',last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('paused','running')").bind(task.id).run();
@@ -293,7 +309,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
       try {
        const ids=JSON.parse(task.player_ids_json);
        const result=await collectWcbaPlayerBatch(env.DB,{playerIds:ids,offset:Number(task.next_offset),runId:Number(task.run_id),batchSize:1,phaseId:String(task.phase_id||"")});
-       const nextStatus=result.requestsPaused?"paused":result.done?"completed":"running";
+       const nextStatus=result.requestsPaused?"paused":result.done?(Number(task.total_matches)>0?"matches":"completed"):"running";
        await env.DB.prepare("UPDATE wcba_collection_tasks SET next_offset=?,profiles_completed=profiles_completed+?,profiles_upserted=profiles_upserted+?,statistics_completed=statistics_completed+?,stats_rows_written=stats_rows_written+?,snapshots_saved=snapshots_saved+?,snapshots_reused=snapshots_reused+?,errors=errors+?,status=?,lease_until=0,last_error=?,updated_at=CURRENT_TIMESTAMP,finished_at=CASE WHEN ?='completed' THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?")
         .bind(result.nextOffset,result.profilesCompleted,result.profilesUpserted,result.statisticsCompleted,result.statsRowsWritten,result.snapshotsSaved,result.reused,result.errors,nextStatus,result.requestsPaused?"官方接口保护已触发，任务暂停":result.errors?JSON.stringify(result.results.filter(x=>!x.ok)).slice(0,1200):null,nextStatus,task.id).run();
        const latest=await first(env.DB,"SELECT next_offset,total_players,profiles_completed,profiles_upserted,statistics_completed,stats_rows_written,snapshots_saved,snapshots_reused,errors,status,last_error FROM wcba_collection_tasks WHERE id=?",[task.id]);
@@ -309,12 +325,12 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
       return withCors(json({...result,requestId,startedAt,stage}),req,env)
      }
      stage="采集赛季基础数据（赛段、赛程、球员列表、球队排名）";
-     const result=await collectWcbaSeason(env.DB);
+     const result=await collectWcbaSeason(env.DB,{deferMatchDetails:true});
      let taskId="";
      if(result.playerIds?.length&&result.runId) {
       taskId=randomHex(12);
-      await env.DB.prepare("INSERT INTO wcba_collection_tasks(id,run_id,season_id,phase_id,player_ids_json,total_players,status) VALUES(?,?,?,?,?,?,?)")
-       .bind(taskId,Number(result.runId),"2286",String(result.phaseId||""),JSON.stringify(result.playerIds),result.playerIds.length,"running").run();
+      await env.DB.prepare("undefined")
+       .bind(taskId,Number(result.runId),"2286",String(result.phaseId||""),JSON.stringify(result.playerIds),JSON.stringify(result.scheduleGames||[]),result.playerIds.length,(result.scheduleGames||[]).length,"running").run();
      }
      return withCors(json({...result,taskId,stage,requestId,startedAt}),req,env)
     } catch(e) {
