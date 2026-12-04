@@ -526,7 +526,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
       await env.DB.prepare("INSERT INTO wcba_collection_tasks(run_id,season_id,official_season_id,season_name,phase_id,player_ids_json,next_offset,total_players,status,last_error) VALUES(?,?,?,?,?,?,0,?,?,?)")
        .bind(result.runId,selectedSeason.id,seasonId,selectedSeason.name,String(result.phaseId||""),JSON.stringify(result.playerIds||[]),Number(result.playerIds?.length||0),taskStatus,result.errors>0?JSON.stringify((result.results||[]).filter(x=>!x.ok)).slice(0,3000):null).run();
       try{await env.DB.prepare("UPDATE wcba_collection_tasks SET task_type='season_discovery',progress_done=total_players,progress_total=total_players,cursor_json=? WHERE run_id=?").bind(JSON.stringify({player_ids_discovered:result.playerIds?.length||0}),result.runId).run()}catch(e){if(!/no such column/i.test(String(e?.message||e)))throw e}
-      if(taskStatus==="failed")await env.DB.prepare("UPDATE sync_runs SET status=? WHERE id=?").bind(taskStatus,result.runId).run();
+      await env.DB.prepare("UPDATE sync_runs SET status=?,finished_at=CURRENT_TIMESTAMP WHERE id=?").bind(taskStatus==="failed"?"failed":"partial",result.runId).run();
      }
      return withCors(json({...result,taskStatus:result.runId?(result.requestsPaused?"paused":result.playerIds?.length?"running":result.status):null,requestId,startedAt,stage}),req,env)
     } catch(e) {
