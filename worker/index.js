@@ -345,14 +345,16 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
     let stage="读取采集请求";
     try {
      const body=await req.json().catch(()=>({}));
-     if(body.season_id&&String(body.season_id)!=="2286")return withCors(json({error:"当前采集器仅开放 WCBA 2026-2027 赛季（seasonId=2286）",stage,requestId,startedAt},400),req,env);
+     const seasonId=String(body.season_id||"2286");
+     const selectedSeason=await first(env.DB,"SELECT id,name,official_season_id FROM seasons WHERE competition_id='56' AND official_season_id=?",[seasonId]);
+     if(!selectedSeason)return withCors(json({error:"所选赛季尚未登记官方 seasonId，不能猜测或启动采集",season_id:seasonId,stage,requestId,startedAt},400),req,env);
      if(Array.isArray(body.player_ids)) {
       stage="采集球员详情批次 offset="+Number(body.offset||0);
-      const result=await collectWcbaPlayerBatch(env.DB,{playerIds:body.player_ids,offset:Number(body.offset||0),runId:Number(body.run_id),batchSize:1,phaseId:String(body.phase_id||"")});
+      const result=await collectWcbaPlayerBatch(env.DB,{playerIds:body.player_ids,offset:Number(body.offset||0),runId:Number(body.run_id),batchSize:1,phaseId:String(body.phase_id||""),seasonId,seasonName:selectedSeason.name});
       return withCors(json({...result,requestId,startedAt,stage}),req,env)
      }
      stage="采集赛季基础数据（赛段、赛程、球员列表、球队排名）";
-     const result=await collectWcbaSeason(env.DB);
+     const result=await collectWcbaSeason(env.DB,{seasonId,seasonName:selectedSeason.name});
      return withCors(json({...result,requestId,startedAt,stage}),req,env)
     } catch(e) {
      return withCors(json({ok:false,error:"WCBA_COLLECT_FAILED",message:str(e?.message||e,1200),errorType:str(e?.name||"Error",100),stage,requestId,startedAt,stack:str(e?.stack||"",1800)},500),req,env)
