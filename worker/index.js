@@ -209,7 +209,9 @@ export default {async fetch(req,env){
      ["球员统计 JSON 异常","SELECT season_id,player_id,phase_id,count_type FROM player_season_stats WHERE json_valid(stats_json)=0 LIMIT 200"],
      ["比赛缺少主客队","SELECT id,official_match_id FROM matches WHERE home_team_id IS NULL OR away_team_id IS NULL LIMIT 200"],
      ["比赛比分不完整","SELECT id,official_match_id FROM matches WHERE (home_score IS NULL)<>(away_score IS NULL) LIMIT 200"],
-     ["疑似重复球员姓名","SELECT lower(trim(name)) name_key,COUNT(*) total,GROUP_CONCAT(id) ids FROM players WHERE identity_status='active' GROUP BY lower(trim(name)) HAVING COUNT(*)>1 LIMIT 200"]
+     ["疑似重复球员姓名","SELECT lower(trim(name)) name_key,COUNT(*) total,GROUP_CONCAT(id) ids FROM players WHERE identity_status='active' GROUP BY lower(trim(name)) HAVING COUNT(*)>1 LIMIT 200"],
+     ["球员身高疑似异常（仅提示，不自动改值）","SELECT id,name,height_cm FROM players WHERE height_cm IS NOT NULL AND (height_cm<130 OR height_cm>230) LIMIT 200"],
+     ["球员体重疑似异常（仅提示，不自动改值）","SELECT id,name,weight_kg FROM players WHERE weight_kg IS NOT NULL AND (weight_kg<30 OR weight_kg>180) LIMIT 200"]
     ];
     const results=[];for(const [title,sql] of checks){const rows=await all(env.DB,sql);results.push({title,count:rows.count,rows:rows.data})}
     return withCors(json({checks:results,checkedAt:new Date().toISOString()}),req,env)
