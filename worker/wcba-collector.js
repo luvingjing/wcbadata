@@ -274,8 +274,8 @@ export async function collectWcbaSeason(db, { seasonId = SEASON_ID, seasonName =
   let recordsDetected=0, snapshotsSaved=0, duplicates=0, errors=0, requestsPaused=false;
   async function persistRunLogs() {
     for (const item of results) {
-      await db.prepare("INSERT INTO wcba_collection_logs(run_id,season_id,stage,endpoint_key,label,request_params,http_status,api_status,snapshot_id,outcome,detail_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
-        .bind(Number(runId),seasonRow.id,"season_initialization",String(item.key||""),String(item.label||""),JSON.stringify(item.requestParams||{}),Number.isFinite(item.httpStatus)?item.httpStatus:null,item.apiStatus===undefined?null:String(item.apiStatus),Number.isFinite(item.snapshotId)?item.snapshotId:null,item.ok?(item.duplicate?"reused":"success"):item.paused?"paused":"failed",JSON.stringify(item).slice(0,12000)).run();
+      await db.prepare("INSERT INTO wcba_collection_logs(run_id,season_id,stage,endpoint_key,label,request_params,http_status,api_status,snapshot_id,outcome,detail_json,task_type,request_url,request_method,response_bytes,response_sha256,error_type,error_message,stack_trace,duration_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        .bind(Number(runId),seasonRow.id,"season_initialization",String(item.key||""),String(item.label||""),JSON.stringify(item.requestParams||{}),Number.isFinite(item.httpStatus)?item.httpStatus:null,item.apiStatus===undefined?null:String(item.apiStatus),Number.isFinite(item.snapshotId)?item.snapshotId:null,item.ok?(item.duplicate?"reused":"success"):item.paused?"paused":"failed",JSON.stringify(item).slice(0,12000),item.key==="schedules"?"schedules":item.key==="match_scores"||item.key==="match_team_data"||item.key==="match_score_process"?"matches":item.key==="team_rank_wcba"||item.key==="team_rank_extra"||item.key==="team_rank_home"?"teams":item.key==="player_basic"?"players":"season_phase",item.endpoint||null,"GET",Number.isFinite(item.responseBytes)?item.responseBytes:null,item.responseSha256||null,item.errorType||null,item.errorMessage||item.error||null,item.stackTrace||null,Number.isFinite(item.durationMs)?item.durationMs:null).run();
     }
   }
 
@@ -302,7 +302,7 @@ export async function collectWcbaSeason(db, { seasonId = SEASON_ID, seasonName =
     }
     const count = result.ok ? countArrays(result.data) : 0;
     recordsDetected += count;
-    const item = {label,key,ok:result.ok,httpStatus:result.httpStatus,apiStatus:result.data?.status,jsonValid:result.jsonValid,responseBytes:result.rawBody?.length||0,endpoint:result.endpoint,requestParams:p,durationMs:Date.now()-requestStartedAt,recordsDetected:count,snapshotId,duplicate:!!existing};
+    const item = {label,key,ok:result.ok,httpStatus:result.httpStatus,apiStatus:result.data?.status,jsonValid:result.jsonValid,responseBytes:result.rawBody?.length||0,responseSha256:digest,endpoint:result.endpoint,requestParams:p,durationMs:Date.now()-requestStartedAt,recordsDetected:count,snapshotId,duplicate:!!existing};
     if (!result.ok) {
       errors++;
       item.error = "接口未成功；HTTP "+result.httpStatus+"；JSON="+result.jsonValid+
@@ -318,11 +318,11 @@ export async function collectWcbaSeason(db, { seasonId = SEASON_ID, seasonName =
     catch(e) {
       if (e?.code === "WCBA_PAUSED") {
         requestsPaused = true;
-        results.push({label,key,requestParams:params||{},ok:false,paused:true,error:String(e?.message||e).slice(0,300)});
+        results.push({label,key,requestParams:params||{},ok:false,paused:true,error:String(e?.message||e).slice(0,300),errorType:String(e?.name||"Error"),errorMessage:String(e?.message||e).slice(0,500),stackTrace:String(e?.stack||"").slice(0,1800)});
         return null;
       }
       errors++;
-      results.push({label,key,requestParams:params||{},ok:false,error:String(e?.message||e).slice(0,300)});
+      results.push({label,key,requestParams:params||{},ok:false,error:String(e?.message||e).slice(0,300),errorType:String(e?.name||"Error"),errorMessage:String(e?.message||e).slice(0,500),stackTrace:String(e?.stack||"").slice(0,1800)});
       return null;
     }
   }
@@ -668,8 +668,8 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
     const requestParams = statMatch
       ? {seasonId,phaseId:verifiedPhaseId,playerId:statMatch[1],dataType:statMatch[2],countType:statMatch[3]}
       : headerMatch ? {seasonId,playerId:headerMatch[1]} : {};
-    await db.prepare("INSERT INTO wcba_collection_logs(run_id,season_id,stage,endpoint_key,label,player_external_id,request_params,http_status,api_status,snapshot_id,outcome,detail_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")
-      .bind(Number(runId), logSeason?.id ?? null, "player_batch", String(item.key || ""), label, statMatch?.[1] || headerMatch?.[1] || playerMatch?.[1] || null, JSON.stringify(requestParams), Number.isFinite(item.httpStatus) ? item.httpStatus : null, item.apiStatus === undefined ? null : String(item.apiStatus), Number.isFinite(item.snapshotId) ? item.snapshotId : null, item.ok ? (item.skipped ? "skipped" : item.reused ? "reused" : "success") : item.paused ? "paused" : "failed", JSON.stringify(item).slice(0,12000)).run();
+    await db.prepare("INSERT INTO wcba_collection_logs(run_id,season_id,stage,endpoint_key,label,player_external_id,request_params,http_status,api_status,snapshot_id,outcome,detail_json,task_type,request_url,request_method,response_bytes,response_sha256,error_type,error_message,stack_trace,duration_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+      .bind(Number(runId), logSeason?.id ?? null, "player_batch", String(item.key || ""), label, statMatch?.[1] || headerMatch?.[1] || playerMatch?.[1] || null, JSON.stringify(requestParams), Number.isFinite(item.httpStatus) ? item.httpStatus : null, item.apiStatus === undefined ? null : String(item.apiStatus), Number.isFinite(item.snapshotId) ? item.snapshotId : null, item.ok ? (item.skipped ? "skipped" : item.reused ? "reused" : "success") : item.paused ? "paused" : "failed", JSON.stringify(item).slice(0,12000),item.key==="player_header"?"players":"player_statistics",null,"GET",Number.isFinite(item.responseBytes)?item.responseBytes:null,item.responseSha256||null,item.errorType||null,item.errorMessage||item.error||null,item.stackTrace||null,Number.isFinite(item.durationMs)?item.durationMs:null).run();
   }
   return {runId:Number(runId),offset,nextOffset,total:ids.length,batchSize:batch.length,done,status:finalStatus,requestsPaused,snapshotsSaved,reused,recordsDetected,profilesCompleted,profilesUpserted,statisticsCompleted,statsRowsWritten,statisticsSkipped:!verifiedPhaseId,errors,results};
 }
