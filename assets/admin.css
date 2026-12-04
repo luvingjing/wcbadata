@@ -31,3 +31,20 @@ body[data-admin-page] .topbar nav a{white-space:nowrap}
  body[data-admin-page] .topbar nav.open{display:flex}
  body[data-admin-page] .topbar nav a{padding:10px 8px;border-top:1px solid var(--line);white-space:normal;font-size:14px}
 }
+
+/* Five-section administration workspace: presentation-only grouping. */
+.admin-main{max-width:1180px}
+.admin-navigation{display:none}
+.admin-overview-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.admin-overview-grid article{padding:18px;border:1px solid var(--line);border-radius:10px;background:#111e31}
+.admin-overview-grid small{display:block;color:var(--muted);font-size:12px}
+.admin-overview-grid strong{display:block;margin-top:8px;font-size:28px;line-height:1.2}
+.admin-module-nav{display:flex;flex-wrap:wrap;gap:10px}
+.admin-module-nav a{display:inline-flex;align-items:center;padding:10px 14px;border:1px solid var(--line);border-radius:8px;color:var(--text);text-decoration:none;background:#17243a;font-size:13px}
+.admin-module-nav a:hover{border-color:var(--accent);color:var(--accent)}
+body[data-admin-page="overview"] [data-admin-section]:not([data-admin-section="overview"]),
+body[data-admin-page="collection"] [data-admin-section]:not([data-admin-section="collection"]),
+body[data-admin-page="quality"] [data-admin-section]:not([data-admin-section="quality"]),
+body[data-admin-page="import"] [data-admin-section]:not([data-admin-section="import"]),
+body[data-admin-page="manage"] [data-admin-section]:not([data-admin-section="manage"]){display:none}
+@media(max-width:680px){.admin-overview-grid{grid-template-columns:1fr}.admin-main{padding-left:12px;padding-right:12px}.admin-module-nav a{flex:1 1 calc(50% - 10px);justify-content:center}}
