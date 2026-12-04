@@ -549,7 +549,8 @@ async function upsertWcbaPlayerSeasonStats(db, externalPlayerId, payload, phaseI
  * Process a bounded player batch in its own Pages Function invocation.
  * Successful snapshots are reused; failed/missing requests are retried.
  */
-export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId, batchSize = 5, phaseId = "", seasonId = SEASON_ID, seasonName = "2026-2027", requestId = "" }) {
+export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId, batchSize = 5, phaseId = "", seasonId = SEASON_ID, seasonName = "2026-2027", requestId = "", collectionMode = "all" }) {
+  if (!["all","player_profiles","player_statistics"].includes(collectionMode)) throw new Error("不支持的球员采集任务类型");
   seasonId = String(seasonId);
   if (!Array.isArray(playerIds) || !playerIds.length) throw new Error("player_ids 必须是非空数组");
   // 球员基本资料接口 player_header 不依赖 phaseId；缺少 phaseId 时仍完成资料采集，
@@ -571,13 +572,20 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
     ).bind(playerId).first();
     const sourcePage = "https://www.cba.net.cn/wcbaqyzhsj/index.jhtml?competitionId=56&seasonId=" + encodeURIComponent(seasonId) + "&playerId=" + encodeURIComponent(playerId);
     const requests = [];
-    if (!existingPlayer) {
-      requests.push({key:"player_header",params:{seasonId,playerId},label:"player_header_"+playerId});
-    } else {
-      profilesCompleted++;
-      results.push({label:"player_header_"+playerId,key:"player_header",ok:true,skipped:true,reason:"球员档案已存在"});
+    if (collectionMode !== "player_statistics") {
+      if (!existingPlayer) {
+        requests.push({key:"player_header",params:{seasonId,playerId},label:"player_header_"+playerId});
+      } else {
+        profilesCompleted++;
+        results.push({label:"player_header_"+playerId,key:"player_header",ok:true,skipped:true,reason:"球员档案已存在"});
+      }
     }
-    if (verifiedPhaseId) {
+    if (collectionMode === "player_statistics" && !existingPlayer) {
+      errors++;
+      results.push({label:"player_stats_"+playerId,key:"player_statistics",ok:false,error:"球员档案尚未入库；请先完成球员资料采集任务"});
+      continue;
+    }
+    if (collectionMode !== "player_profiles" && verifiedPhaseId) {
       const season = await db.prepare("SELECT id FROM seasons WHERE competition_id='56' AND official_season_id=?").bind(seasonId).first();
       for (const dataType of ["1","2"]) {
         const countTypes = dataType === "1" ? ["0","1","2"] : ["1"];
@@ -662,7 +670,7 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
     }
     if (requestsPaused) break;
   }
-  if (!verifiedPhaseId) results.push({label:"player_statistics",key:"player_statistics",ok:false,skipped:true,error:"未识别到官方 phaseId；已继续采集球员档案，统计接口暂缓"});
+  if (!verifiedPhaseId && collectionMode !== "player_profiles") results.push({label:"player_statistics",key:"player_statistics",ok:false,skipped:true,error:"未识别到官方 phaseId；球员统计任务暂缓"});
   const nextOffset = requestsPaused ? offset : offset + batch.length;
   const done = !requestsPaused && nextOffset >= ids.length;
   const priorRun = await db.prepare("SELECT status FROM sync_runs WHERE id=?").bind(Number(runId)).first();
@@ -678,7 +686,7 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
     const requestParams = statMatch
       ? {seasonId,phaseId:verifiedPhaseId,playerId:statMatch[1],dataType:statMatch[2],countType:statMatch[3]}
       : headerMatch ? {seasonId,playerId:headerMatch[1]} : {};
-    await writeWcbaCollectionLog(db,{runId:Number(runId),seasonId:logSeason?.id??null,stage:"player_batch",key:item.key,label,playerExternalId:statMatch?.[1]||headerMatch?.[1]||playerMatch?.[1]||null,requestParams,httpStatus:item.httpStatus,apiStatus:item.apiStatus,snapshotId:item.snapshotId,outcome:item.ok?(item.skipped?"skipped":item.reused?"reused":"success"):item.paused?"paused":"failed",detail:item,taskType:item.key==="player_header"?"players":"player_statistics",requestId,requestUrl:item.requestUrl,requestMethod:"GET",responseBytes:item.responseBytes,responseSha256:item.responseSha256,errorType:item.errorType,errorMessage:item.errorMessage||item.error,stackTrace:item.stackTrace,durationMs:item.durationMs,attemptNo:item.attemptCount});
+    await writeWcbaCollectionLog(db,{runId:Number(runId),seasonId:logSeason?.id??null,stage:"player_batch",key:item.key,label,playerExternalId:statMatch?.[1]||headerMatch?.[1]||playerMatch?.[1]||null,requestParams,httpStatus:item.httpStatus,apiStatus:item.apiStatus,snapshotId:item.snapshotId,outcome:item.ok?(item.skipped?"skipped":item.reused?"reused":"success"):item.paused?"paused":"failed",detail:item,taskType:collectionMode==="all"?(item.key==="player_header"?"players":"player_statistics"):collectionMode,requestId,requestUrl:item.requestUrl,requestMethod:"GET",responseBytes:item.responseBytes,responseSha256:item.responseSha256,errorType:item.errorType,errorMessage:item.errorMessage||item.error,stackTrace:item.stackTrace,durationMs:item.durationMs,attemptNo:item.attemptCount});
   }
   return {runId:Number(runId),offset,nextOffset,total:ids.length,batchSize:batch.length,done,status:finalStatus,requestsPaused,snapshotsSaved,reused,recordsDetected,profilesCompleted,profilesUpserted,statisticsCompleted,statsRowsWritten,statisticsSkipped:!verifiedPhaseId,errors,results};
 }
