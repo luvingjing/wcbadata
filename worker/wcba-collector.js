@@ -646,5 +646,11 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
   const finalStatus = requestsPaused ? "partial" : done ? (errors > 0 || priorRun?.status === "partial" ? "partial" : "completed") : "running";
   await db.prepare("UPDATE sync_runs SET records_read=COALESCE(records_read,0)+?,records_written=COALESCE(records_written,0)+?,message=?,status=?,finished_at=CASE WHEN ?=1 THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?")
     .bind(recordsDetected,snapshotsSaved,JSON.stringify({playerBatch:{offset,nextOffset,total:ids.length,errors}}).slice(0,4000),finalStatus,done?1:0,Number(runId)).run();
+  for (const item of results) {
+    const label = String(item.label || "unknown");
+    const playerMatch = label.match(/_(\\d+)(?:_|$)/);
+    await db.prepare("INSERT INTO wcba_collection_logs(run_id,stage,endpoint_key,label,player_external_id,request_params,http_status,api_status,snapshot_id,outcome,detail_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+      .bind(Number(runId), "player_batch", String(item.key || ""), label, playerMatch?.[1] || null, JSON.stringify(item.requestParams || {}), Number.isFinite(item.httpStatus) ? item.httpStatus : null, item.apiStatus === undefined ? null : String(item.apiStatus), Number.isFinite(item.snapshotId) ? item.snapshotId : null, item.ok ? (item.skipped ? "skipped" : item.reused ? "reused" : "success") : item.paused ? "paused" : "failed", JSON.stringify(item).slice(0,12000)).run();
+  }
   return {runId:Number(runId),offset,nextOffset,total:ids.length,batchSize:batch.length,done,status:finalStatus,requestsPaused,snapshotsSaved,reused,recordsDetected,profilesCompleted,profilesUpserted,statisticsCompleted,statsRowsWritten,statisticsSkipped:!verifiedPhaseId,errors,results};
 }
