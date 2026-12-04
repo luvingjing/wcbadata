@@ -212,6 +212,10 @@ export default {async fetch(req,env){
   }
   if(u.pathname.startsWith("/api/admin/")){
    if(!await sessionAdmin(req,env))return withCors(json({error:"Unauthorized"},401),req,env);
+   if(u.pathname==="/api/admin/wcba/monitor/history"&&req.method==="GET"){
+    const rows=await all(env.DB,"SELECT m.id,m.season_id,m.status,m.started_at,m.finished_at,m.discovered_run_id,m.changes_json,m.tasks_created,m.error_message,m.request_id,s.name AS season_name,s.official_season_id FROM wcba_monitor_runs m JOIN seasons s ON s.id=m.season_id ORDER BY m.id DESC LIMIT 30");
+    return withCors(json({data:rows.data.map(x=>({...x,changes:JSON.parse(x.changes_json||"{}")}))}),req,env)
+   }
    if(u.pathname==="/api/admin/seasons"&&req.method==="GET"){
     const rows=await all(env.DB,"SELECT id,name,competition_id,official_season_id,start_date,end_date,is_current FROM seasons WHERE competition_id='56' AND CAST(substr(name,1,4) AS INTEGER)>=2014 ORDER BY CAST(substr(name,1,4) AS INTEGER) DESC,id DESC");
     return withCors(json({data:rows.data}),req,env)
