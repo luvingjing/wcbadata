@@ -642,10 +642,17 @@ export async function collectWcbaMatchStep(db, { game, phaseId = "" }) {
   const payloads={},diagnostics=[];
   let snapshotsSaved=0,reused=0,errors=0;
   for(const [key,params] of specs){
+    const pathMap={match_scores:"%/cbamatch/games/matchinfoscores%",match_team_data:"%/cbamatch/games/team/teamdata%",match_score_process:"%/cbamatch/games/team/scoreprocess%"};
+    const requestJson=JSON.stringify(params);
+    const prior=await db.prepare("SELECT id,raw_json FROM raw_api_snapshots WHERE endpoint LIKE ? AND request_params=? AND parse_status='captured' ORDER BY id DESC LIMIT 1").bind(pathMap[key],requestJson).first();
+    if(prior){
+      try{payloads[key]=JSON.parse(prior.raw_json);reused++;diagnostics.push({key,ok:true,reused:true,snapshotId:prior.id});continue;}
+      catch(e){diagnostics.push({key,ok:false,error:"已保存快照无法解析："+String(e?.message||e).slice(0,200)});errors++;continue;}
+    }
     const result=await probeWcbaEndpoint({key,params,sourcePage:page,db});
     const raw=result.jsonValid?JSON.stringify(result.data):JSON.stringify({nonJsonResponse:String(result.rawBody||"").slice(0,100000)});
     if(raw.length>900000)throw new Error(key+" 响应超过 D1 单条安全存储限制");
-    const digest=await sha256(raw),requestJson=JSON.stringify(params);
+    const digest=await sha256(raw);
     const duplicate=await db.prepare("SELECT id FROM raw_api_snapshots WHERE endpoint=? AND request_params=? AND response_sha256=? LIMIT 1").bind(result.endpoint,requestJson,digest).first();
     let snapshotId=duplicate?.id??null;
     if(duplicate)reused++;
