@@ -611,6 +611,7 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
           results.push({label:req.label,key:req.key,ok:true,reused:true,snapshotId:prior.id,recordsDetected:0,...(req.key==="player_header"?{imported:true}:req.key==="player_statistics"?{normalized:true}:{})});
           continue;
         }
+        const requestStartedAt = Date.now();
         const result = await probeWcbaEndpoint({key:req.key,params:req.params,sourcePage,db});
         const raw = result.jsonValid ? JSON.stringify(result.data) : JSON.stringify({nonJsonResponse:result.rawBody.slice(0,100000)});
         if (raw.length > 900000) throw new Error("响应超过 D1 单条安全存储限制，未保存");
@@ -639,7 +640,7 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
           statisticsCompleted++;
           statsRowsWritten += persisted.rows;
         }
-        results.push({label:req.label,key:req.key,ok:result.ok,httpStatus:result.httpStatus,apiStatus:result.data?.status,snapshotId,recordsDetected:count,...(req.key==="player_header"?{imported:true}:req.key==="player_statistics"?{normalized:true}:{ }),...(!result.ok?{error:"接口未成功；HTTP "+result.httpStatus+"；业务状态="+String(result.data?.status)}:{})});
+        results.push({label:req.label,key:req.key,ok:result.ok,httpStatus:result.httpStatus,apiStatus:result.data?.status,snapshotId,recordsDetected:count,requestUrl:result.endpoint,responseBytes:result.rawBody?.length||0,responseSha256:digest,durationMs:Date.now()-requestStartedAt,...(req.key==="player_header"?{imported:true}:req.key==="player_statistics"?{normalized:true}:{ }),...(!result.ok?{error:"接口未成功；HTTP "+result.httpStatus+"；业务状态="+String(result.data?.status)}:{})});
       } catch (e) {
         if (e?.code === "WCBA_PAUSED") {
           requestsPaused = true;
@@ -668,8 +669,8 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
     const requestParams = statMatch
       ? {seasonId,phaseId:verifiedPhaseId,playerId:statMatch[1],dataType:statMatch[2],countType:statMatch[3]}
       : headerMatch ? {seasonId,playerId:headerMatch[1]} : {};
-    await db.prepare("INSERT INTO wcba_collection_logs(run_id,season_id,stage,endpoint_key,label,player_external_id,request_params,http_status,api_status,snapshot_id,outcome,detail_json,task_type,request_url,request_method,response_bytes,response_sha256,error_type,error_message,stack_trace,duration_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
-      .bind(Number(runId), logSeason?.id ?? null, "player_batch", String(item.key || ""), label, statMatch?.[1] || headerMatch?.[1] || playerMatch?.[1] || null, JSON.stringify(requestParams), Number.isFinite(item.httpStatus) ? item.httpStatus : null, item.apiStatus === undefined ? null : String(item.apiStatus), Number.isFinite(item.snapshotId) ? item.snapshotId : null, item.ok ? (item.skipped ? "skipped" : item.reused ? "reused" : "success") : item.paused ? "paused" : "failed", JSON.stringify(item).slice(0,12000),item.key==="player_header"?"players":"player_statistics",null,"GET",Number.isFinite(item.responseBytes)?item.responseBytes:null,item.responseSha256||null,item.errorType||null,item.errorMessage||item.error||null,item.stackTrace||null,Number.isFinite(item.durationMs)?item.durationMs:null).run();
+    await db.prepare("INSERT INTO wcba_collection_logs(run_id,season_id,stage,endpoint_key,label,player_external_id,request_params,http_status,api_status,snapshot_id,outcome,detail_json,task_type,request_url,request_method,response_bytes,response_sha256,error_type,error_message,stack_trace,duration_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+      .bind(Number(runId), logSeason?.id ?? null, "player_batch", String(item.key || ""), label, statMatch?.[1] || headerMatch?.[1] || playerMatch?.[1] || null, JSON.stringify(requestParams), Number.isFinite(item.httpStatus) ? item.httpStatus : null, item.apiStatus === undefined ? null : String(item.apiStatus), Number.isFinite(item.snapshotId) ? item.snapshotId : null, item.ok ? (item.skipped ? "skipped" : item.reused ? "reused" : "success") : item.paused ? "paused" : "failed", JSON.stringify(item).slice(0,12000),item.key==="player_header"?"players":"player_statistics",item.requestUrl||null,"GET",Number.isFinite(item.responseBytes)?item.responseBytes:null,item.responseSha256||null,item.errorType||null,item.errorMessage||item.error||null,item.stackTrace||null,Number.isFinite(item.durationMs)?item.durationMs:null).run();
   }
   return {runId:Number(runId),offset,nextOffset,total:ids.length,batchSize:batch.length,done,status:finalStatus,requestsPaused,snapshotsSaved,reused,recordsDetected,profilesCompleted,profilesUpserted,statisticsCompleted,statsRowsWritten,statisticsSkipped:!verifiedPhaseId,errors,results};
 }
