@@ -45,8 +45,11 @@ D1 迁移文件必须按编号顺序全部应用，不能只执行初始化迁�
 8. `migrations/0008_merge_wcba_season_name_variants.sql`
 9. `migrations/0009_match_score_events.sql`
 10. `migrations/0010_admin_login_lockout.sql`
+11. `migrations/0011_wcba_request_throttle.sql`
 
 如果使用 Wrangler，先确认当前目录和 D1 数据库绑定正确，再对目标数据库执行迁移；本地与远程数据库需要分别确认迁移状态。迁移完成后访问 `/api/health`，检查 `ok`、`database` 和 `migrationsReady`。不要因为健康检查成功就推断所有业务数据已完成采集。
+
+WCBA 官方接口采集使用 D1 共享请求调度状态：全局请求间隔至少 2 秒、同一数据库的多个 Pages Function 请求共享节流队列；HTTP 429 暂停 5 分钟，HTTP 403 暂停 30 分钟，连续 3 次 HTTP 5xx 暂停 1 分钟，并对 5xx 最多重试 2 次。球员详情改为每次处理 1 名球员，避免单次函数调用持续过久。暂停后保留已成功快照，等待保护期结束后可重新启动采集，成功响应会复用。
 
 ## WCBA 数据来源与标准化范围
 
