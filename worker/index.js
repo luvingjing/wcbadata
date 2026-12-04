@@ -267,13 +267,14 @@ export default {async fetch(req,env){
     const rows=await all(env.DB,`SELECT p.id,p.name,p.name_zh,p.name_latin,p.nationality,p.official_player_id,e.external_id wcba_external_id
       FROM players p JOIN player_external_ids e ON e.player_id=p.id AND e.source='wcba'
       WHERE p.identity_status='active' AND COALESCE(TRIM(p.name_zh),'')='' AND COALESCE(TRIM(p.name_latin),'')<>''
+      AND COALESCE(TRIM(p.nationality),'')<>''
       AND lower(COALESCE(p.nationality,'')) NOT LIKE '%中国%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%china%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%chinese%'
       AND lower(COALESCE(p.nationality,'')) NOT LIKE '%香港%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%hong kong%'
       AND lower(COALESCE(p.nationality,'')) NOT LIKE '%澳门%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%澳門%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%macao%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%macau%'
       AND lower(COALESCE(p.nationality,'')) NOT LIKE '%台湾%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%臺灣%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%taiwan%'
       AND lower(COALESCE(p.nationality,'')) NOT LIKE '%中华台北%' AND lower(COALESCE(p.nationality,'')) NOT LIKE '%chinese taipei%'
       ORDER BY p.name LIMIT 100`);
-    return withCors(json({data:rows.data.map(p=>({...p,transliteration:prepareForeignNameForTransliteration(p.name_latin),reviewStatus:"待管理员填写中文译名"}))}),req,env)
+    return withCors(json({count:rows.count,data:rows.data.map(p=>{const transliteration=prepareForeignNameForTransliteration(p.name_latin);return {...p,needsTranslation:true,transliteration,transliterationStatus:transliteration.status==="ready"?"可提取首末词":"需人工检查姓名结构",reviewStatus:"待管理员填写中文译名"}})}),req,env)
    }
    if(u.pathname==="/api/admin/players/foreign-name-review/save"&&req.method==="POST"){
     const b=await req.json().catch(()=>({})),id=Number(b.id),zh=str(b.name_zh,120);
