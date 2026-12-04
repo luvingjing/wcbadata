@@ -12,11 +12,7 @@
   </style>
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="/" aria-label="WCBA Stats 首页"><span class="brand-mark">W</span><span>WCBA<span class="muted">STATS</span></span></a>
-    <nav><a href="/#overview">数据总览</a><a href="/#schedule">赛程</a><a href="/#standings">积分榜</a><a class="active" href="/players.html">球员</a></nav>
-    <span class="season-wrap"><select id="seasonSelect" aria-label="选择赛季"><option value="">选择赛季</option></select></span>
-  </header>
+  <header class="topbar"><a class="brand" href="/"><span class="brand-mark">W</span><span>WCBA<span class="muted">DATA</span></span></a><button class="nav-toggle" id="navToggle" aria-label="打开导航" aria-expanded="false">☰</button><nav id="mainNav"><a href="/">首页</a><a href="/schedule.html">赛程赛果</a><a href="/standings.html">球队排行榜</a><a href="/rankings.html">球员排行榜</a><a href="/teams.html">球队</a><a class="active" href="/players.html">球员</a><a href="/data.html">数据中心</a></nav><div class="header-tools"><label class="global-search"><span>⌕</span><input id="globalSearch" type="search" placeholder="搜索球队或球员" aria-label="搜索球队或球员"></label><select id="seasonSelect" aria-label="选择赛季"><option value="">选择赛季</option></select><a class="admin-link" href="/admin.html">管理</a></div></header>
   <main>
     <section class="directory-hero">
       <p class="eyebrow">PLAYER DIRECTORY</p>
