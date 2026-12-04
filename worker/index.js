@@ -382,7 +382,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
        throw insertError;
       }
      }
-     return withCors(json({...result,taskId,stage,requestId,startedAt}),req,env)
+     return withCors(json({ok:!!taskId,status:result.status,taskId,recordsDetected:result.recordsDetected,snapshotsSaved:result.snapshotsSaved,duplicates:result.duplicates,errors:result.errors,requestsPaused:result.requestsPaused,phaseId:result.phaseId,currentRound:result.currentRound,scheduleRoundsCollected:result.scheduleRoundsCollected,matchesFound:result.matchesFound,playerIdsCollected:result.playerIdsCollected,results:result.results,stage,requestId,startedAt}),req,env)
     } catch(e) {
      return withCors(json({ok:false,error:"WCBA_COLLECT_FAILED",message:str(e?.message||e,1200),errorType:str(e?.name||"Error",100),stage,requestId,startedAt,stack:str(e?.stack||"",1800)},500),req,env)
     }
