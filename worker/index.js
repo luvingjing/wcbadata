@@ -161,7 +161,7 @@ export default {async fetch(req,env){
     let previousMonitorChanges={};try{previousMonitorChanges=JSON.parse(previousMonitor?.changes_json||"{}")}catch{}
     const previousMonitorAge=previousMonitor?.started_at?Math.max(0,(Date.now()-Date.parse(previousMonitor.started_at+"Z"))/3600000):Infinity;
     if(previousMonitorChanges.seasonMode==="quiet"&&previousMonitorAge<24){
-     const queued=await all(env.DB,"SELECT run_id,task_type FROM wcba_collection_tasks WHERE season_id=? AND status='queued' AND cursor_json LIKE '%\\"monitor_run_id\\"%' ORDER BY CASE task_type WHEN 'player_profiles' THEN 1 WHEN 'season_phase' THEN 2 WHEN 'schedules' THEN 3 WHEN 'team_profiles' THEN 4 WHEN 'player_statistics' THEN 5 WHEN 'matches' THEN 6 WHEN 'team_statistics' THEN 7 ELSE 8 END,run_id",[season.id]);
+     const queued=await all(env.DB,"SELECT run_id,task_type FROM wcba_collection_tasks WHERE season_id=? AND status='queued' AND cursor_json LIKE '%monitor_run_id%' ORDER BY CASE task_type WHEN 'player_profiles' THEN 1 WHEN 'season_phase' THEN 2 WHEN 'schedules' THEN 3 WHEN 'team_profiles' THEN 4 WHEN 'player_statistics' THEN 5 WHEN 'matches' THEN 6 WHEN 'team_statistics' THEN 7 ELSE 8 END,run_id",[season.id]);
      const skippedChanges={...previousMonitorChanges,skipped:true,skipReason:"官方接口上次未提供当前轮次且关键发现接口正常，休赛期按每日频率复查。"};
      await env.DB.prepare("UPDATE wcba_monitor_runs SET status='skipped',changes_json=?,finished_at=CURRENT_TIMESTAMP,request_id=? WHERE id=?").bind(JSON.stringify(skippedChanges),requestId,monitorRunId).run();
      return withCors(json({ok:true,monitorRunId,status:"skipped",changes:skippedChanges,tasksCreated:0,tasks:queued.data.map(x=>({runId:x.run_id,taskType:x.task_type})),requestId}),req,env);
