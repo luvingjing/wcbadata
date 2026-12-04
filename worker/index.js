@@ -157,6 +157,15 @@ export default {async fetch(req,env){
     if(!season)return withCors(json({error:"数据库中没有已登记的 WCBA 赛季；请先在后台同步官方赛季列表"},409),req,env);
     const ins=await env.DB.prepare("INSERT INTO wcba_monitor_runs(run_key,season_id,status,started_at) VALUES(?,?,'running',CURRENT_TIMESTAMP)").bind(runKey,season.id).run();
     const monitorRunId=Number(ins.meta?.last_row_id||0),requestId=randomHex(8);
+    const previousMonitor=await first(env.DB,"SELECT started_at,changes_json FROM wcba_monitor_runs WHERE season_id=? AND id<? AND status IN ('completed','partial','skipped') ORDER BY id DESC LIMIT 1",[season.id,monitorRunId]);
+    let previousMonitorChanges={};try{previousMonitorChanges=JSON.parse(previousMonitor?.changes_json||"{}")}catch{}
+    const previousMonitorAge=previousMonitor?.started_at?Math.max(0,(Date.now()-Date.parse(previousMonitor.started_at+"Z"))/3600000):Infinity;
+    if(previousMonitorChanges.seasonMode==="quiet"&&previousMonitorAge<24){
+     const queued=await all(env.DB,"SELECT run_id,task_type FROM wcba_collection_tasks WHERE season_id=? AND status='queued' AND cursor_json LIKE '%\\"monitor_run_id\\"%' ORDER BY CASE task_type WHEN 'player_profiles' THEN 1 WHEN 'season_phase' THEN 2 WHEN 'schedules' THEN 3 WHEN 'team_profiles' THEN 4 WHEN 'player_statistics' THEN 5 WHEN 'matches' THEN 6 WHEN 'team_statistics' THEN 7 ELSE 8 END,run_id",[season.id]);
+     const skippedChanges={...previousMonitorChanges,skipped:true,skipReason:"官方接口上次未提供当前轮次且关键发现接口正常，休赛期按每日频率复查。"};
+     await env.DB.prepare("UPDATE wcba_monitor_runs SET status='skipped',changes_json=?,finished_at=CURRENT_TIMESTAMP,request_id=? WHERE id=?").bind(JSON.stringify(skippedChanges),requestId,monitorRunId).run();
+     return withCors(json({ok:true,monitorRunId,status:"skipped",changes:skippedChanges,tasksCreated:0,tasks:queued.data.map(x=>({runId:x.run_id,taskType:x.task_type})),requestId}),req,env);
+    }
     try{
      const result=await collectWcbaSeason(env.DB,{seasonId:season.official_season_id,seasonName:season.name,requestId});
      if(!result.runId)throw new Error("赛季发现未生成来源任务");
@@ -171,9 +180,12 @@ export default {async fetch(req,env){
      const phaseChanged=!previous||String(previous.phase_id||"")!==String(result.phaseId||"");
      const endpointChanged=(label)=>{const item=(result.results||[]).find(x=>x.label===label);return !!item&&item.ok&&!item.duplicate};
      const scheduleChanged=endpointChanged("latest_match_schedule")||endpointChanged("phase_menus");
-     const changes={playerIdsChanged,phaseChanged,scheduleChanged,firstObservation:!previous,playerCount:newIds.length,phaseId:String(result.phaseId||""),officialSeasonId:String(season.official_season_id)};
-     const now=Date.now();
-     const intervals={player_profiles:24,player_statistics:24,team_profiles:24,season_phase:24,schedules:6,matches:6,team_statistics:24};
+     const requiredDiscoveryOk=["phase_menus","latest_match_schedule","latest_match"].every(label=>(result.results||[]).some(x=>x.label===label&&x.ok));
+     const roundAvailable=result.currentRound!==null&&result.currentRound!==undefined&&String(result.currentRound).trim()!=="";
+     const seasonMode=roundAvailable?"active":requiredDiscoveryOk?"quiet":"unknown";
+     const changes={playerIdsChanged,phaseChanged,scheduleChanged,firstObservation:!previous,playerCount:newIds.length,phaseId:String(result.phaseId||""),currentRound:result.currentRound??null,seasonMode,officialSeasonId:String(season.official_season_id)};
+     const now=Date.now(),quietMode=seasonMode==="quiet";
+     const intervals={player_profiles:quietMode?72:24,player_statistics:quietMode?72:12,team_profiles:quietMode?72:24,season_phase:quietMode?72:24,schedules:quietMode?24:6,matches:quietMode?24:6,team_statistics:quietMode?72:12};
      const candidates=[];
      if(playerIdsChanged){candidates.push("player_profiles");candidates.push("player_statistics");}
      if(phaseChanged){candidates.push("season_phase");candidates.push("player_statistics");}
