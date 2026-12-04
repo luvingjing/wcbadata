@@ -6,6 +6,7 @@ const api = async path => {
 };
 let seasonId = "";
 let offset = 0;
+let totalCount = 0;
 let hasMore = false;
 let loading = false;
 let requestToken = 0;
@@ -28,9 +29,7 @@ function renderPlayers(rows) {
   if (cards) $("playerList").insertAdjacentHTML("beforeend", cards);
 }
 function updateDirectoryCount() {
-  $("directoryCount").textContent = hasMore
-    ? '已显示 ' + offset + ' 名球员，继续向下滑动加载'
-    : '共显示 ' + offset + ' 名球员';
+  $("directoryCount").textContent = '本赛季共收录 ' + totalCount + ' 名球员';
 }
 async function loadPlayers(reset = false) {
   if (!seasonId) return;
@@ -38,6 +37,7 @@ async function loadPlayers(reset = false) {
     requestToken++;
     loading = false;
     offset = 0;
+    totalCount = 0;
     hasMore = false;
     $("playerList").innerHTML = '<div class="directory-state">正在读取球员数据…</div>';
   } else if (loading || !hasMore || offset >= MAX_PLAYERS) return;
@@ -48,6 +48,7 @@ async function loadPlayers(reset = false) {
     const result = await api('/api/players?seasonId=' + encodeURIComponent(seasonId) + '&q=' + q + '&limit=' + PAGE_SIZE + '&offset=' + offset);
     if (token !== requestToken) return;
     const rows = (result?.data || []).slice(0, MAX_PLAYERS - offset);
+    totalCount = Number(result?.totalCount ?? 0);
     if (reset) $("playerList").innerHTML = "";
     renderPlayers(rows);
     offset += rows.length;
