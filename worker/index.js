@@ -393,7 +393,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
      if(active)return withCors(json({error:"该赛季已有未结束的采集任务",run_id:active.id},409),req,env);
      const result=await collectWcbaSeason(env.DB,{seasonId,seasonName:selectedSeason.name});
      if(result.runId){
-      const taskStatus=result.requestsPaused?"paused":result.playerIds?.length?"running":result.status==="failed"?"failed":"completed";
+      const taskStatus=result.playerIds?.length?(result.requestsPaused?"paused":"running"):"failed";
       await env.DB.prepare("INSERT INTO wcba_collection_tasks(run_id,season_id,official_season_id,season_name,phase_id,player_ids_json,next_offset,total_players,status,last_error) VALUES(?,?,?,?,?,?,0,?,?,?)")
        .bind(result.runId,selectedSeason.id,seasonId,selectedSeason.name,String(result.phaseId||""),JSON.stringify(result.playerIds||[]),Number(result.playerIds?.length||0),taskStatus,result.errors>0?JSON.stringify((result.results||[]).filter(x=>!x.ok)).slice(0,3000):null).run();
       if(taskStatus==="completed"||taskStatus==="failed")await env.DB.prepare("UPDATE sync_runs SET status=? WHERE id=?").bind(taskStatus,result.runId).run();
