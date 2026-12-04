@@ -34,14 +34,14 @@ const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 async function reserveWcbaRequestSlot(db) {
   if (!db) return;
-  await db.prepare("INSERT OR IGNORE INTO wcba_request_control(id,next_request_at,paused_until,consecutive_failures) VALUES(1,0,0,0)").run();
+  await db.prepare("INSERT OR IGNORE INTO wcba_request_control(id,next_request_at,paused_until,consecutive_failures,requests_in_window,window_started_at) VALUES(1,0,0,0,0,0)").run();
   let state = await db.prepare("SELECT paused_until FROM wcba_request_control WHERE id=1").first();
   if (Number(state?.paused_until||0) > Math.floor(Date.now()/1000)) {
     const error = new Error("WCBA 官方接口保护暂停中，稍后再继续采集");
     error.code = "WCBA_PAUSED";
     throw error;
   }
-  const slot = await db.prepare("UPDATE wcba_request_control SET next_request_at=MAX(next_request_at,unixepoch())+2 WHERE id=1 RETURNING next_request_at").first();
+  const slot = await db.prepare("UPDATE wcba_request_control SET next_request_at=MAX(next_request_at,unixepoch(),CASE WHEN requests_in_window>=30 AND window_started_at>unixepoch()-120 THEN window_started_at+90 ELSE 0 END)+2,requests_in_window=CASE WHEN window_started_at<=unixepoch()-120 THEN 1 ELSE requests_in_window+1 END,window_started_at=CASE WHEN window_started_at<=unixepoch()-120 THEN unixepoch() ELSE window_started_at END WHERE id=1 RETURNING next_request_at").first();
   const waitMs = Math.max(0, Number(slot?.next_request_at||0)*1000-Date.now());
   if (waitMs) await sleep(waitMs);
   state = await db.prepare("SELECT paused_until FROM wcba_request_control WHERE id=1").first();
