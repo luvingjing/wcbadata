@@ -170,14 +170,14 @@ export default {async fetch(req,env){
      const playerIdsChanged=!previous||JSON.stringify(oldIds)!==JSON.stringify(newIds);
      const phaseChanged=!previous||String(previous.phase_id||"")!==String(result.phaseId||"");
      const endpointChanged=(label)=>{const item=(result.results||[]).find(x=>x.label===label);return !!item&&item.ok&&!item.duplicate};
-     const scheduleChanged=endpointChanged("latest_match_schedule")||endpointChanged("phase_menus")||endpointChanged("player_round_range");
+     const scheduleChanged=endpointChanged("latest_match_schedule")||endpointChanged("phase_menus");
      const changes={playerIdsChanged,phaseChanged,scheduleChanged,firstObservation:!previous,playerCount:newIds.length,phaseId:String(result.phaseId||""),officialSeasonId:String(season.official_season_id)};
      const now=Date.now();
      const intervals={player_profiles:24,player_statistics:24,team_profiles:24,season_phase:24,schedules:6,matches:6,team_statistics:24};
      const candidates=[];
      if(playerIdsChanged){candidates.push("player_profiles");candidates.push("player_statistics");}
-     if(phaseChanged)candidates.push("season_phase");
-     if(scheduleChanged)candidates.push("schedules");
+     if(phaseChanged){candidates.push("season_phase");candidates.push("player_statistics");}
+     if(scheduleChanged){candidates.push("schedules");candidates.push("matches");candidates.push("player_statistics");candidates.push("team_statistics");}
      for(const type of Object.keys(intervals)){
       const last=await first(env.DB,"SELECT r.started_at,t.status FROM wcba_collection_tasks t JOIN sync_runs r ON r.id=t.run_id WHERE t.season_id=? AND t.task_type=? ORDER BY t.run_id DESC LIMIT 1",[season.id,type]);
       const age=last?.started_at?Math.max(0,(now-Date.parse(last.started_at+"Z"))/3600000):Infinity;
@@ -190,6 +190,7 @@ export default {async fetch(req,env){
       if(active)continue;
       const needsPlayers=["player_profiles","player_statistics"].includes(type);
       if(needsPlayers&&!newIds.length)continue;
+      if(type==="player_statistics"&&!String(result.phaseId||"").trim())continue;
       const total=needsPlayers?newIds.length:1;
       const run=await env.DB.prepare("INSERT INTO sync_runs(source_name,season_id,status,message) VALUES(?,?,'queued',?)").bind("WCBA monitor queue: "+type,season.id,"自动监测入队；来源发现任务 #"+result.runId+"；监测记录 #"+monitorRunId).run();
       const taskRunId=Number(run.meta?.last_row_id||0);
