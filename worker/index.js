@@ -413,8 +413,10 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
       }
       stage="采集球员详情批次 offset="+offset;
       const result=await collectWcbaPlayerBatch(env.DB,{playerIds,offset,runId,batchSize:1,phaseId:task.phase_id,seasonId,seasonName:task.season_name});
-      const nextOffset=result.requestsPaused?offset:(result.errors>0?offset:result.nextOffset);
-      const taskStatus=result.requestsPaused?"paused":result.errors>0?"failed":result.done?"completed":"running";
+      const latestTask=await first(env.DB,"SELECT status FROM wcba_collection_tasks WHERE run_id=?",[runId]);
+      const pauseRequested=latestTask?.status==="paused";
+      const nextOffset=result.requestsPaused||result.errors>0?offset:result.nextOffset;
+      const taskStatus=pauseRequested||result.requestsPaused?"paused":result.errors>0?"failed":result.done?"completed":"running";
       await env.DB.prepare("UPDATE wcba_collection_tasks SET next_offset=?,status=?,last_error=?,updated_at=CURRENT_TIMESTAMP WHERE run_id=?")
        .bind(nextOffset,taskStatus,result.errors>0?JSON.stringify(result.results.filter(x=>!x.ok)).slice(0,3000):null,runId).run();
       if(taskStatus==="paused"||taskStatus==="failed")await env.DB.prepare("UPDATE sync_runs SET status=?,finished_at=NULL WHERE id=?").bind(taskStatus,runId).run();
