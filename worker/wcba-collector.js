@@ -207,9 +207,9 @@ export function normalizeWcbaStandingsPhase(row) {
   const rawGroupName = String(row?.groupName ?? "").trim();
   const combinedName = rawPhaseName || rawGroupName;
   const groupMatch = [rawGroupName, rawPhaseName]
-    .map(value => value.match(/(?:^|[^A-Z])([AB])\\s*组/i))
+    .map(value => value.match(/(?:^|[^A-Z])([AB])\s*组/i))
     .find(Boolean);
-  const phaseName = combinedName.replace(/\\s*[AB]\\s*组\\s*$/i, "").trim();
+  const phaseName = combinedName.replace(/\s*[AB]\s*组\s*$/i, "").trim();
   return {
     phaseName: phaseName || combinedName,
     groupName: groupMatch ? groupMatch[1].toUpperCase() + "组" : "",
