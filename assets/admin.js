@@ -91,8 +91,21 @@ $("refreshMonitorHistory").onclick=()=>loadMonitorHistory().catch(e=>msg("authSt
    const counts="进度 "+progress+" · 请求 "+Number(x.request_count||0)+" · 成功 "+Number(x.success_count||0)+" · 失败 "+Number(x.error_count||0)+" · 快照 "+Number(x.snapshot_count||0);
    const detail=[x.season_name||selectedName,monitor,sourceLabel,counts].filter(Boolean).join(" · ");
    const longInfo=[message,x.last_error?("错误详情："+x.last_error):""].filter(Boolean).join("\\n\\n");
-   return '<article class="log-row collection-task-row"><div class="collection-task-main"><b>任务 #'+esc(x.id)+' · '+esc(collectionTaskTypeNames[x.task_type]||x.task_type||"采集/同步")+' · '+esc(collectionTaskStatusNames[x.status]||x.status||"未知")+'</b><small>'+esc(detail)+'</small>'+(longInfo?'<details class="collection-task-details"><summary>查看完整任务日志与错误信息</summary><pre>'+esc(longInfo)+'</pre></details>':'')+'</div><time>'+esc(x.started_at||"")+'</time></article>';
+   return '<article class="log-row collection-task-row"><div class="collection-task-main"><b>任务 #'+esc(x.id)+' · '+esc(collectionTaskTypeNames[x.task_type]||x.task_type||"采集/同步")+' · '+esc(collectionTaskStatusNames[x.status]||x.status||"未知")+'</b><small>'+esc(detail)+'</small><div class="collection-task-actions"><button type="button" class="secondary collection-task-copy">复制本任务日志</button></div>'+(longInfo?'<details class="collection-task-details"><summary>查看完整任务日志与错误信息</summary><pre>'+esc(longInfo)+'</pre></details>':'')+'</div><time>'+esc(x.started_at||"")+'</time></article>';
   }).join(""):'<div class="empty-block">所选赛季在最近 100 条任务记录中没有匹配的采集任务。</div>';
+  root.querySelectorAll(".collection-task-copy").forEach((button,index)=>button.addEventListener("click",async()=>{
+   const task=rows[index],type=collectionTaskTypeNames[task.task_type]||task.task_type||"采集/同步",status=collectionTaskStatusNames[task.status]||task.status||"未知";
+   const text=["任务 #"+task.id,"任务类型："+type,"状态："+status,"赛季："+(task.season_name||selectedName||""),"开始时间："+(task.started_at||""),"进度："+(Number(task.progress_total??task.total_players??0)>0?Math.min(Number(task.progress_done??task.next_offset??0),Number(task.progress_total??task.total_players??0))+"/"+Number(task.progress_total??task.total_players??0):"—"),"请求数："+Number(task.request_count||0),"成功数："+Number(task.success_count||0),"失败数："+Number(task.error_count||0),"快照数："+Number(task.snapshot_count||0),"任务日志："+String(task.message||""),"错误详情："+String(task.last_error||"")].join("\\n");
+   button.disabled=true;
+   try{
+    let copied=false;
+    try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);copied=true}}catch(e){}
+    if(!copied){const area=document.createElement("textarea");area.value=text;area.setAttribute("readonly","");area.style.cssText="position:fixed;left:-9999px;top:0";document.body.appendChild(area);area.select();try{copied=document.execCommand("copy")}catch(e){}area.remove()}
+    if(copied){button.textContent="已复制";setTimeout(()=>{button.textContent="复制本任务日志"},1800)}
+    else{const area=document.createElement("textarea");area.value=text;area.setAttribute("aria-label","本任务日志，请全选复制");area.style.cssText="width:100%;min-height:140px;margin-top:8px";button.parentElement.appendChild(area);area.focus();area.select();button.textContent="请手动复制文本"}
+   }catch(error){button.textContent="复制失败"}
+   finally{button.disabled=false}
+  }));
   return rows;
  };
  $("refreshCollectionTasks").onclick=()=>loadCollectionTasks().catch(e=>msg("authStatus","读取采集任务失败："+e.message,"error"));
