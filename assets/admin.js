@@ -229,16 +229,16 @@ const renderTaskButton=([type,id,label])=>'<button id="'+id+'" class="secondary"
 independentTaskControls.innerHTML='<div class="independent-task-column" aria-label="基础资料与赛程采集">'+independentTaskDefinitions.slice(0,4).map(renderTaskButton).join("")+'</div><div class="independent-task-column" aria-label="统计与比赛数据采集">'+independentTaskDefinitions.slice(4).map(renderTaskButton).join("")+'</div>';
 
 async function startIndependentTask(taskType){
- if(!authenticated)return msg("authStatus","请先登录管理员账户。","error");
+ if(!authenticated)return msg("collectionActionStatus","请先登录管理员账户。","error");
  const selectedSeason=String($("collectSeasonSelect").value||"");
  const sourceRunId=Number(discoveryRunBySeason.get(selectedSeason)?.run_id||0);
- if(!sourceRunId)return msg("authStatus","所选赛季没有成功的发现记录，请先完成赛季发现。","error");
+ if(!sourceRunId)return msg("collectionActionStatus","所选赛季没有成功的发现记录，请先完成赛季发现。","error");
  try{
   const d=await api("/api/admin/wcba/tasks/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source_run_id:sourceRunId,task_type:taskType})});
-  msg("authStatus","已创建独立任务 #"+d.run_id+"（"+taskType+"）。来源赛季："+$("collectSeasonSelect").selectedOptions[0]?.textContent,"ok");
+  msg("collectionActionStatus","已创建独立任务 #"+d.run_id+"（"+taskType+"）。来源赛季："+$("collectSeasonSelect").selectedOptions[0]?.textContent,"ok");
   await driveSavedTask({run_id:d.run_id,total_players:d.total_players,next_offset:0,task_type:taskType});
   await loadCollectSeasons();
- }catch(e){msg("authStatus",e.message+(e.migrationRequired?"；数据库迁移 0015 尚未生效。":""),"error")}
+ }catch(e){msg("collectionActionStatus",e.message+(e.migrationRequired?"；数据库迁移 0015 尚未生效。":""),"error")}
 }
 for(const [taskType,buttonId] of independentTaskDefinitions){
  $(buttonId).onclick=()=>startIndependentTask(taskType);
