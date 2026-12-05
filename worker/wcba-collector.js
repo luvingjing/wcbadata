@@ -37,20 +37,27 @@ async function upsertWcbaPlayerProfile(db, payload, seasonId = SEASON_ID, season
   const weightKg = Number.isFinite(weight) && weight > 0 ? weight : null;
   const birthday = /^\d{4}-\d{2}-\d{2}$/.test(String(info.birthday || "")) ? info.birthday : null;
   const nationality = String(info.countryName || "").trim() || null;
+  const season = await db.prepare("SELECT id,is_current FROM seasons WHERE competition_id='56' AND official_season_id=?").bind(String(seasonId)).first();
+  if (!season) throw new Error("WCBA 赛季登记后无法读取：" + String(seasonId));
   let teamId = null;
   if (info.teamId && info.teamName) {
     await db.prepare("INSERT INTO teams(official_team_id,name,logo_key) VALUES(?,?,NULL) ON CONFLICT(official_team_id) DO UPDATE SET name=excluded.name")
       .bind(String(info.teamId), String(info.teamName).trim()).run();
     const team = await db.prepare("SELECT id FROM teams WHERE official_team_id=?").bind(String(info.teamId)).first();
     teamId = team?.id ?? null;
-    if (teamId) await db.prepare("INSERT OR IGNORE INTO team_seasons(season_id,team_id) SELECT id,? FROM seasons WHERE competition_id='56' AND official_season_id=?").bind(teamId,String(seasonId)).run();
+    if (teamId) await db.prepare("INSERT OR IGNORE INTO team_seasons(season_id,team_id) VALUES(?,?)").bind(season.id,teamId).run();
   }
-  await db.prepare("INSERT INTO players(official_player_id,name,name_zh,name_latin,profile_status,jersey_number,position,height_cm,weight_kg,birthday,nationality,photo_key,current_team_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(official_player_id) DO UPDATE SET name=excluded.name,name_zh=excluded.name_zh,name_latin=COALESCE(NULLIF(excluded.name_latin,''),players.name_latin),profile_status='complete',jersey_number=excluded.jersey_number,position=COALESCE(excluded.position,players.position),height_cm=COALESCE(excluded.height_cm,players.height_cm),weight_kg=COALESCE(excluded.weight_kg,players.weight_kg),birthday=COALESCE(excluded.birthday,players.birthday),nationality=COALESCE(excluded.nationality,players.nationality),current_team_id=COALESCE(excluded.current_team_id,players.current_team_id),updated_at=CURRENT_TIMESTAMP")
-    .bind(externalId,nameZh||latin||rawPlayerName,nameZh||null,latin,"complete",String(info.jersey || "").trim() || null,position,heightCm,weightKg,birthday,nationality,null,teamId).run();
+  const isCurrentSeason = Number(season.is_current) === 1;
+  await db.prepare("INSERT INTO players(official_player_id,name,name_zh,name_latin,profile_status,jersey_number,position,height_cm,weight_kg,birthday,nationality,photo_key,current_team_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(official_player_id) DO UPDATE SET name=excluded.name,name_zh=excluded.name_zh,name_latin=COALESCE(NULLIF(excluded.name_latin,''),players.name_latin),profile_status='complete',jersey_number=CASE WHEN ?=1 THEN COALESCE(excluded.jersey_number,players.jersey_number) ELSE players.jersey_number END,position=COALESCE(excluded.position,players.position),height_cm=COALESCE(excluded.height_cm,players.height_cm),weight_kg=COALESCE(excluded.weight_kg,players.weight_kg),birthday=COALESCE(excluded.birthday,players.birthday),nationality=COALESCE(excluded.nationality,players.nationality),current_team_id=CASE WHEN ?=1 THEN COALESCE(excluded.current_team_id,players.current_team_id) ELSE players.current_team_id END,updated_at=CURRENT_TIMESTAMP")
+    .bind(externalId,nameZh||latin||rawPlayerName,nameZh||null,latin,"complete",isCurrentSeason?(String(info.jersey || "").trim() || null):null,position,heightCm,weightKg,birthday,nationality,null,isCurrentSeason?teamId:null,isCurrentSeason?1:0,isCurrentSeason?1:0).run();
   const player = await db.prepare("SELECT id FROM players WHERE official_player_id=?").bind(externalId).first();
   if (!player) throw new Error("球员正式记录写入后无法读取：" + externalId);
   await db.prepare("INSERT INTO player_external_ids(player_id,source,external_id) VALUES(?,'wcba',?) ON CONFLICT(source,external_id) DO UPDATE SET last_seen=CURRENT_TIMESTAMP")
     .bind(player.id,externalId).run();
+  if (teamId) {
+    await db.prepare("INSERT INTO player_team_seasons(season_id,player_id,team_id,official_player_id,jersey_number,source,raw_json,updated_at) VALUES(?,?,?,?,?,'wcba',?,CURRENT_TIMESTAMP) ON CONFLICT(season_id,player_id) DO UPDATE SET team_id=excluded.team_id,official_player_id=excluded.official_player_id,jersey_number=excluded.jersey_number,source=excluded.source,raw_json=excluded.raw_json,updated_at=CURRENT_TIMESTAMP")
+      .bind(season.id,player.id,teamId,externalId,String(info.jersey || "").trim() || null,JSON.stringify(info)).run();
+  }
   return { playerId: player.id, officialPlayerId: externalId, name: nameZh };
 }
 
@@ -459,9 +466,12 @@ async function upsertWcbaPlayerSeasonStats(db, externalPlayerId, payload, phaseI
   if (!season) throw new Error("WCBA 赛季尚未初始化，无法写入球员赛季统计");
 
   const player = await db.prepare(
-    "SELECT p.id,p.current_team_id FROM players p JOIN player_external_ids e ON e.player_id=p.id WHERE e.source='wcba' AND e.external_id=?"
+    "SELECT p.id FROM players p JOIN player_external_ids e ON e.player_id=p.id WHERE e.source='wcba' AND e.external_id=?"
   ).bind(String(externalPlayerId)).first();
   if (!player) throw new Error("球员官方 ID 尚未映射到 players：" + String(externalPlayerId));
+  const seasonTeam = await db.prepare(
+    "SELECT team_id FROM player_team_seasons WHERE season_id=? AND player_id=?"
+  ).bind(season.id,player.id).first();
 
   // The WCBA page defines dataType=1 as basic (countType 0/1/2)
   // and dataType=2 as advanced (countType 1). Preserve both selectors.
@@ -473,7 +483,7 @@ async function upsertWcbaPlayerSeasonStats(db, externalPlayerId, payload, phaseI
   await db.prepare(
     "INSERT INTO player_season_stats(season_id,player_id,team_id,phase_id,count_type,stats_json) VALUES(?,?,?,?,?,?) ON CONFLICT(season_id,player_id,phase_id,count_type) DO UPDATE SET team_id=excluded.team_id,stats_json=excluded.stats_json,updated_at=CURRENT_TIMESTAMP"
   ).bind(
-    season.id, player.id, player.current_team_id ?? null, String(phaseId),
+    season.id, player.id, seasonTeam?.team_id ?? null, String(phaseId),
     sourceCountType, JSON.stringify({ dataType: String(dataType), countType: String(countType), metrics })
   ).run();
   return { rows: 1, empty: false };
