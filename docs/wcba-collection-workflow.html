@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>数据采集工作流程 · WCBA Stats</title>
+<style>
+:root{color-scheme:dark;--bg:#101827;--panel:#17243a;--text:#e8eef7;--muted:#aab7ca;--line:#30415a;--accent:#b8d77a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.75 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:900px;margin:0 auto;padding:28px 20px 64px}.top{display:flex;justify-content:space-between;gap:16px;align-items:center;margin-bottom:28px}
+a{color:var(--accent)}.back{white-space:nowrap}.eyebrow{color:var(--accent);font-size:12px;letter-spacing:.12em}
+h1{font-size:30px;line-height:1.25;margin:8px 0 12px}h2{font-size:20px;margin:28px 0 10px}h3{font-size:16px;margin:18px 0 6px}
+p,li{color:var(--muted)}strong{color:var(--text)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:16px 0}
+.steps{counter-reset:step;list-style:none;padding:0}.steps>li{counter-increment:step;position:relative;padding:0 0 18px 46px}.steps>li:before{content:counter(step);position:absolute;left:0;top:1px;width:30px;height:30px;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center;color:var(--accent);font-weight:700}
+code{background:#0c1626;padding:2px 6px;border-radius:5px;color:#dce8f8}.note{border-left:3px solid var(--accent);padding:10px 14px;background:#0f1b2d}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}th,td{text-align:left;padding:9px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--text)}td{color:var(--muted)}
+@media(max-width:600px){main{padding:20px 14px 48px}.top{align-items:flex-start;flex-direction:column}h1{font-size:25px}table{display:block;overflow-x:auto;white-space:nowrap}}
+</style>
+</head>
+<body>
+<main>
+<div class="top"><div><p class="eyebrow">WCBA DATA OPERATIONS</p><h1>数据采集工作流程</h1><p>从赛季发现任务出发，按需启动七类独立采集器。</p></div><a class="back" href="/admin.html?view=collection">返回数据采集页面</a></div>
+
+<section class="panel">
+<h2>先理解两个不同的任务编号</h2>
+<p><strong>来源发现任务编号</strong>：由“赛季发现”生成。它记录本赛季的官方赛段上下文和球员 ID 列表，是启动七类采集器时共同使用的来源编号。</p>
+<p><strong>独立采集任务编号</strong>：点击“启动球员资料采集”等按钮后新建。每一种采集器都会生成自己的任务编号，用于查看进度、日志、暂停、继续或重试。</p>
+<p class="note">启动七类采集器时，输入框里应填写“已完成的赛季发现任务编号”，不要填写球员资料、赛程等独立采集任务自己的编号。</p>
+</section>
+
+<h2>标准操作步骤</h2>
+<ol class="steps">
+<li><strong>同步官方赛季列表。</strong><br>点击“同步官方赛季列表”，让后台读取官方赛季清单并更新“选择赛季”下拉框。这一步只同步赛季选项，不会采集球员、球队或比赛数据。</li>
+<li><strong>选择要采集的赛季。</strong><br>在“选择赛季”下拉框中选定目标赛季。后续发现和独立采集都以这个赛季为准。</li>
+<li><strong>执行赛季发现。</strong><br>点击“赛季发现”。系统会读取该赛季的官方发现信息，登记赛段上下文和球员 ID，并生成一条类型为“赛季发现”的来源任务。它本身不是七类业务数据采集，不会代替七个采集器完成工作。</li>
+<li><strong>确认来源发现任务已完成。</strong><br>点击“刷新任务列表”，找到当前赛季、类型为“赛季发现”的任务。确认状态为<strong>已完成</strong>，记下该行的任务编号（例如 <code>#123</code>）。如果状态是“运行中”“排队中”“部分完成”或“失败”，先不要用它启动独立采集；应等待完成或检查对应日志。</li>
+<li><strong>填写来源发现任务编号。</strong><br>将刚才确认完成的发现任务编号填入“来源发现任务编号”输入框。赛季发现成功后，页面通常会自动填入该编号；仍建议核对任务列表中的编号和状态。</li>
+<li><strong>按需启动七类采集器。</strong><br>点击需要采集的数据类型旁边的启动按钮。每点击一种，就会创建并运行一个独立任务。七种任务可以共用同一个来源发现任务编号，不需要每启动一种就重新执行赛季发现。</li>
+<li><strong>跟踪任务结果。</strong><br>运行期间查看“当前任务状态”；需要查看历史进度时点击“刷新任务列表”。任务列表中的独立任务编号、状态、进度、请求/成功/失败/快照计数和错误信息，用来判断该项采集是否完成。</li>
+</ol>
+
+<h2>七类采集器分别做什么</h2>
+<table>
+<thead><tr><th>采集器</th><th>主要内容</th><th>使用提醒</th></tr></thead>
+<tbody>
+<tr><td><strong>球员资料</strong></td><td>球员档案、官方球员身份关联等。</td><td>球员统计的前置任务。</td></tr>
+<tr><td><strong>球员统计</strong></td><td>球员赛季统计数据。</td><td>必须先完成同赛季的球员资料采集。</td></tr>
+<tr><td><strong>球队资料</strong></td><td>官方球队 ID、球队名称及赛季参赛关联。</td><td>不负责采集球队排名统计。</td></tr>
+<tr><td><strong>赛季与赛段</strong></td><td>赛季下的官方赛段信息。</td><td>独立任务；不等同于赛季发现。</td></tr>
+<tr><td><strong>赛程</strong></td><td>各赛段轮次及官方赛程。</td><td>比赛数据采集的前置任务。</td></tr>
+<tr><td><strong>比赛数据</strong></td><td>比赛详情及相关比赛数据。</td><td>必须先完成同赛季的赛程采集。</td></tr>
+<tr><td><strong>球队统计</strong></td><td>球队排名/球队统计数据。</td><td>与球队资料是不同的数据类型。</td></tr>
+</tbody>
+</table>
+
+<section class="panel">
+<h2>推荐采集顺序</h2>
+<p>如果准备完整采集一个赛季，可按下面的顺序操作：</p>
+<ol>
+<li>先启动<strong>球员资料、球队资料、赛季与赛段、赛程、球队统计</strong>。这些任务都使用同一个已完成的来源发现任务编号。</li>
+<li>确认<strong>球员资料</strong>任务状态为“已完成”后，再启动<strong>球员统计</strong>。</li>
+<li>确认<strong>赛程</strong>任务状态为“已完成”后，再启动<strong>比赛数据</strong>。</li>
+</ol>
+<p class="note">系统会在启动时检查球员统计和比赛数据的前置条件。如果依赖尚未满足，接口会拒绝启动并提示原因。不要通过重复点击来绕过依赖。</p>
+</section>
+
+<h2>状态怎么判断</h2>
+<table>
+<tbody>
+<tr><td><strong>排队中</strong></td><td>任务已创建，等待启动。</td></tr>
+<tr><td><strong>运行中</strong></td><td>采集正在执行；进度可能分批增加。</td></tr>
+<tr><td><strong>已完成</strong></td><td>该任务正常结束。可作为依赖任务的完成依据。</td></tr>
+<tr><td><strong>部分完成</strong></td><td>部分请求或数据未完成，需要查看错误信息和采集日志。</td></tr>
+<tr><td><strong>失败</strong></td><td>任务执行失败。先查看错误原因，再使用任务列表中的“失败重试”。</td></tr>
+<tr><td><strong>已暂停</strong></td><td>任务暂停，可继续；不要同时新建同类型任务。</td></tr>
+<tr><td><strong>已结束</strong></td><td>任务被人工结束，不会继续执行。</td></tr>
+</tbody>
+</table>
+
+<h2>常见问题与注意事项</h2>
+<ul>
+<li><strong>刷新任务列表后，应该取哪一个编号？</strong>取类型为“赛季发现”、状态为“已完成”的那一行编号。不要取最近创建的任意任务编号。</li>
+<li><strong>七类任务是否必须全部启动？</strong>不必。根据需要采集的数据选择；只有球员统计和比赛数据分别有明确前置依赖。</li>
+<li><strong>是否每个采集器都要重新赛季发现？</strong>不需要。同一赛季的七类采集器可以共用同一个已完成的来源发现任务编号。</li>
+<li><strong>按钮点击后是否还要再点一次启动？</strong>不需要。点击“启动某某采集”后，系统会创建任务并自动开始执行。</li>
+<li><strong>任务还在运行，能否再点一次同类采集？</strong>不要。系统会阻止同一赛季存在未结束的同类型任务；先查看现有任务状态。</li>
+<li><strong>任务失败怎么办？</strong>先刷新任务列表并查看任务错误和历史采集日志。确认原因后，对失败或部分完成的任务使用“失败重试”；不要随意重新执行赛季发现来代替重试。</li>
+<li><strong>采集成功是否代表所有官方数据都已完整入库？</strong>不一定。任务状态表示该采集器本次执行结果；仍应结合成功/失败计数、快照数、日志和前台实际数据核查。</li>
+</ul>
+<p><a href="/admin.html?view=collection">返回数据采集页面</a></p>
+</main>
+</body>
+</html>
