@@ -343,8 +343,8 @@ export async function collectWcbaSeason(db, { seasonId = SEASON_ID, seasonName =
   const latestRank = await safeCapture("latest_match","match_lastly",RANK_PAGE.replace("seasonId=2286","seasonId="+encodeURIComponent(seasonId)),{competitionId:COMPETITION_ID});
   if (requestsPaused) {
     await persistRunLogs();
-    await db.prepare("UPDATE sync_runs SET status='partial',records_read=?,records_written=?,message=?,finished_at=CURRENT_TIMESTAMP WHERE id=?")
-      .bind(recordsDetected,snapshotsSaved,JSON.stringify({results,requestsPaused:true}).slice(0,4000),runId).run();
+    await db.prepare("UPDATE sync_runs SET status='paused',records_read=?,records_written=?,message=?,finished_at=NULL WHERE id=?")
+       .bind(recordsDetected,snapshotsSaved,JSON.stringify({results,requestsPaused:true}).slice(0,4000),runId).run();
     return {season,runId,status:"partial",recordsDetected,snapshotsSaved,duplicates,errors,requestsPaused:true,phaseId:"",currentRound:null,scheduleRoundsCollected:0,matchesFound:0,playerIdsCollected:0,playerIds:[],results};
   }
   const phaseIdValue =
