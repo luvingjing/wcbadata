@@ -163,3 +163,12 @@ body[data-admin-page="national-team"] #national-team-tools{display:block}
 
 /* Season workflow progress */
 .season-progress-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:12px 0}.season-progress-item{min-width:0;padding:12px;border:1px solid var(--line,#ddd);border-radius:8px;display:grid;grid-template-columns:1fr auto;gap:6px 10px}.season-progress-item small{grid-column:1/-1;overflow-wrap:anywhere;color:var(--muted,#666)}.season-progress-status{font-size:.9em}.season-progress-status.is-complete{color:#18794e}.season-progress-status.is-running{color:#1769aa}.season-progress-status.is-warning{color:#a15c00}.inline-check{display:flex;align-items:center;gap:7px;white-space:normal}
+
+/* 赛季同步日志独立显示在数据采集区域，不占用管理员登录状态提示 */
+.season-sync-log-panel{margin:10px 0 16px;padding:12px;border:1px solid var(--line);border-radius:8px;background:#111e31}
+.season-sync-log-panel[hidden]{display:none}
+.season-sync-log-panel>.button-row{align-items:center;justify-content:space-between;margin-bottom:8px}
+.season-sync-log{box-sizing:border-box;width:100%;max-width:100%;max-height:260px;min-height:48px;margin:0;padding:10px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;border:1px solid var(--line);border-radius:7px;background:#0c1626;color:var(--muted);font:12px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}
+.season-sync-log.is-running{color:var(--text)}
+.season-sync-log.is-success{color:var(--accent)}
+.season-sync-log.is-error{color:#f19b9b}
