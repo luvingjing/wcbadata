@@ -22,6 +22,7 @@ jobs:
           node --input-type=module --check < worker/wcba-collector.js
           node --input-type=module --check < worker/wcba-domain-collector.js
           node --check assets/admin.js
+          node --check assets/portal.js
       - name: Validate monitoring migration SQL
         run: |
           python3 - <<'PY'
