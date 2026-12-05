@@ -648,7 +648,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
         if(phaseIndex+1<phases.length){nextPhaseIndex=phaseIndex+1;nextOffset=0;}
         else allPhasesDone=true;
        }
-       result={...pr,nextOffset,total:playerIds.length,phaseId,phaseIndex:nextPhaseIndex,phaseCount:phases.length,cursor:{...taskCursor,phase_index:nextPhaseIndex,player_offset:nextOffset},requestCount:pr.results.length,successCount:pr.results.filter(x=>x.ok).length,errorCount:pr.errors,snapshotCount:pr.snapshotsSaved||0,done:allPhasesDone&&!pr.errors&&!pr.requestsPaused};
+       result={...pr,nextOffset,total:playerIds.length,phaseId,phaseIndex:nextPhaseIndex,phaseCount:phases.length,cursor:{...taskCursor,phase_index:nextPhaseIndex,player_offset:nextOffset},phaseId:phases[nextPhaseIndex]?.phase_id||phaseId,requestCount:pr.results.length,successCount:pr.results.filter(x=>x.ok).length,errorCount:pr.errors,snapshotCount:pr.snapshotsSaved||0,done:allPhasesDone&&!pr.errors&&!pr.requestsPaused};
       }else{
        if(offset>=playerIds.length)return withCors(json({runId,status:"completed",nextOffset:offset,total:playerIds.length,done:true}),req,env);
        const pr=await collectWcbaPlayerBatch(env.DB,{playerIds,offset,runId,batchSize:1,phaseId:"",seasonId:task.official_season_id,seasonName:task.season_name,requestId,collectionMode:task.task_type});
