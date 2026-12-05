@@ -215,11 +215,12 @@ export async function upsertWcbaHomeTeamStandings(db, payload, seasonId = SEASON
   for (const row of payload.data.ranks) {
     if (row?.teamId === undefined || row?.teamId === null || !String(row.teamName || "").trim()) continue;
     const officialPhaseId = String(row.phaseId ?? "").trim();
-    const phaseLabel = String(row.groupName ?? row.phaseName ?? "").trim();
-    if (!officialPhaseId || !phaseLabel) {
-      throw new Error("team_rank_home 排名记录缺少 phaseId 或分组名称；停止写入以避免分组混淆");
+    const phaseName = String(row.phaseName ?? "").trim();
+    const groupName = String(row.groupName ?? "").trim();
+    if (!officialPhaseId || !phaseName || !groupName) {
+      throw new Error("team_rank_home 排名记录缺少 phaseId、赛段名称或分组名称；停止写入以避免分组混淆");
     }
-    const phaseKey = "phase:" + officialPhaseId + ":group:" + phaseLabel;
+    const phaseKey = "phase:" + officialPhaseId + ":stage:" + encodeURIComponent(phaseName) + ":group:" + encodeURIComponent(groupName);
     const officialTeamId = String(row.teamId);
     const rowKey = phaseKey + ":" + officialTeamId;
     if (seen.has(rowKey)) continue;
