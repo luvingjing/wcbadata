@@ -226,8 +226,9 @@ export async function upsertWcbaHomeTeamStandings(db, payload, seasonId = SEASON
   ).bind(String(seasonId)).first();
   if (!season) throw new Error("WCBA 赛季尚未初始化，无法写入球队排名");
 
-  let rowsWritten = 0;
   const seen = new Set();
+  const normalizedRows = [];
+  const teamNames = new Map();
   for (const row of payload.data.ranks) {
     if (row?.teamId === undefined || row?.teamId === null || !String(row.teamName || "").trim()) continue;
     const officialPhaseId = String(row.phaseId ?? "").trim();
@@ -243,15 +244,8 @@ export async function upsertWcbaHomeTeamStandings(db, payload, seasonId = SEASON
     if (seen.has(rowKey)) continue;
     seen.add(rowKey);
 
-    await db.prepare(
-      "INSERT INTO teams(official_team_id,name,logo_key) VALUES(?,?,NULL) ON CONFLICT(official_team_id) DO UPDATE SET name=excluded.name"
-    ).bind(officialTeamId, String(row.teamName).trim()).run();
-    const team = await db.prepare("SELECT id FROM teams WHERE official_team_id=?").bind(officialTeamId).first();
-    if (!team) throw new Error("球队写入后无法读取：" + officialTeamId);
-    await db.prepare(
-      "INSERT OR IGNORE INTO team_seasons(season_id,team_id) VALUES(?,?)"
-    ).bind(season.id, team.id).run();
-
+    const teamName = String(row.teamName).trim();
+    teamNames.set(officialTeamId, teamName);
     const rank = Number(row.rank), wins = Number(row.wins), losses = Number(row.loses);
     const officialPct = Number(row.winsPct);
     const stats = {
@@ -275,21 +269,47 @@ export async function upsertWcbaHomeTeamStandings(db, payload, seasonId = SEASON
       away_loses: row.awayLoses ?? null,
       source: row
     };
-    await db.prepare(
+    normalizedRows.push({
+      officialTeamId, phaseKey,
+      rank: Number.isFinite(rank) ? rank : null,
+      wins: Number.isFinite(wins) ? wins : null,
+      losses: Number.isFinite(losses) ? losses : null,
+      statsJson: JSON.stringify(stats)
+    });
+  }
+  if (!normalizedRows.length) throw new Error("team_rank_home 没有可写入的球队排名记录");
+
+  const teamUpserts = [...teamNames].map(([officialTeamId, teamName]) =>
+    db.prepare(
+      "INSERT INTO teams(official_team_id,name,logo_key) VALUES(?,?,NULL) ON CONFLICT(official_team_id) DO UPDATE SET name=excluded.name"
+    ).bind(officialTeamId, teamName)
+  );
+  await db.batch(teamUpserts);
+
+  const officialIds = [...teamNames.keys()];
+  const placeholders = officialIds.map(() => "?").join(",");
+  const teamRows = await db.prepare(
+    "SELECT id,official_team_id FROM teams WHERE official_team_id IN (" + placeholders + ")"
+  ).bind(...officialIds).all();
+  const teamIdByOfficialId = new Map((teamRows.results || []).map(row => [String(row.official_team_id), row.id]));
+  const missingId = officialIds.find(id => !teamIdByOfficialId.has(id));
+  if (missingId !== undefined) throw new Error("球队批量写入后无法读取：" + missingId);
+
+  const memberships = officialIds.map(officialTeamId =>
+    db.prepare("INSERT OR IGNORE INTO team_seasons(season_id,team_id) VALUES(?,?)")
+      .bind(season.id, teamIdByOfficialId.get(officialTeamId))
+  );
+  const standings = normalizedRows.map(row =>
+    db.prepare(
       "INSERT INTO team_standings(season_id,phase_id,team_id,rank,wins,losses,stats_json) VALUES(?,?,?,?,?,?,?) ON CONFLICT(season_id,phase_id,team_id) DO UPDATE SET rank=excluded.rank,wins=excluded.wins,losses=excluded.losses,stats_json=excluded.stats_json,updated_at=CURRENT_TIMESTAMP"
     ).bind(
-      season.id, phaseKey, team.id,
-      Number.isFinite(rank) ? rank : null,
-      Number.isFinite(wins) ? wins : null,
-      Number.isFinite(losses) ? losses : null,
-      JSON.stringify(stats)
-    ).run();
-    rowsWritten++;
-  }
-  if (!rowsWritten) throw new Error("team_rank_home 没有可写入的球队排名记录");
-  return { rows:rowsWritten };
+      season.id, row.phaseKey, teamIdByOfficialId.get(row.officialTeamId),
+      row.rank, row.wins, row.losses, row.statsJson
+    )
+  );
+  await db.batch([...memberships, ...standings]);
+  return { rows:normalizedRows.length };
 }
-
 // Persist a fixture and its match-detail payloads into the relational tables.
 // The official match page reads matchinfoscores.data.home/away (teamScore,
 // periods), teamdata.data as [home, away], and scoreprocess.data as leadScore
