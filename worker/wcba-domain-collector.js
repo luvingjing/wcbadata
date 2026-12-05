@@ -59,6 +59,85 @@ async function writeLog(db, task, requestId, key, label, params, result, snapsho
   ).run();
 }
 
+function inspectScheduleMenuPayload(payload) {
+  const roundArrays = [];
+  const roundLikeObjects = [];
+  const visit = (value, path = "$", depth = 0) => {
+    if (depth > 9 || value == null || typeof value !== "object") return;
+    if (Array.isArray(value)) {
+      value.slice(0, 8).forEach((item, index) => visit(item, path + "[" + index + "]", depth + 1));
+      return;
+    }
+    if (Array.isArray(value.rounds)) {
+      roundArrays.push({
+        path: path + ".rounds",
+        count: value.rounds.length,
+        sample: value.rounds.slice(0, 5).map(row => ({
+          keys: row && typeof row === "object" ? Object.keys(row).slice(0, 20) : [],
+          roundId: row?.roundId ?? null,
+          id: row?.id ?? null,
+          roundName: row?.roundName ?? null,
+          name: row?.name ?? null
+        }))
+      });
+    }
+    if (value.roundId !== undefined || value.roundName !== undefined) {
+      roundLikeObjects.push({
+        path,
+        keys: Object.keys(value).slice(0, 20),
+        roundId: value.roundId ?? null,
+        id: value.id ?? null,
+        roundName: value.roundName ?? null,
+        name: value.name ?? null
+      });
+    }
+    for (const [key, child] of Object.entries(value)) {
+      if (child && typeof child === "object") visit(child, path + "." + key, depth + 1);
+    }
+  };
+  visit(payload);
+  const data = payload?.data;
+  return {
+    payloadType: Array.isArray(payload) ? "array" : payload === null ? "null" : typeof payload,
+    rootKeys: payload && typeof payload === "object" && !Array.isArray(payload) ? Object.keys(payload).slice(0, 40) : [],
+    dataType: Array.isArray(data) ? "array" : data === null || data === undefined ? String(data) : typeof data,
+    dataKeys: data && typeof data === "object" && !Array.isArray(data) ? Object.keys(data).slice(0, 40) : [],
+    roundArrays,
+    roundLikeObjects: roundLikeObjects.slice(0, 12)
+  };
+}
+
+async function writeScheduleMenuParseLog(db, task, requestId, phase, result, diagnostics, rounds) {
+  const usableRoundCount = rounds.length;
+  const outcome = usableRoundCount > 0 ? "success" : "failed";
+  const detail = {
+    diagnosticType: "schedule_menu_parse",
+    phaseId: String(phase.phase_id || ""),
+    phaseName: String(phase.phase_name || ""),
+    parserExpression: "findArray(menus.data?.data ?? menus.data, [\"rounds\"])",
+    parsedRoundCount: usableRoundCount,
+    parsedRounds: rounds.slice(0, 80),
+    responseDiagnostics: diagnostics,
+    note: usableRoundCount > 0 ? "已解析出官方轮次 ID" : "接口请求成功，但解析结果中没有可用 roundId"
+  };
+  await db.prepare(
+    "INSERT INTO wcba_collection_logs(run_id,season_id,stage,endpoint_key,label,request_params,http_status,api_status,snapshot_id,outcome,detail_json,task_type,request_id,request_url,request_method,response_bytes,response_sha256,error_type,error_message,stack_trace,duration_ms,attempt_no) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+  ).bind(
+    task.run_id, task.season_id, "independent_" + task.task_type, "schedule_menus_parse",
+    "schedule_menus_parse_" + String(phase.phase_id || "unknown"),
+    JSON.stringify({ competitionId:COMPETITION_ID, seasonId:String(task.official_season_id), phaseId:String(phase.phase_id || "") }),
+    Number.isFinite(result?.httpStatus) ? result.httpStatus : null,
+    result?.data?.status === undefined ? null : String(result.data.status),
+    result?.snapshotId ?? null, outcome, JSON.stringify(detail).slice(0, 12000),
+    task.task_type, requestId, result?.endpoint || null, "GET",
+    Number.isFinite(result?.rawBody?.length) ? result.rawBody.length : null,
+    result?.responseSha256 || null,
+    usableRoundCount > 0 ? null : "ScheduleMenuParseError",
+    usableRoundCount > 0 ? null : "官方轮次菜单请求成功，但未解析出可用 roundId；请检查 detail_json.responseDiagnostics",
+    null, 0, Number(result?.attemptCount || 1)
+  ).run();
+}
+
 async function capture(db, task, requestId, key, label, page, params) {
   const startedAt = Date.now();
   let result = null;
@@ -279,13 +358,19 @@ export async function runWcbaDomainTask(db, task, requestId) {
       const menus = await runCapture("schedule_menus", "schedule_menus_" + current.phase_id, pageFor("schedules", seasonId), {
         competitionId:COMPETITION_ID, phaseId:current.phase_id
       });
-      const roundRows = findArray(menus.data?.data ?? menus.data, ["rounds"]);
+      const menuPayload = menus.data?.data ?? menus.data;
+      const menuDiagnostics = inspectScheduleMenuPayload(menuPayload);
+      const roundRows = findArray(menuPayload, ["rounds"]);
       current.rounds = roundRows.map(row => ({
         round_id:String(row?.roundId ?? "").trim(),
         round_name:String(row?.roundName ?? row?.name ?? "").trim()
       })).filter(row => row.round_id);
       current.round_index = 0;
-      if (!current.rounds.length) throw new Error("官方赛段 " + current.phase_name + "（" + current.phase_id + "）没有返回可用 roundId；未猜测轮次");
+      await writeScheduleMenuParseLog(db, task, requestId, current, menus, menuDiagnostics, current.rounds)
+        .catch(() => {});
+      if (!current.rounds.length) {
+        throw new Error("官方赛段 " + current.phase_name + "（" + current.phase_id + "）没有解析出可用 roundId；轮次菜单快照 ID=" + String(menus.snapshotId ?? "未知") + "；请查看 schedule_menus_parse 日志的 responseDiagnostics");
+      }
     }
 
     const roundIndex = Math.max(0, Number(current.round_index || 0));
