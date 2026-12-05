@@ -5,6 +5,7 @@ const COMPETITION_ID = "56";
 const SCHEDULE_PAGE = "https://www.cba.net.cn/wcbascsg/index.jhtml?competitionId=56&seasonId=2286";
 const PLAYER_PAGE = "https://www.cba.net.cn/wcbasjzx/index.jhtml?competitionId=56&seasonId=2286";
 const RANK_PAGE = "https://www.cba.net.cn/wcbapxb/index.jhtml?competitionId=56&seasonId=2286";
+const TEAM_PAGE = "https://www.cba.net.cn/wcbaqd/index.jhtml?competitionId=56&seasonId=2286";
 
 const findArray = (v, keys, depth = 0) => {
   if (depth > 8 || v == null || typeof v !== "object") return [];
@@ -37,7 +38,7 @@ const sha256 = async value => {
   return [...new Uint8Array(bytes)].map(x => x.toString(16).padStart(2, "0")).join("");
 };
 const pageFor = (key, seasonId) => {
-  const base = key === "phase" || key === "schedules" || key === "schedule_menus" || key.startsWith("match_") ? SCHEDULE_PAGE : key.startsWith("team_") ? RANK_PAGE : PLAYER_PAGE;
+  const base = key === "team_items" ? TEAM_PAGE : key === "phase" || key === "schedules" || key === "schedule_menus" || key.startsWith("match_") ? SCHEDULE_PAGE : key.startsWith("team_") ? RANK_PAGE : PLAYER_PAGE;
   return base.replace("seasonId=2286", "seasonId=" + encodeURIComponent(String(seasonId)));
 };
 
@@ -101,20 +102,20 @@ async function currentRound(db, task, requestId) {
 }
 
 async function saveTeamProfiles(db, seasonDbId, payload) {
-  if (payload?.status !== 0 || !Array.isArray(payload.data)) throw new Error("球队资料响应缺少官方 data 分组数组");
-  let written = 0;
-  for (const group of payload.data) {
-    if (!Array.isArray(group?.datas)) continue;
-    for (const row of group.datas) {
-      if (row?.teamId === undefined || row?.teamId === null || !String(row.teamName || "").trim()) continue;
-      await db.prepare("INSERT INTO teams(official_team_id,name,logo_key) VALUES(?,?,NULL) ON CONFLICT(official_team_id) DO UPDATE SET name=excluded.name")
-        .bind(String(row.teamId), String(row.teamName).trim()).run();
-      const team = await db.prepare("SELECT id FROM teams WHERE official_team_id=?").bind(String(row.teamId)).first();
-      if (!team) throw new Error("球队写入后无法读取：" + row.teamId);
-      await db.prepare("INSERT OR IGNORE INTO team_seasons(season_id,team_id) VALUES(?,?)").bind(seasonDbId, team.id).run();
-      written++;
-    }
+  if (payload?.status !== 0 || !Array.isArray(payload.data)) {
+    throw new Error("球队资料响应缺少官方 data 数组，或接口 status 不为 0");
   }
+  let written = 0;
+  for (const row of payload.data) {
+    if (row?.teamId === undefined || row?.teamId === null || !String(row.teamName || "").trim()) continue;
+    await db.prepare("INSERT INTO teams(official_team_id,name,logo_key) VALUES(?,?,NULL) ON CONFLICT(official_team_id) DO UPDATE SET name=excluded.name")
+      .bind(String(row.teamId), String(row.teamName).trim()).run();
+    const team = await db.prepare("SELECT id FROM teams WHERE official_team_id=?").bind(String(row.teamId)).first();
+    if (!team) throw new Error("球队写入后无法读取：" + row.teamId);
+    await db.prepare("INSERT OR IGNORE INTO team_seasons(season_id,team_id) VALUES(?,?)").bind(seasonDbId, team.id).run();
+    written++;
+  }
+  if (!written) throw new Error("官方球队资料 data 数组中没有可写入的 teamId/teamName 记录");
   return written;
 }
 
@@ -306,15 +307,19 @@ export async function runWcbaDomainTask(db, task, requestId) {
     return { done:nextOffset >= games.length, nextOffset, total:games.length, cursor:{ match_count:games.length }, persisted, requestCount, successCount, errorCount, errorMessage:errorMessages.join("; "), snapshotCount, requestsPaused };
   }
 
-  if (task.task_type === "team_profiles" || task.task_type === "team_statistics") {
+  if (task.task_type === "team_profiles") {
+    const profiles = await runCapture("team_items", "team_profiles", pageFor("team_items", seasonId), { seasonId });
+    const rowsWritten = await saveTeamProfiles(db, seasonDbId, profiles.data);
+    return { done:true, nextOffset:1, total:1, cursor:{ rows_written:rowsWritten }, rowsWritten, requestCount, successCount, errorCount, snapshotCount };
+  }
+
+  if (task.task_type === "team_statistics") {
     const round = await currentRound(db, task, requestId);
     if (round === undefined || round === null || String(round) === "") throw new Error("官方响应没有 currentMatchRound；未猜测排名轮次");
     const standings = await runCapture("team_rank_wcba", "team_standings", RANK_PAGE.replace("seasonId=2286", "seasonId=" + encodeURIComponent(seasonId)), {
       competitionId:COMPETITION_ID, round:String(round)
     });
-    let rowsWritten = 0;
-    if (task.task_type === "team_profiles") rowsWritten = await saveTeamProfiles(db, seasonDbId, standings.data);
-    else rowsWritten = (await upsertWcbaTeamStandings(db, standings.data, round, seasonId)).rows;
+    const rowsWritten = (await upsertWcbaTeamStandings(db, standings.data, round, seasonId)).rows;
     return { done:true, nextOffset:1, total:1, cursor:{ current_round:String(round), rows_written:rowsWritten }, rowsWritten, currentRound:round, requestCount, successCount, errorCount, snapshotCount };
   }
 
