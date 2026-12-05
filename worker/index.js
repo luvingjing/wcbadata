@@ -295,7 +295,7 @@ export default {async fetch(req,env){
     }else{
      if(action==="resume"&&!["paused"].includes(task.status))return withCors(json({error:"任务当前不是暂停状态，请使用失败重试",status:task.status},409),req,env);
      if(action==="retry"&&!["failed","partial","paused"].includes(task.status))return withCors(json({error:"当前任务状态不支持重试",status:task.status},409),req,env);
-     await env.DB.prepare("UPDATE wcba_collection_tasks SET status=CASE WHEN next_offset>=total_players THEN 'completed' ELSE 'running' END,last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE run_id=?").bind(runId).run();
+     await env.DB.prepare("UPDATE wcba_collection_tasks SET status=CASE WHEN task_type='schedules' THEN 'running' WHEN next_offset>=total_players THEN 'completed' ELSE 'running' END,last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE run_id=?").bind(runId).run();
      await env.DB.prepare("UPDATE sync_runs SET status=(SELECT status FROM wcba_collection_tasks WHERE run_id=?),finished_at=CASE WHEN (SELECT status FROM wcba_collection_tasks WHERE run_id=?)='completed' THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?").bind(runId,runId,runId).run();
     }
     let updated;try{updated=await first(env.DB,"SELECT run_id,season_id,official_season_id,season_name,phase_id,player_ids_json,next_offset,total_players,status,last_error,task_type FROM wcba_collection_tasks WHERE run_id=?",[runId])}catch(e){if(!/no such column/i.test(String(e?.message||e)))throw e;updated=await first(env.DB,"SELECT run_id,season_id,official_season_id,season_name,phase_id,player_ids_json,next_offset,total_players,status,last_error FROM wcba_collection_tasks WHERE run_id=?",[runId])}
