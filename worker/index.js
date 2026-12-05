@@ -585,8 +585,13 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
     if(!["season_discovery","season_full"].includes(source.task_type)||source.status!=="completed")return withCors(json({error:"来源任务必须是已完成的赛季发现任务"},409),req,env);
     const playerIds=["player_profiles","player_statistics"].includes(taskType)?[...new Set(JSON.parse(source.player_ids_json||"[]").map(x=>String(x)).filter(Boolean))]:[];
     if(["player_profiles","player_statistics"].includes(taskType)&&!playerIds.length)return withCors(json({error:"来源任务没有可用的球员 ID 列表"},404),req,env);
+    let statisticsPhases=[];
     if(taskType==="player_statistics"){
-     if(!String(source.phase_id||"").trim())return withCors(json({error:"来源任务缺少官方 phaseId，不能启动球员统计任务"},409),req,env);
+     const phaseTask=await first(env.DB,"SELECT cursor_json FROM wcba_collection_tasks WHERE season_id=? AND task_type='season_phase' AND status='completed' ORDER BY run_id DESC LIMIT 1",[source.season_id]);
+     if(!phaseTask)return withCors(json({error:"球员统计依赖已完成的赛季与赛段发现任务；请先运行 season_phase"},409),req,env);
+     let phaseCursor={};try{phaseCursor=JSON.parse(phaseTask.cursor_json||"{}")}catch{}
+     statisticsPhases=Array.isArray(phaseCursor.phases)?phaseCursor.phases.map(x=>({phase_id:String(x?.phase_id||"").trim(),phase_name:String(x?.phase_name||"")})).filter(x=>x.phase_id):[];
+     if(!statisticsPhases.length)return withCors(json({error:"已完成的赛段发现任务没有保存有效 phaseId 清单，不能启动球员统计"},409),req,env);
      for(const playerId of playerIds){
       const exists=await first(env.DB,"SELECT 1 AS found FROM players p JOIN player_external_ids e ON e.player_id=p.id WHERE e.source='wcba' AND e.external_id=?",[playerId]);
       if(!exists)return withCors(json({error:"球员统计依赖球员资料，请先完成球员资料采集；缺少球员官方 ID："+playerId},409),req,env);
@@ -596,14 +601,19 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
      const scheduleTask=await first(env.DB,"SELECT run_id FROM wcba_collection_tasks WHERE season_id=? AND task_type='schedules' AND status='completed' ORDER BY run_id DESC LIMIT 1",[source.season_id]);
      if(!scheduleTask)return withCors(json({error:"比赛数据采集依赖已完成的赛程采集任务，请先完成赛程采集"},409),req,env);
     }
-    try{await first(env.DB,"SELECT task_type FROM wcba_collection_tasks LIMIT 1")}catch(e){return withCors(json({error:"独立采集任务需要先应用数据库迁移 0015",migrationRequired:true},503),req,env)}
+    try{
+     await first(env.DB,"SELECT task_type FROM wcba_collection_tasks LIMIT 1");
+     if(["player_profiles","player_statistics"].includes(taskType))await first(env.DB,"SELECT season_id FROM player_team_seasons LIMIT 1");
+    }catch(e){return withCors(json({error:"球员赛季球队归属功能需要先应用数据库迁移 0017（并确保 0015 已执行）",migrationRequired:true},503),req,env)}
     const active=await first(env.DB,"SELECT run_id FROM wcba_collection_tasks WHERE season_id=? AND task_type=? AND status IN ('queued','running','paused') LIMIT 1",[source.season_id,taskType]);
     if(active)return withCors(json({error:"该赛季已有同类型未结束任务",run_id:active.run_id},409),req,env);
     const initialTotal=playerIds.length||1;
+    const initialPhaseId=taskType==="player_statistics"?statisticsPhases[0].phase_id:source.phase_id;
+    const initialCursor={next_offset:0,source_run_id:sourceRunId,...(taskType==="player_statistics"?{phases:statisticsPhases,phase_index:0,player_offset:0}:{})};
     const run=await env.DB.prepare("INSERT INTO sync_runs(source_name,season_id,status,message) VALUES(?,?,'running',?)").bind("WCBA independent: "+taskType,source.season_id,"独立采集任务，来源发现任务 #"+sourceRunId).run();
     const runId=Number(run.meta?.last_row_id||0);
     try{
-     await env.DB.prepare("INSERT INTO wcba_collection_tasks(run_id,season_id,official_season_id,season_name,phase_id,player_ids_json,next_offset,total_players,status,last_error,task_type,cursor_json,progress_done,progress_total,request_count,success_count,error_count,snapshot_count) VALUES(?,?,?,?,?,?,0,?,'running',NULL,?,?,0,?,0,0,0,0)").bind(runId,source.season_id,source.official_season_id,source.season_name,source.phase_id,JSON.stringify(playerIds),initialTotal,taskType,JSON.stringify({next_offset:0,source_run_id:sourceRunId}),initialTotal).run();
+     await env.DB.prepare("INSERT INTO wcba_collection_tasks(run_id,season_id,official_season_id,season_name,phase_id,player_ids_json,next_offset,total_players,status,last_error,task_type,cursor_json,progress_done,progress_total,request_count,success_count,error_count,snapshot_count) VALUES(?,?,?,?,?,?,0,?,'running',NULL,?,?,0,?,0,0,0,0)").bind(runId,source.season_id,source.official_season_id,source.season_name,initialPhaseId,JSON.stringify(playerIds),initialTotal,taskType,JSON.stringify(initialCursor),initialTotal).run();
     }catch(e){
      await env.DB.prepare("UPDATE sync_runs SET status='failed',message=?,finished_at=CURRENT_TIMESTAMP WHERE id=?").bind("独立任务表结构尚未迁移："+str(e.message,300),runId).run();
      return withCors(json({error:"独立采集任务需要先应用数据库迁移 0015",migrationRequired:true,run_id:runId},503),req,env);
@@ -623,9 +633,27 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
      let result;
      if(["player_profiles","player_statistics"].includes(task.task_type)){
       const playerIds=JSON.parse(task.player_ids_json||"[]"),offset=Number(task.next_offset||0);
-      if(offset>=playerIds.length)return withCors(json({runId,status:"completed",nextOffset:offset,total:playerIds.length,done:true}),req,env);
-      const pr=await collectWcbaPlayerBatch(env.DB,{playerIds,offset,runId,batchSize:1,phaseId:task.phase_id,seasonId:task.official_season_id,seasonName:task.season_name,requestId,collectionMode:task.task_type});
-      result={...pr,nextOffset:pr.requestsPaused||pr.errors>0?offset:pr.nextOffset,total:playerIds.length,requestCount:pr.results.length,successCount:pr.results.filter(x=>x.ok).length,errorCount:pr.errors,snapshotCount:pr.snapshotsSaved||0,done:pr.done&&!pr.errors&&!pr.requestsPaused};
+      if(task.task_type==="player_statistics"){
+       let taskCursor={};try{taskCursor=JSON.parse(task.cursor_json||"{}")}catch{}
+       const phases=Array.isArray(taskCursor.phases)?taskCursor.phases:[];
+       const phaseIndex=Math.max(0,Number(taskCursor.phase_index||0));
+       if(!phases.length||phaseIndex>=phases.length)throw new Error("球员统计任务缺少有效赛段游标；请重新创建统计任务");
+       const phaseId=String(phases[phaseIndex].phase_id||"").trim();
+       if(!phaseId)throw new Error("球员统计任务当前赛段缺少官方 phaseId；已停止请求");
+       const pr=await collectWcbaPlayerBatch(env.DB,{playerIds,offset,runId,batchSize:1,phaseId,seasonId:task.official_season_id,seasonName:task.season_name,requestId,collectionMode:task.task_type});
+       let nextOffset=pr.requestsPaused||pr.errors>0?offset:pr.nextOffset;
+       let nextPhaseIndex=phaseIndex;
+       let allPhasesDone=false;
+       if(!pr.errors&&!pr.requestsPaused&&pr.done){
+        if(phaseIndex+1<phases.length){nextPhaseIndex=phaseIndex+1;nextOffset=0;}
+        else allPhasesDone=true;
+       }
+       result={...pr,nextOffset,total:playerIds.length,phaseId,phaseIndex:nextPhaseIndex,phaseCount:phases.length,cursor:{...taskCursor,phase_index:nextPhaseIndex,player_offset:nextOffset},requestCount:pr.results.length,successCount:pr.results.filter(x=>x.ok).length,errorCount:pr.errors,snapshotCount:pr.snapshotsSaved||0,done:allPhasesDone&&!pr.errors&&!pr.requestsPaused};
+      }else{
+       if(offset>=playerIds.length)return withCors(json({runId,status:"completed",nextOffset:offset,total:playerIds.length,done:true}),req,env);
+       const pr=await collectWcbaPlayerBatch(env.DB,{playerIds,offset,runId,batchSize:1,phaseId:"",seasonId:task.official_season_id,seasonName:task.season_name,requestId,collectionMode:task.task_type});
+       result={...pr,nextOffset:pr.requestsPaused||pr.errors>0?offset:pr.nextOffset,total:playerIds.length,requestCount:pr.results.length,successCount:pr.results.filter(x=>x.ok).length,errorCount:pr.errors,snapshotCount:pr.snapshotsSaved||0,done:pr.done&&!pr.errors&&!pr.requestsPaused};
+      }
      }else{
       result=await runWcbaDomainTask(env.DB,task,requestId);
      }
