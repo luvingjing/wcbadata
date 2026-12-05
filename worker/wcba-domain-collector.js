@@ -105,20 +105,40 @@ async function saveTeamProfiles(db, seasonDbId, payload) {
   if (payload?.status !== 0 || !Array.isArray(payload.data)) {
     throw new Error("球队资料响应缺少官方 data 数组，或接口 status 不为 0");
   }
-  let written = 0;
+
+  const validRows = [];
+  const teamNames = new Map();
   for (const row of payload.data) {
     if (row?.teamId === undefined || row?.teamId === null || !String(row.teamName || "").trim()) continue;
-    await db.prepare("INSERT INTO teams(official_team_id,name,logo_key) VALUES(?,?,NULL) ON CONFLICT(official_team_id) DO UPDATE SET name=excluded.name")
-      .bind(String(row.teamId), String(row.teamName).trim()).run();
-    const team = await db.prepare("SELECT id FROM teams WHERE official_team_id=?").bind(String(row.teamId)).first();
-    if (!team) throw new Error("球队写入后无法读取：" + row.teamId);
-    await db.prepare("INSERT OR IGNORE INTO team_seasons(season_id,team_id) VALUES(?,?)").bind(seasonDbId, team.id).run();
-    written++;
+    const officialTeamId = String(row.teamId);
+    const teamName = String(row.teamName).trim();
+    validRows.push({ officialTeamId, teamName });
+    teamNames.set(officialTeamId, teamName);
   }
-  if (!written) throw new Error("官方球队资料 data 数组中没有可写入的 teamId/teamName 记录");
-  return written;
-}
+  if (!validRows.length) throw new Error("官方球队资料 data 数组中没有可写入的 teamId/teamName 记录");
 
+  const teamUpserts = [...teamNames].map(([officialTeamId, teamName]) =>
+    db.prepare("INSERT INTO teams(official_team_id,name,logo_key) VALUES(?,?,NULL) ON CONFLICT(official_team_id) DO UPDATE SET name=excluded.name")
+      .bind(officialTeamId, teamName)
+  );
+  await db.batch(teamUpserts);
+
+  const officialIds = [...teamNames.keys()];
+  const placeholders = officialIds.map(() => "?").join(",");
+  const teamRows = await db.prepare(
+    "SELECT id,official_team_id FROM teams WHERE official_team_id IN (" + placeholders + ")"
+  ).bind(...officialIds).all();
+  const teamIdByOfficialId = new Map((teamRows.results || []).map(row => [String(row.official_team_id), row.id]));
+  const missingId = officialIds.find(id => !teamIdByOfficialId.has(id));
+  if (missingId !== undefined) throw new Error("球队批量写入后无法读取：" + missingId);
+
+  const memberships = [...new Set(validRows.map(row => row.officialTeamId))].map(officialTeamId =>
+    db.prepare("INSERT OR IGNORE INTO team_seasons(season_id,team_id) VALUES(?,?)")
+      .bind(seasonDbId, teamIdByOfficialId.get(officialTeamId))
+  );
+  await db.batch(memberships);
+  return validRows.length;
+}
 async function scheduleFixtures(db, seasonId) {
   const rows = await db.prepare("SELECT raw_json,request_params FROM raw_api_snapshots WHERE endpoint LIKE ? AND endpoint LIKE ? ORDER BY id ASC")
     .bind("%/matchschedules%", "%seasonId=" + String(seasonId) + "%").all();
