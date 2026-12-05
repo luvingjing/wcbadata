@@ -53,3 +53,13 @@ body[data-admin-page="national-team"] [data-admin-section]:not([data-admin-secti
 
 /* 国家队采集独立视图 */
 body[data-admin-page="national-team"] #national-team-tools{display:block}
+
+/* 采集任务长日志：摘要与完整日志分层展示，避免内容溢出容器 */
+.collection-task-row{align-items:flex-start;min-width:0}
+.collection-task-main{flex:1;min-width:0;overflow-wrap:anywhere;word-break:break-word}
+.collection-task-main>b,.collection-task-main>small{overflow-wrap:anywhere;word-break:break-word}
+.collection-task-details{margin-top:8px;min-width:0}
+.collection-task-details summary{color:var(--accent);cursor:pointer;font-size:12px}
+.collection-task-details pre{box-sizing:border-box;max-width:100%;max-height:260px;margin:8px 0 0;padding:10px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;border:1px solid var(--line);border-radius:8px;background:#0c1626;color:var(--muted);font:11px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
+.collection-task-row time{flex:0 0 auto;max-width:100%;overflow-wrap:anywhere}
+@media(max-width:600px){.collection-task-row time{align-self:flex-start}}
