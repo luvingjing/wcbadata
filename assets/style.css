@@ -52,3 +52,12 @@
 .page-tools button.secondary{background:#17243a;color:var(--text);border-color:var(--line)}
 .page-tools label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}
 .page-tools input[type=date]{color-scheme:dark}
+
+/* Official-ID media presentation */
+.team-directory-logo{position:relative;display:grid!important;place-items:center;width:64px;height:64px;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:#17243a;color:var(--muted)!important;font-size:10px!important;letter-spacing:.08em}
+.team-directory-logo img{position:absolute;inset:0;width:100%;height:100%;padding:7px;object-fit:contain;background:var(--panel)}
+.team-profile-head{display:flex;align-items:center;gap:18px;padding:22px}
+.team-profile-head h2{margin:0 0 6px;font-size:24px}
+.team-profile-mark{position:relative;display:grid;place-items:center;flex:0 0 84px;width:84px;height:84px;overflow:hidden;border:1px solid var(--line);border-radius:16px;background:#17243a;color:var(--muted);font-size:11px;letter-spacing:.08em}
+.team-profile-mark img{position:absolute;inset:0;width:100%;height:100%;padding:8px;object-fit:contain;background:var(--panel)}
+@media(max-width:760px){.team-profile-head{padding:16px}.team-profile-mark{flex-basis:68px;width:68px;height:68px}}
