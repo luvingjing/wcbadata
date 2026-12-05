@@ -604,21 +604,23 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
       result=await runWcbaDomainTask(env.DB,task,requestId);
      }
      const latest=await first(env.DB,"SELECT status FROM wcba_collection_tasks WHERE run_id=?",[runId]);
+     const cancelRequested=latest?.status==="cancelled";
      const pauseRequested=latest?.status==="paused";
-     const status=pauseRequested?"paused":result.requestsPaused?"paused":result.errorCount>0?"failed":result.done?"completed":"running";
+     const status=cancelRequested?"cancelled":pauseRequested?"paused":result.requestsPaused?"paused":result.errorCount>0?"failed":result.done?"completed":"running";
      const nextOffset=Number(result.nextOffset??task.next_offset??0),total=Number(result.total??task.total_players??1);
      const cursor=result.cursor??{next_offset:nextOffset};
      await env.DB.prepare("UPDATE wcba_collection_tasks SET next_offset=?,total_players=?,status=?,last_error=?,progress_done=?,progress_total=?,cursor_json=?,phase_id=CASE WHEN ?<>'' THEN ? ELSE phase_id END,request_count=request_count+?,success_count=success_count+?,error_count=error_count+?,snapshot_count=snapshot_count+?,updated_at=CURRENT_TIMESTAMP WHERE run_id=?")
       .bind(nextOffset,total,status,status==="failed"?str(result.errorMessage||JSON.stringify(result.results?.filter(x=>!x.ok)||[]),3000):null,nextOffset,total,JSON.stringify(cursor),String(result.phaseId||""),String(result.phaseId||""),Number(result.requestCount||0),Number(result.successCount||0),Number(result.errorCount||0),Number(result.snapshotCount||0),runId).run();
      if(task.task_type==="season_phase"&&result.phaseId){let sourceRunId=0;try{sourceRunId=Number(JSON.parse(task.cursor_json||"{}").source_run_id||0)}catch{}if(sourceRunId>0)await env.DB.prepare("UPDATE wcba_collection_tasks SET phase_id=?,updated_at=CURRENT_TIMESTAMP WHERE run_id=?").bind(String(result.phaseId),sourceRunId).run();}
-     await env.DB.prepare("UPDATE sync_runs SET status=?,records_written=records_written+?,finished_at=CASE WHEN ? IN ('completed','failed') THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?")
+     await env.DB.prepare("UPDATE sync_runs SET status=?,records_written=records_written+?,finished_at=CASE WHEN ? IN ('completed','failed','cancelled') THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?")
       .bind(status,Number(result.rowsWritten||result.persisted?.periodsWritten||0),status,runId).run();
      return withCors(json({...result,runId,nextOffset,total,status,done:status==="completed",requestId}),req,env);
     }catch(e){
      const latest=await first(env.DB,"SELECT status FROM wcba_collection_tasks WHERE run_id=?",[runId]);
-     const status=latest?.status==="paused"||e?.code==="WCBA_PAUSED"?"paused":"failed";
-     await env.DB.prepare("UPDATE wcba_collection_tasks SET status=?,last_error=?,error_count=error_count+1,updated_at=CURRENT_TIMESTAMP WHERE run_id=?").bind(status,str(e?.message||e,3000),runId).run();
-     await env.DB.prepare("UPDATE sync_runs SET status=?,message=?,finished_at=CASE WHEN ?='failed' THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?").bind(status,str(e?.message||e,3000),status,runId).run();
+     const status=latest?.status==="cancelled"||e?.code==="WCBA_CANCELLED"?"cancelled":latest?.status==="paused"||e?.code==="WCBA_PAUSED"?"paused":"failed";
+     const failure=status==="failed";
+     await env.DB.prepare("UPDATE wcba_collection_tasks SET status=?,last_error=?,error_count=error_count+?,updated_at=CURRENT_TIMESTAMP WHERE run_id=?").bind(status,failure?str(e?.message||e,3000):null,failure?1:0,runId).run();
+     await env.DB.prepare("UPDATE sync_runs SET status=?,message=?,finished_at=CASE WHEN ? IN ('failed','cancelled') THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?").bind(status,status==="cancelled"?"管理员已结束任务":str(e?.message||e,3000),status,runId).run();
      return withCors(json({ok:false,runId,status,error:str(e?.message||e,1200),errorType:str(e?.name||"Error",100),stack:str(e?.stack||"",2400),requestId,nextOffset:task.next_offset,total:task.total_players,done:false}),req,env);
     }
    }
