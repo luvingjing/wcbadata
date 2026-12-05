@@ -70,3 +70,93 @@ body[data-admin-page="national-team"] #national-team-tools{display:block}
 
 .collection-task-actions .danger{border-color:#a94442;color:#ffb4ae}
 .collection-task-actions .danger:hover{background:rgba(169,68,66,.12)}
+
+
+/* 全后台日志区域统一防溢出：监测记录、任务列表、采集历史、导入记录和数据检查 */
+.admin-main .log-list,
+.admin-main .log-list > *,
+.admin-main .log-row,
+.admin-main .log-row > div,
+.admin-main .log-row > span,
+.admin-main .log-row > article {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+.admin-main .log-list {
+  width: 100%;
+  overflow: hidden;
+}
+.admin-main .log-row {
+  align-items: flex-start;
+}
+.admin-main .log-row > div:first-child,
+.admin-main .log-row > span:first-child {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 100%;
+}
+.admin-main .log-row b,
+.admin-main .log-row small,
+.admin-main .log-row p,
+.admin-main .log-row time,
+.admin-main .log-list .suspect-card,
+.admin-main .log-list .empty-block {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.admin-main .log-row small {
+  white-space: normal;
+}
+.admin-main .log-row time {
+  flex: 0 1 180px;
+  white-space: normal;
+}
+.admin-main .log-list pre,
+.admin-main .log-list code,
+.admin-main #collectStatus,
+.admin-main #collectLogHistory pre,
+.admin-main #monitorHistory pre,
+.admin-main #collectionTaskList pre {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  overflow: auto;
+}
+.admin-main .log-list pre,
+.admin-main #collectStatus,
+.admin-main #collectLogHistory pre,
+.admin-main #monitorHistory pre,
+.admin-main #collectionTaskList pre {
+  max-height: 320px;
+}
+.admin-main .log-list textarea {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.admin-main .log-list details,
+.admin-main .log-list summary {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .admin-main .log-row > div:first-child,
+  .admin-main .log-row > span:first-child {
+    flex-basis: auto;
+    width: 100%;
+  }
+  .admin-main .log-row time {
+    flex-basis: auto;
+    width: 100%;
+  }
+}
