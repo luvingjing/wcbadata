@@ -89,8 +89,9 @@ $("refreshMonitorHistory").onclick=()=>loadMonitorHistory().catch(e=>msg("authSt
    const done=Number(x.progress_done??x.next_offset??0);
    const progress=total>0?Math.min(done,total)+"/"+total:"—";
    const counts="进度 "+progress+" · 请求 "+Number(x.request_count||0)+" · 成功 "+Number(x.success_count||0)+" · 失败 "+Number(x.error_count||0)+" · 快照 "+Number(x.snapshot_count||0);
-   const detail=[x.season_name||selectedName,monitor,sourceLabel,counts,x.last_error?("错误："+x.last_error):""].filter(Boolean).join(" · ");
-   return '<article class="log-row"><div><b>任务 #'+esc(x.id)+' · '+esc(collectionTaskTypeNames[x.task_type]||x.task_type||"采集/同步")+' · '+esc(collectionTaskStatusNames[x.status]||x.status||"未知")+'</b><small>'+esc(detail)+'</small><small>'+esc(message)+'</small></div><time>'+esc(x.started_at||"")+'</time></article>';
+   const detail=[x.season_name||selectedName,monitor,sourceLabel,counts].filter(Boolean).join(" · ");
+   const longInfo=[message,x.last_error?("错误详情："+x.last_error):""].filter(Boolean).join("\\n\\n");
+   return '<article class="log-row collection-task-row"><div class="collection-task-main"><b>任务 #'+esc(x.id)+' · '+esc(collectionTaskTypeNames[x.task_type]||x.task_type||"采集/同步")+' · '+esc(collectionTaskStatusNames[x.status]||x.status||"未知")+'</b><small>'+esc(detail)+'</small>'+(longInfo?'<details class="collection-task-details"><summary>查看完整任务日志与错误信息</summary><pre>'+esc(longInfo)+'</pre></details>':'')+'</div><time>'+esc(x.started_at||"")+'</time></article>';
   }).join(""):'<div class="empty-block">所选赛季在最近 100 条任务记录中没有匹配的采集任务。</div>';
   return rows;
  };
