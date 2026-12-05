@@ -1,1 +1,1 @@
-球员头像目录。文件统一使用 WebP，文件名必须与球员正式姓名完全一致，例如：韩旭.webp。禁止数字编号、随机名称和未经核实的身份图片。D1 photo_key 使用 assets/images/players/球员姓名.webp。
+球员头像目录。图片统一使用 WebP，文件名必须使用 WCBA 官方球员 ID，例如：100001.webp。对应 D1 字段为 players.photo_key，值为 assets/images/players/100001.webp。只在图片文件已经提交到仓库后填写 photo_key；没有图片时保持 NULL。不要使用姓名、拼音或随机编号命名。
