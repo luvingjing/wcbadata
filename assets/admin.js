@@ -64,15 +64,15 @@ const loadCollectSeasons=async()=>{
  const d=await api("/api/admin/wcba/season-progress");workflowSeasons=d.seasons||[];workflowTasks=d.tasks||[];
  const successes=workflowTasks.filter(x=>x.task_type==="season_discovery"&&x.status==="completed");discoveryRunBySeason=new Map();
  for(const t of successes){const k=String(t.official_season_id);if(!discoveryRunBySeason.has(k)||Number(t.run_id)>Number(discoveryRunBySeason.get(k).run_id))discoveryRunBySeason.set(k,t)}
- const select=$("collectSeasonSelect"),previous=select.value,discovered=workflowSeasons.filter(s=>discoveryRunBySeason.has(String(s.official_season_id)));
- select.innerHTML=discovered.map(s=>'<option value="'+esc(s.official_season_id)+'">'+esc(s.name)+'</option>').join("");
- if(discovered.some(s=>String(s.official_season_id)===String(previous)))select.value=previous;else if(discovered.some(s=>String(s.official_season_id)==="2286"))select.value="2286";
+ const select=$("collectSeasonSelect"),previous=select.value,availableSeasons=workflowSeasons;
+ select.innerHTML=availableSeasons.map(s=>'<option value="'+esc(s.official_season_id)+'">'+esc(s.name)+'</option>').join("");
+ if(availableSeasons.some(s=>String(s.official_season_id)===String(previous)))select.value=previous;else if(availableSeasons.some(s=>String(s.official_season_id)==="2286"))select.value="2286";
  renderSeasonProgress();renderDiscoverySeasonOptions();await loadCollectionTasks();
 };
 const renderSeasonProgress=()=>{
  const root=$("seasonCollectionProgress");if(!root)return;const selected=String($("collectSeasonSelect").value||""),rows=workflowTasks.filter(t=>String(t.official_season_id)===selected),latest=new Map();
  for(const t of rows){if(!taskLabelMap[t.task_type])continue;if(!latest.has(t.task_type)||Number(t.run_id)>Number(latest.get(t.task_type).run_id))latest.set(t.task_type,t)}
- root.innerHTML=Object.keys(taskLabelMap).map(type=>{const t=latest.get(type),label=t?taskStatusLabel[t.status]||t.status:"尚未采集",detail=t?"任务 #"+t.run_id+(t.started_at?" · "+t.started_at:"")+(t.last_error?" · "+t.last_error:""):"暂无任务记录";return '<div class="season-progress-item"><b>'+esc(taskLabelMap[type])+'</b><span class="season-progress-status '+(t?.status==="completed"?"is-complete":t?.status==="running"?"is-running":t?.status==="failed"||t?.status==="partial"?"is-warning":"")+'">'+esc(label)+'</span><small>'+esc(detail)+'</small></div>'}).join("")||"请选择已有发现记录的赛季。";
+ root.innerHTML=Object.keys(taskLabelMap).map(type=>{const t=latest.get(type),label=t?taskStatusLabel[t.status]||t.status:"尚未采集",detail=t?"任务 #"+t.run_id+(t.started_at?" · "+t.started_at:"")+(t.last_error?" · "+t.last_error:""):"暂无任务记录";return '<div class="season-progress-item"><b>'+esc(taskLabelMap[type])+'</b><span class="season-progress-status '+(t?.status==="completed"?"is-complete":t?.status==="running"?"is-running":t?.status==="failed"||t?.status==="partial"?"is-warning":"")+'">'+esc(label)+'</span><small>'+esc(detail)+'</small></div>'}).join("")||"请选择已登记的赛季。";
 };
 const renderDiscoverySeasonOptions=()=>{
  const select=$("discoverySeasonSelect"),history=$("rediscoverHistory")?.checked===true,previous=select.value,available=workflowSeasons.filter(s=>history||!discoveryRunBySeason.has(String(s.official_season_id)));
