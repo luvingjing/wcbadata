@@ -63,7 +63,7 @@ const loadCollectLogs=async()=>{const rows=[];for(let offset=0;;offset+=1000){co
 const loadMonitorHistory=async()=>{const d=await api("/api/admin/wcba/monitor/history");const root=$("monitorHistory"),rows=d.data||[];root.className=rows.length?"log-list":"empty-block";root.innerHTML=rows.length?rows.map(x=>{const c=x.changes||{};const flags=[c.seasonMode==="active"?"赛季进行中":c.seasonMode==="quiet"?"休赛期低频监测":c.seasonMode==="unknown"?"赛季状态待确认":"",c.playerIdsChanged?"球员名单变化":"",c.phaseChanged?"赛段变化":"",c.scheduleChanged?"赛程相关数据变化":"",c.skipped?"本轮跳过官方请求":""].filter(Boolean).join("、")||"未发现结构性变化";return '<article class="log-row"><div><b>监测 #'+esc(x.id)+' · '+esc(x.season_name)+' · '+esc(x.status)+'</b><small>'+esc(x.started_at)+' · 发现任务 #'+esc(x.discovered_run_id||"—")+' · '+esc(flags)+' · 创建采集任务 '+esc(x.tasks_created||0)+' 个'+(x.error_message?" · "+esc(x.error_message):"")+'</small></div><time>'+esc(x.finished_at||"进行中")+'</time></article>'}).join(""):'暂无监测记录。';return rows};
 $("refreshMonitorHistory").onclick=()=>loadMonitorHistory().catch(e=>msg("authStatus","读取监测记录失败："+e.message,"error"));
  const collectionTaskTypeNames={season_discovery:"赛季发现",season_full:"完整赛季采集",player_profiles:"球员资料",player_statistics:"球员统计",team_profiles:"球队资料",season_phase:"赛季与赛段",schedules:"赛程",matches:"比赛数据",team_statistics:"球队统计"};
- const collectionTaskStatusNames={queued:"排队中",running:"运行中",paused:"已暂停",completed:"已完成",partial:"部分完成",failed:"失败"};
+ const collectionTaskStatusNames={queued:"排队中",running:"运行中",paused:"已暂停",completed:"已完成",partial:"部分完成",failed:"失败",cancelled:"已结束"};
  const loadCollectionTasks=async()=>{
   const [d,monitorData]=await Promise.all([api("/api/admin/tasks"),api("/api/admin/wcba/monitor/history")]),root=$("collectionTaskList");
   const monitorByDiscovery=new Map((monitorData.data||[]).filter(x=>x.discovered_run_id).map(x=>[String(x.discovered_run_id),x]));
@@ -91,7 +91,8 @@ $("refreshMonitorHistory").onclick=()=>loadMonitorHistory().catch(e=>msg("authSt
    const counts="进度 "+progress+" · 请求 "+Number(x.request_count||0)+" · 成功 "+Number(x.success_count||0)+" · 失败 "+Number(x.error_count||0)+" · 快照 "+Number(x.snapshot_count||0);
    const detail=[x.season_name||selectedName,monitor,sourceLabel,counts].filter(Boolean).join(" · ");
    const longInfo=[message,x.last_error?("错误详情："+x.last_error):""].filter(Boolean).join("\\n\\n");
-   return '<article class="log-row collection-task-row"><div class="collection-task-main"><b>任务 #'+esc(x.id)+' · '+esc(collectionTaskTypeNames[x.task_type]||x.task_type||"采集/同步")+' · '+esc(collectionTaskStatusNames[x.status]||x.status||"未知")+'</b><small>'+esc(detail)+'</small><div class="collection-task-actions"><button type="button" class="secondary collection-task-copy">复制本任务日志</button></div>'+(longInfo?'<details class="collection-task-details"><summary>查看完整任务日志与错误信息</summary><pre>'+esc(longInfo)+'</pre></details>':'')+'</div><time>'+esc(x.started_at||"")+'</time></article>';
+   const actions=x.status==="queued"?'<button type="button" class="secondary" data-collection-task-action="start" data-run-id="'+esc(x.id)+'">启动</button><button type="button" class="secondary danger" data-collection-task-action="cancel" data-run-id="'+esc(x.id)+'">结束</button>':x.status==="running"?'<button type="button" class="secondary" data-collection-task-action="pause" data-run-id="'+esc(x.id)+'">暂停</button><button type="button" class="secondary danger" data-collection-task-action="cancel" data-run-id="'+esc(x.id)+'">结束</button>':x.status==="paused"?'<button type="button" class="secondary" data-collection-task-action="resume" data-run-id="'+esc(x.id)+'">继续</button><button type="button" class="secondary danger" data-collection-task-action="cancel" data-run-id="'+esc(x.id)+'">结束</button>':x.status==="failed"||x.status==="partial"?'<button type="button" class="secondary" data-collection-task-action="retry" data-run-id="'+esc(x.id)+'">失败重试</button><button type="button" class="secondary danger" data-collection-task-action="cancel" data-run-id="'+esc(x.id)+'">结束</button>':"";
+   return '<article class="log-row collection-task-row"><div class="collection-task-main"><b>任务 #'+esc(x.id)+' · '+esc(collectionTaskTypeNames[x.task_type]||x.task_type||"采集/同步")+' · '+esc(collectionTaskStatusNames[x.status]||x.status||"未知")+'</b><small>'+esc(detail)+'</small><div class="collection-task-actions"><button type="button" class="secondary collection-task-copy">复制本任务日志</button>'+actions+'</div>'+(longInfo?'<details class="collection-task-details"><summary>查看完整任务日志与错误信息</summary><pre>'+esc(longInfo)+'</pre></details>':'')+'</div><time>'+esc(x.started_at||"")+'</time></article>';
   }).join(""):'<div class="empty-block">所选赛季在最近 100 条任务记录中没有匹配的采集任务。</div>';
   root.querySelectorAll(".collection-task-copy").forEach((button,index)=>button.addEventListener("click",async()=>{
    const task=rows[index],type=collectionTaskTypeNames[task.task_type]||task.task_type||"采集/同步",status=collectionTaskStatusNames[task.status]||task.status||"未知";
@@ -106,6 +107,19 @@ $("refreshMonitorHistory").onclick=()=>loadMonitorHistory().catch(e=>msg("authSt
    }catch(error){button.textContent="复制失败"}
    finally{button.disabled=false}
   }));
+  root.onclick=async event=>{
+   const button=event.target.closest("[data-collection-task-action]");
+   if(!button)return;
+   const action=button.dataset.collectionTaskAction,runId=Number(button.dataset.runId);
+   if(action==="cancel"&&!confirm("确定结束任务 #"+runId+"？任务将标记为已结束，不会删除已有数据、日志或官方快照；运行中的任务会在当前请求/批次安全停止后结束。结束后不能继续原任务。"))return;
+   button.disabled=true;
+   try{
+    const result=await api("/api/admin/tasks/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({run_id:runId,action})});
+    if(action==="cancel"){msg("authStatus","已结束任务 #"+runId+"；若此前正在运行，会在当前请求/批次结束后停止。","ok");await loadCollectionTasks()}
+    else if(action==="pause"){msg("authStatus","已请求暂停任务 #"+runId+"。","ok");await loadCollectionTasks()}
+    else{msg("authStatus",(action==="start"?"已启动":action==="resume"?"已继续":"已从安全游标重试")+"任务 #"+runId,"ok");await driveSavedTask(result.task);await loadCollectionTasks()}
+   }catch(error){msg("authStatus","任务操作失败："+error.message,"error");button.disabled=false}
+  };
   return rows;
  };
  $("refreshCollectionTasks").onclick=()=>loadCollectionTasks().catch(e=>msg("authStatus","读取采集任务失败："+e.message,"error"));
