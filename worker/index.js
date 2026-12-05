@@ -272,7 +272,7 @@ export default {async fetch(req,env){
    if(u.pathname==="/api/admin/tasks/action"&&req.method==="POST"){
     const body=await req.json().catch(()=>({}));
     const runId=Number(body.run_id),action=String(body.action||"");
-    if(!Number.isInteger(runId)||runId<1||!["pause","start","resume","retry"].includes(action))return withCors(json({error:"任务编号或操作无效"},400),req,env);
+    if(!Number.isInteger(runId)||runId<1||!["pause","start","resume","retry","cancel"].includes(action))return withCors(json({error:"任务编号或操作无效"},400),req,env);
     const task=await first(env.DB,"SELECT * FROM wcba_collection_tasks WHERE run_id=?",[runId]);
     if(!task)return withCors(json({error:"任务不存在或尚无可续采的持久化进度"},404),req,env);
     if(monitorScoped){let cursor={};try{cursor=JSON.parse(task.cursor_json||"{}")}catch{}if(!cursor.monitor_run_id)return withCors(json({error:"监测令牌只能操作自动监测创建的任务"},403),req,env);}
@@ -292,6 +292,10 @@ export default {async fetch(req,env){
      if(!["running","queued"].includes(task.status))return withCors(json({error:"只有运行中的任务可以暂停",status:task.status},409),req,env);
      await env.DB.prepare("UPDATE wcba_collection_tasks SET status='paused',updated_at=CURRENT_TIMESTAMP WHERE run_id=?").bind(runId).run();
      await env.DB.prepare("UPDATE sync_runs SET status='paused',finished_at=NULL WHERE id=?").bind(runId).run();
+    }else if(action==="cancel"){
+     if(!["queued","running","paused","failed","partial"].includes(task.status))return withCors(json({error:"当前任务状态不可结束",status:task.status},409),req,env);
+     await env.DB.prepare("UPDATE wcba_collection_tasks SET status='cancelled',last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE run_id=?").bind(runId).run();
+     await env.DB.prepare("UPDATE sync_runs SET status='cancelled',message=CASE WHEN COALESCE(message,'')='' THEN '管理员已结束任务' ELSE message || '；管理员已结束任务' END,finished_at=CURRENT_TIMESTAMP WHERE id=?").bind(runId).run();
     }else{
      if(action==="resume"&&!["paused"].includes(task.status))return withCors(json({error:"任务当前不是暂停状态，请使用失败重试",status:task.status},409),req,env);
      if(action==="retry"&&!["failed","partial","paused"].includes(task.status))return withCors(json({error:"当前任务状态不支持重试",status:task.status},409),req,env);
