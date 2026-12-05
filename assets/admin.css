@@ -67,3 +67,6 @@ body[data-admin-page="national-team"] #national-team-tools{display:block}
 .collection-task-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .collection-task-actions button{padding:6px 10px;border:1px solid var(--line);border-radius:7px;background:#17243a;color:var(--text);font-size:11px;cursor:pointer}
 .collection-task-actions button:disabled{opacity:.65;cursor:default}
+
+.collection-task-actions .danger{border-color:#a94442;color:#ffb4ae}
+.collection-task-actions .danger:hover{background:rgba(169,68,66,.12)}
