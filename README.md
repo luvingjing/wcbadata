@@ -8,7 +8,7 @@ WCBA 联赛数据平台。采用**单个 Cloudflare Pages 项目 + Pages Functio
 - 后端 API：Cloudflare Pages Functions，入口为 `functions/api/[[path]].js`。
 - API 实现：复用 `worker/index.js` 中的请求处理逻辑；该文件只是共享模块，不单独部署为 Worker。
 - 数据库：Cloudflare D1，绑定名 `DB`，数据库 `wcba-db`。
-- 媒体文件：GitHub 仓库 `assets/images/`，由 Pages 提供。
+- 媒体文件：GitHub 仓库 `assets/images/`，由 Pages 提供；球员头像和球队 Logo 均按 WCBA 官方 ID 命名。
 
 ## 目录
 
@@ -32,6 +32,20 @@ Pages 项目的 D1 绑定：
 管理员使用**用户名和密码登录**，后台操作通过 HttpOnly 会话 Cookie 维持登录状态，不需要每次操作重新输入密钥。会话有效期为 7 天，到期后重新使用管理员账号登录即可。连续输错密码 3 次后，管理员账户会锁定 2 小时；锁定期结束后失败次数重新计数。
 
 只有首次创建管理员账户时，才需要在 Pages 环境变量中设置一次性 Secret `ADMIN_BOOTSTRAP_KEY`，并在管理页首次初始化时输入。管理员账户创建成功后，日常登录和后台操作均不使用该初始化密钥。不要把初始化密钥或管理员密码提交到 GitHub。
+
+## 球员头像与球队 Logo
+
+图片文件统一存放在 GitHub 仓库，随 Cloudflare Pages 部署，不存入 D1：
+
+- 球员头像：`assets/images/players/{official_player_id}.webp`，D1 `players.photo_key` 保存相对路径。
+- 球队 Logo：`assets/images/teams/{official_team_id}.webp`，D1 `teams.logo_key` 保存相对路径。
+- 文件名使用 WCBA 官方 ID，不使用姓名，避免更名、译名和冠名变化造成路径失效。
+- 只在对应图片文件已提交到仓库后，才在管理后台「数据管理」中编辑球员的 `photo_key` 或球队的 `logo_key`。没有图片时字段保持 NULL。
+- 图片统一使用 WebP；头像建议 512×512 正方形，Logo 保留原始比例，最长边建议 512px。
+- 重新采集球员或球队资料时必须保留已有图片路径；采集器不得将图片字段重置为 NULL，也不得自动猜测图片文件名。
+- 前台在图片缺失或加载失败时保留姓名首字/球队标记作为占位，不显示破损图片。
+
+上传流程：先将图片文件按官方 ID 命名并提交到 `main`，等待 Pages 部署；再在后台「数据管理」选择 `players` 或 `teams`，编辑对应记录的 `photo_key` 或 `logo_key`，填写完整相对路径，例如 `assets/images/players/100001.webp`。清除图片时将字段设为 NULL。
 
 ## 数据库迁移
 
