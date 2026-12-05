@@ -121,7 +121,10 @@ const loadMonitorHistory=async()=>{const d=await api("/api/admin/wcba/monitor/hi
 $("refreshMonitorHistory").onclick=()=>loadMonitorHistory().catch(e=>msg("authStatus","读取监测记录失败："+e.message,"error"));
  const collectionTaskTypeNames={season_discovery:"赛季发现",season_full:"完整赛季采集",player_profiles:"球员资料",player_statistics:"球员统计",team_profiles:"球队资料",season_phase:"赛季与赛段",schedules:"赛程",matches:"比赛数据",team_statistics:"球队统计"};
  const collectionTaskStatusNames={queued:"排队中",running:"运行中",paused:"已暂停",completed:"已完成",partial:"部分完成",failed:"失败",cancelled:"已结束"};
- const loadCollectionTasks=async()=>{
+ let collectionTaskListCollapsed=false;
+const toggleAllCollectionTasks=()=>{collectionTaskListCollapsed=!collectionTaskListCollapsed;const root=$("collectionTaskList"),button=$("toggleAllCollectionTasks");root.hidden=collectionTaskListCollapsed;button.textContent=collectionTaskListCollapsed?"展开任务列表":"整体折叠";button.setAttribute("aria-expanded",String(!collectionTaskListCollapsed))};
+$("toggleAllCollectionTasks").addEventListener("click",toggleAllCollectionTasks);
+const loadCollectionTasks=async()=>{
   const [d,monitorData]=await Promise.all([api("/api/admin/tasks"),api("/api/admin/wcba/monitor/history")]),root=$("collectionTaskList");
   const monitorByDiscovery=new Map((monitorData.data||[]).filter(x=>x.discovered_run_id).map(x=>[String(x.discovered_run_id),x]));
   const selected=$("collectSeasonSelect").value||"2286";
@@ -132,7 +135,7 @@ $("refreshMonitorHistory").onclick=()=>loadMonitorHistory().catch(e=>msg("authSt
    if(!x.official_season_id&&selectedName&&String(x.season_name||"").includes(selectedName.split("（")[0]))return true;
    return false;
   });
-  root.className=rows.length?"log-list":"empty-block";
+  root.className=rows.length?"collection-task-list":"empty-block";
   root.innerHTML=rows.length?rows.map(x=>{
    const message=String(x.message||"");
    const monitorMatch=message.match(/监测记录\s*#(\d+)/);
@@ -149,8 +152,9 @@ $("refreshMonitorHistory").onclick=()=>loadMonitorHistory().catch(e=>msg("authSt
    const detail=[x.season_name||selectedName,monitor,sourceLabel,counts].filter(Boolean).join(" · ");
    const longInfo=[message,x.last_error?("错误详情："+x.last_error):""].filter(Boolean).join("\\n\\n");
    const actions=x.status==="queued"?'<button type="button" class="secondary" data-collection-task-action="start" data-run-id="'+esc(x.id)+'">启动</button><button type="button" class="secondary danger" data-collection-task-action="cancel" data-run-id="'+esc(x.id)+'">结束</button>':x.status==="running"?'<button type="button" class="secondary" data-collection-task-action="pause" data-run-id="'+esc(x.id)+'">暂停</button><button type="button" class="secondary danger" data-collection-task-action="cancel" data-run-id="'+esc(x.id)+'">结束</button>':x.status==="paused"?'<button type="button" class="secondary" data-collection-task-action="resume" data-run-id="'+esc(x.id)+'">继续</button><button type="button" class="secondary danger" data-collection-task-action="cancel" data-run-id="'+esc(x.id)+'">结束</button>':x.status==="failed"||x.status==="partial"?'<button type="button" class="secondary" data-collection-task-action="retry" data-run-id="'+esc(x.id)+'">失败重试</button><button type="button" class="secondary danger" data-collection-task-action="cancel" data-run-id="'+esc(x.id)+'">结束</button>':"";
-   return '<article class="log-row collection-task-row"><div class="collection-task-main"><b>任务 #'+esc(x.id)+' · '+esc(collectionTaskTypeNames[x.task_type]||x.task_type||"采集/同步")+' · '+esc(collectionTaskStatusNames[x.status]||x.status||"未知")+'</b><small>'+esc(detail)+'</small><div class="collection-task-actions"><button type="button" class="secondary collection-task-copy">复制本任务日志</button>'+actions+'</div>'+(longInfo?'<details class="collection-task-details"><summary>查看完整任务日志与错误信息</summary><pre>'+esc(longInfo)+'</pre></details>':'')+'</div><time>'+esc(x.started_at||"")+'</time></article>';
+   return '<details class="collection-task-item"><summary><span class="collection-task-summary-main"><b>任务 #'+esc(x.id)+' · '+esc(collectionTaskTypeNames[x.task_type]||x.task_type||"采集/同步")+' · '+esc(collectionTaskStatusNames[x.status]||x.status||"未知")+'</b><small>'+esc(detail)+'</small></span><time>'+esc(x.started_at||"")+'</time></summary><div class="collection-task-content"><div class="collection-task-actions"><button type="button" class="secondary collection-task-copy">复制本任务日志</button>'+actions+'</div>'+(longInfo?'<details class="collection-task-details"><summary>查看完整任务日志与错误信息</summary><pre>'+esc(longInfo)+'</pre></details>':'')+'</div></details>';
   }).join(""):'<div class="empty-block">所选赛季在最近 100 条任务记录中没有匹配的采集任务。</div>';
+  root.hidden=collectionTaskListCollapsed;
   renderSeasonProgress();
   root.querySelectorAll(".collection-task-copy").forEach((button,index)=>button.addEventListener("click",async()=>{
    const task=rows[index],type=collectionTaskTypeNames[task.task_type]||task.task_type||"采集/同步",status=collectionTaskStatusNames[task.status]||task.status||"未知";
