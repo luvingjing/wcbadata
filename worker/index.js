@@ -665,7 +665,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
        if(!phases.length||phaseIndex>=phases.length)throw new Error("球员统计任务缺少有效赛段游标；请重新创建统计任务");
        const phaseId=String(phases[phaseIndex].phase_id||"").trim();
        if(!phaseId)throw new Error("球员统计任务当前赛段缺少官方 phaseId；已停止请求");
-       const pr=await collectWcbaPlayerBatch(env.DB,{playerIds,offset,runId,batchSize:1,phaseId,seasonId:task.official_season_id,seasonName:task.season_name,requestId,collectionMode:task.task_type});
+       const pr=await collectWcbaPlayerBatch(env.DB,{playerIds,offset,runId,batchSize:3,phaseId,seasonId:task.official_season_id,seasonName:task.season_name,requestId,collectionMode:task.task_type});
        let nextOffset=pr.requestsPaused||pr.errors>0?offset:pr.nextOffset;
        let nextPhaseIndex=phaseIndex;
        let allPhasesDone=false;
