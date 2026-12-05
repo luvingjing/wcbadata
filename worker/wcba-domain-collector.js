@@ -1,5 +1,5 @@
 import { probeWcbaEndpoint } from "./wcba-source.js";
-import { upsertWcbaTeamStandings, persistWcbaMatchDetails } from "./wcba-collector.js";
+import { upsertWcbaHomeTeamStandings, persistWcbaMatchDetails } from "./wcba-collector.js";
 
 const COMPETITION_ID = "56";
 const SCHEDULE_PAGE = "https://www.cba.net.cn/wcbascsg/index.jhtml?competitionId=56&seasonId=2286";
@@ -314,13 +314,15 @@ export async function runWcbaDomainTask(db, task, requestId) {
   }
 
   if (task.task_type === "team_statistics") {
-    const round = await currentRound(db, task, requestId);
-    if (round === undefined || round === null || String(round) === "") throw new Error("官方响应没有 currentMatchRound；未猜测排名轮次");
-    const standings = await runCapture("team_rank_wcba", "team_standings", RANK_PAGE.replace("seasonId=2286", "seasonId=" + encodeURIComponent(seasonId)), {
-      competitionId:COMPETITION_ID, round:String(round)
+    const standings = await runCapture("team_rank_home", "team_standings", pageFor("team_rank_home", seasonId), {
+      competitionId:COMPETITION_ID, seasonId
     });
-    const rowsWritten = (await upsertWcbaTeamStandings(db, standings.data, round, seasonId)).rows;
-    return { done:true, nextOffset:1, total:1, cursor:{ current_round:String(round), rows_written:rowsWritten }, rowsWritten, currentRound:round, requestCount, successCount, errorCount, snapshotCount };
+    const rowsWritten = (await upsertWcbaHomeTeamStandings(db, standings.data, seasonId)).rows;
+    return {
+      done:true, nextOffset:1, total:1,
+      cursor:{ rows_written:rowsWritten, source:"team_rank_home" },
+      rowsWritten, requestCount, successCount, errorCount, snapshotCount
+    };
   }
 
   throw new Error("不支持的独立采集任务类型：" + task.task_type);
