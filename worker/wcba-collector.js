@@ -218,7 +218,7 @@ export function normalizeWcbaStandingsPhase(row) {
   };
 }
 
-async function upsertWcbaHomeTeamStandings(db, payload, seasonId = SEASON_ID) {
+export async function upsertWcbaHomeTeamStandings(db, payload, seasonId = SEASON_ID) {
   if (payload?.status !== 0) throw new Error("team_rank_home 业务状态不是 0");
   if (!Array.isArray(payload?.data?.ranks)) throw new Error("team_rank_home 缺少 data.ranks 数组");
   const season = await db.prepare(
