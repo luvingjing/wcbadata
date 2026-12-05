@@ -514,14 +514,18 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
     const existingPlayer = await db.prepare(
       "SELECT p.id FROM players p JOIN player_external_ids e ON e.player_id=p.id WHERE e.source='wcba' AND e.external_id=?"
     ).bind(playerId).first();
+    const seasonRow = await db.prepare("SELECT id FROM seasons WHERE competition_id='56' AND official_season_id=?").bind(seasonId).first();
+    const existingSeasonMembership = existingPlayer && seasonRow ? await db.prepare(
+      "SELECT 1 AS found FROM player_team_seasons WHERE season_id=? AND player_id=?"
+    ).bind(seasonRow.id,existingPlayer.id).first() : null;
     const sourcePage = "https://www.cba.net.cn/wcbaqyzhsj/index.jhtml?competitionId=56&seasonId=" + encodeURIComponent(seasonId) + "&playerId=" + encodeURIComponent(playerId);
     const requests = [];
     if (collectionMode !== "player_statistics") {
-      if (!existingPlayer) {
+      if (!existingPlayer || !existingSeasonMembership) {
         requests.push({key:"player_header",params:{seasonId,playerId},label:"player_header_"+playerId});
       } else {
         profilesCompleted++;
-        results.push({label:"player_header_"+playerId,key:"player_header",ok:true,skipped:true,reason:"球员档案已存在"});
+        results.push({label:"player_header_"+playerId,key:"player_header",ok:true,skipped:true,reason:"球员档案及该赛季球队归属均已存在"});
       }
     }
     if (collectionMode === "player_statistics" && !existingPlayer) {
