@@ -1,1 +1,1 @@
-球队 Logo 目录。文件统一使用 WebP，文件名必须与球队正式名称完全一致，例如：四川远达美乐.webp。禁止数字编号、随机名称和未经核实的球队标志。D1 logo_key 使用 assets/images/teams/球队正式名称.webp。
+球队 Logo 目录。图片统一使用 WebP，保留原始宽高比例，文件名必须使用 WCBA 官方球队 ID，例如：1001.webp。对应 D1 字段为 teams.logo_key，值为 assets/images/teams/1001.webp。只在图片文件已经提交到仓库后填写 logo_key；没有图片时保持 NULL。不要使用球队名称或随机编号命名。
