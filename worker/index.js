@@ -13,6 +13,15 @@ const sid=u=>{const n=Number(u.searchParams.get("seasonId"));return Number.isSaf
 const str=(v,max=200)=>typeof v==="string"?v.trim().slice(0,max):"";
 const arr=(v)=>Array.isArray(v)?v:[];
 const safeJson=v=>JSON.stringify(v??{});
+const mediaKeyError=(table,record,existing={})=>{
+ const config=table==="players"?{field:"photo_key",id:"official_player_id",folder:"players"}:table==="teams"?{field:"logo_key",id:"official_team_id",folder:"teams"}:null;
+ if(!config||!Object.prototype.hasOwnProperty.call(record,config.field))return null;
+ const value=record[config.field];
+ if(value===null||value==="")return null;
+ const officialId=str(record[config.id]||existing[config.id],100);
+ const expected="assets/images/"+config.folder+"/"+officialId+".webp";
+ return officialId&&value===expected?null:config.field+" 必须使用官方 ID 对应路径："+expected;
+};
 
 const normName=v=>str(v,120).toLowerCase().replace(/[\s·•.\-']/g,"");
 
@@ -342,13 +351,13 @@ export default {async fetch(req,env){
     const keyFields={player_season_stats:["season_id","player_id","phase_id","count_type"],team_standings:["season_id","phase_id","team_id"],player_rankings:["season_id","phase_id","category","player_id"],team_seasons:["season_id","team_id"],match_period_scores:["match_id","period"],team_match_stats:["match_id","team_id"],player_match_stats:["match_id","player_id"],match_score_events:["match_id","event_index"]};
     const body=await req.json().catch(()=>({})),table=str(body.table,40),cols=schemas[table];if(!cols)return withCors(json({error:"不支持的数据表"},400),req,env);
     const record=body.record&&typeof body.record==="object"?body.record:{},keys=cols.filter(k=>Object.prototype.hasOwnProperty.call(record,k));
-    if(req.method==="POST"){if(!keys.length)return withCors(json({error:"没有可写入字段"},400),req,env);const r=await env.DB.prepare("INSERT INTO "+table+"("+keys.join(",")+") VALUES("+keys.map(()=>"?").join(",")+")").bind(...keys.map(k=>record[k])).run();return withCors(json({ok:true,id:r.meta?.last_row_id??null}),req,env)}
+    if(req.method==="POST"){if(!keys.length)return withCors(json({error:"没有可写入字段"},400),req,env);const mediaError=mediaKeyError(table,record);if(mediaError)return withCors(json({error:mediaError},400),req,env);const r=await env.DB.prepare("INSERT INTO "+table+"("+keys.join(",")+") VALUES("+keys.map(()=>"?").join(",")+")").bind(...keys.map(k=>record[k])).run();return withCors(json({ok:true,id:r.meta?.last_row_id??null}),req,env)}
     const composite=keyFields[table]||null;
     let whereSql="",whereValues=[];
     if(composite){const key=body.key&&typeof body.key==="object"?body.key:{};if(!composite.every(k=>key[k]!==undefined&&key[k]!==null))return withCors(json({error:"复合主键不完整："+composite.join(", ")},400),req,env);whereSql=composite.map(k=>k+"=?").join(" AND ");whereValues=composite.map(k=>key[k])}
     else {const id=Number(body.id);if(!Number.isSafeInteger(id)||id<=0)return withCors(json({error:"记录 ID 无效"},400),req,env);whereSql="id=?";whereValues=[id]}
     const row=await first(env.DB,"SELECT * FROM "+table+" WHERE "+whereSql,whereValues);if(!row)return withCors(json({error:"记录不存在"},404),req,env);
-    if(req.method==="PUT"){const updateKeys=keys.filter(k=>!composite?.includes(k));if(!updateKeys.length)return withCors(json({error:"没有可更新字段"},400),req,env);await env.DB.prepare("UPDATE "+table+" SET "+updateKeys.map(k=>k+"=?").join(",")+" WHERE "+whereSql).bind(...updateKeys.map(k=>record[k]),...whereValues).run();return withCors(json({ok:true}),req,env)}
+    if(req.method==="PUT"){const mediaError=mediaKeyError(table,record,row);if(mediaError)return withCors(json({error:mediaError},400),req,env);const updateKeys=keys.filter(k=>!composite?.includes(k));if(!updateKeys.length)return withCors(json({error:"没有可更新字段"},400),req,env);await env.DB.prepare("UPDATE "+table+" SET "+updateKeys.map(k=>k+"=?").join(",")+" WHERE "+whereSql).bind(...updateKeys.map(k=>record[k]),...whereValues).run();return withCors(json({ok:true}),req,env)}
     const dependencies={players:[["player_external_ids","player_id"],["player_identity_reviews","player_a_id"],["player_identity_reviews","player_b_id"],["player_match_stats","player_id"],["player_season_stats","player_id"],["player_split_stats","player_id"],["player_rankings","player_id"]],teams:[["team_seasons","team_id"],["matches","home_team_id"],["matches","away_team_id"],["player_match_stats","team_id"],["player_season_stats","team_id"],["team_standings","team_id"]],matches:[["match_period_scores","match_id"],["team_match_stats","match_id"],["player_match_stats","match_id"]],seasons:[["team_seasons","season_id"],["matches","season_id"],["player_season_stats","season_id"],["player_split_stats","season_id"],["team_standings","season_id"],["player_rankings","season_id"]]};
     for(const [child,column] of dependencies[table]||[]){const exists=await first(env.DB,"SELECT 1 AS found FROM "+child+" WHERE "+column+"=? LIMIT 1",[id]);if(exists)return withCors(json({error:"该记录仍有关联数据（"+child+"），为避免删除后无法完整恢复，请先处理关联记录。"},409),req,env)}
     const trashKey=composite?JSON.stringify(Object.fromEntries(composite.map(k=>[k,row[k]]))):String(row.id);
