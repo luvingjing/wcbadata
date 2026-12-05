@@ -62,6 +62,38 @@ $("discoverSeasons").onclick=async()=>{const button=$("discoverSeasons");button.
 const loadCollectLogs=async()=>{const rows=[];for(let offset=0;;offset+=1000){const d=await api("/api/admin/wcba/logs?limit=1000&offset="+offset);const page=d.data||[];rows.push(...page);if(page.length<1000)break}const root=$("collectLogHistory");root.className="log-list";root.innerHTML=rows.length?rows.slice(-30).reverse().map(x=>'<div class="log-row"><div><b>#'+esc(x.id)+" · "+esc(x.label)+"</b><small>"+esc(x.outcome)+" · "+esc(x.endpoint_key)+" · "+esc(x.created_at)+"</small></div><time>"+esc(x.http_status||"—")+"</time></div>").join(""):'<div class="empty-block">暂无已保存的 WCBA 采集日志。</div>';return rows};
 const loadMonitorHistory=async()=>{const d=await api("/api/admin/wcba/monitor/history");const root=$("monitorHistory"),rows=d.data||[];root.className=rows.length?"log-list":"empty-block";root.innerHTML=rows.length?rows.map(x=>{const c=x.changes||{};const flags=[c.seasonMode==="active"?"赛季进行中":c.seasonMode==="quiet"?"休赛期低频监测":c.seasonMode==="unknown"?"赛季状态待确认":"",c.playerIdsChanged?"球员名单变化":"",c.phaseChanged?"赛段变化":"",c.scheduleChanged?"赛程相关数据变化":"",c.skipped?"本轮跳过官方请求":""].filter(Boolean).join("、")||"未发现结构性变化";return '<article class="log-row"><div><b>监测 #'+esc(x.id)+' · '+esc(x.season_name)+' · '+esc(x.status)+'</b><small>'+esc(x.started_at)+' · 发现任务 #'+esc(x.discovered_run_id||"—")+' · '+esc(flags)+' · 创建采集任务 '+esc(x.tasks_created||0)+' 个'+(x.error_message?" · "+esc(x.error_message):"")+'</small></div><time>'+esc(x.finished_at||"进行中")+'</time></article>'}).join(""):'暂无监测记录。';return rows};
 $("refreshMonitorHistory").onclick=()=>loadMonitorHistory().catch(e=>msg("authStatus","读取监测记录失败："+e.message,"error"));
+ const collectionTaskTypeNames={season_discovery:"赛季发现",season_full:"完整赛季采集",player_profiles:"球员资料",player_statistics:"球员统计",team_profiles:"球队资料",season_phase:"赛季与赛段",schedules:"赛程",matches:"比赛数据",team_statistics:"球队统计"};
+ const collectionTaskStatusNames={queued:"排队中",running:"运行中",paused:"已暂停",completed:"已完成",partial:"部分完成",failed:"失败"};
+ const loadCollectionTasks=async()=>{
+  const d=await api("/api/admin/tasks"),root=$("collectionTaskList");
+  const selected=$("collectSeasonSelect").value||"2286";
+  const selectedName=$("collectSeasonSelect").selectedOptions[0]?.textContent||"";
+  const all=d.runs||[];
+  const rows=all.filter(x=>{
+   if(String(x.official_season_id||"")===String(selected))return true;
+   if(!x.official_season_id&&selectedName&&String(x.season_name||"").includes(selectedName.split("（")[0]))return true;
+   return false;
+  });
+  root.className=rows.length?"log-list":"empty-block";
+  root.innerHTML=rows.length?rows.map(x=>{
+   const message=String(x.message||"");
+   const monitorMatch=message.match(/监测记录\s*#(\d+)/);
+   const sourceMatch=message.match(/来源发现任务\s*#(\d+)/);
+   const monitorId=monitorMatch?.[1]||"";
+   const sourceId=sourceMatch?.[1]||"";
+   const monitor=monitorId?"监测 #"+monitorId:sourceId?"来源发现任务 #"+sourceId:"";
+   const total=Number(x.progress_total??x.total_players??0);
+   const done=Number(x.progress_done??x.next_offset??0);
+   const progress=total>0?Math.min(done,total)+"/"+total:"—";
+   const counts="进度 "+progress+" · 请求 "+Number(x.request_count||0)+" · 成功 "+Number(x.success_count||0)+" · 失败 "+Number(x.error_count||0)+" · 快照 "+Number(x.snapshot_count||0);
+   const detail=[x.season_name||selectedName,monitor,counts,x.last_error?("错误："+x.last_error):""].filter(Boolean).join(" · ");
+   return '<article class="log-row"><div><b>任务 #'+esc(x.id)+' · '+esc(collectionTaskTypeNames[x.task_type]||x.task_type||"采集/同步")+' · '+esc(collectionTaskStatusNames[x.status]||x.status||"未知")+'</b><small>'+esc(detail)+'</small><small>'+esc(message)+'</small></div><time>'+esc(x.started_at||"")+'</time></article>';
+  }).join(""):'<div class="empty-block">所选赛季在最近 100 条任务记录中没有匹配的采集任务。</div>';
+  return rows;
+ };
+ $("refreshCollectionTasks").onclick=()=>loadCollectionTasks().catch(e=>msg("authStatus","读取采集任务失败："+e.message,"error"));
+ $("collectSeasonSelect").addEventListener("change",()=>loadCollectionTasks().catch(e=>msg("authStatus","读取采集任务失败："+e.message,"error")));
+
 const formatCollectLogs=rows=>["WCBA 采集诊断日志","导出时间："+new Date().toISOString(),"记录数："+rows.length,"说明：已过滤认证凭据；detail_json 保留接口结果和错误上下文。","",...rows.map(x=>{let detail={};try{detail=JSON.parse(x.detail_json||"{}")}catch(e){detail={parseError:"detail_json 解析失败",raw:x.detail_json||""}}return JSON.stringify({id:x.id,run_id:x.run_id,season_id:x.season_id,stage:x.stage,task_type:x.task_type,endpoint_key:x.endpoint_key,label:x.label,player_external_id:x.player_external_id,request_id:x.request_id,request_url:x.request_url,request_method:x.request_method,request_params:x.request_params,http_status:x.http_status,api_status:x.api_status,response_bytes:x.response_bytes,response_sha256:x.response_sha256,error_type:x.error_type,error_message:x.error_message,stack_trace:x.stack_trace,duration_ms:x.duration_ms,attempt_no:x.attempt_no,snapshot_id:x.snapshot_id,snapshot_endpoint:x.snapshot_endpoint,snapshot_parse_status:x.snapshot_parse_status,snapshot_parse_message:x.snapshot_parse_message,snapshot_response_sha256:x.snapshot_response_sha256,snapshot_response_bytes:x.snapshot_response_bytes,outcome:x.outcome,created_at:x.created_at,detail},null,2)})].join("\n");
 $("copyCollectLog").onclick=async()=>{const button=$("copyCollectLog");button.disabled=true;let area=null;try{const rows=await loadCollectLogs();const exportText=formatCollectLogs(rows);if(!exportText.trim())throw new Error("当前没有可复制的采集日志");let copied=false;try{if(navigator.clipboard?.writeText) {await navigator.clipboard.writeText(exportText);copied=true}}catch(e){console.warn("Clipboard API 不可用，尝试兼容复制",e)}if(!copied){area=document.createElement("textarea");area.value=exportText;area.setAttribute("aria-label","完整采集日志，请全选复制");area.setAttribute("spellcheck","false");area.style.cssText="position:fixed;z-index:999999;inset:8% 3%;width:94%;height:84vh;box-sizing:border-box;padding:14px;background:#fff;color:#111;border:2px solid #555;border-radius:8px;opacity:1;font:12px/1.45 monospace;white-space:pre;overflow:auto";document.body.appendChild(area);area.focus();area.select();area.setSelectionRange(0,area.value.length);try{copied=document.execCommand("copy")}catch(e){console.warn("execCommand 复制失败",e)}if(copied){area.remove();area=null}else{msg("authStatus","浏览器阻止了自动复制。完整日志已展开在页面文本框中：点击文本框，选择“全选”→“复制”。复制完成后可刷新页面关闭文本框。","error");return}}msg("authStatus","已复制 "+rows.length+" 条完整结构化采集日志，可直接粘贴分析。","ok")}catch(e){msg("authStatus","读取或复制日志失败："+(e.message||String(e)),"error")}finally{button.disabled=false}};
 $("refreshCollectLogs").onclick=()=>loadCollectLogs().catch(e=>msg("authStatus","读取采集日志失败："+e.message,"error"));
