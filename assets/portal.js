@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id),esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const api=async path=>{const r=await fetch(path,{headers:{Accept:"application/json"}});if(!r.ok)throw new Error("API "+r.status);return r.json()};
 let seasonId="";
-const path=location.pathname.split("/").pop();
+const route=location.pathname.split("/").filter(Boolean).pop()||"index.html";const path=route.includes(".")?route:route+".html";
 function teamLink(id,name){return '<a class="text-link" href="/team.html?id='+encodeURIComponent(id)+'">'+esc(name||"球队")+'</a>'}
 function playerLink(id,name){return '<a class="text-link" href="/player.html?id='+encodeURIComponent(id)+'">'+esc(name||"球员")+'</a>'}
 function teamLabel(name,logo){const src=logo?"/"+encodeURI(logo):"";return '<span class="team-label">'+(src?'<img src="'+esc(src)+'" alt="" onerror="this.remove()">':"")+esc(name||"待定")+"</span>"}
