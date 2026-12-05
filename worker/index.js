@@ -272,6 +272,11 @@ export default {async fetch(req,env){
      return withCors(json({ok:true,discovered:found.size,inserted,seasons:rows.data}),req,env)
     }catch(e){return withCors(json({error:"官方赛季列表发现失败",message:str(e?.message||e,800)},502),req,env)}
    }
+   if(u.pathname==="/api/admin/wcba/season-progress"&&req.method==="GET"){
+    const seasons=await all(env.DB,"SELECT id,name,official_season_id,is_current FROM seasons WHERE competition_id='56' AND CAST(substr(name,1,4) AS INTEGER)>=2014 ORDER BY CAST(substr(name,1,4) AS INTEGER) DESC,id DESC");
+    const tasks=await all(env.DB,"SELECT run_id,season_id,official_season_id,season_name,task_type,status,started_at,finished_at,phase_id,next_offset,total_players,progress_done,progress_total,request_count,success_count,error_count,snapshot_count,last_error FROM wcba_collection_tasks WHERE task_type IN ('season_discovery','season_full','player_profiles','player_statistics','team_profiles','season_phase','schedules','matches','team_statistics') ORDER BY run_id DESC LIMIT 3000");
+    return withCors(json({seasons:seasons.data,tasks:tasks.data}),req,env)
+   }
    if(u.pathname==="/api/admin/tasks"&&req.method==="GET"){
     let runs;try{runs=await all(env.DB,"SELECT r.id,r.source_name,r.season_id,COALESCE(t.status,r.status) AS status,r.records_read,r.records_written,r.message,r.started_at,r.finished_at,t.official_season_id,t.season_name,t.phase_id,t.next_offset,t.total_players,t.last_error,t.task_type,t.progress_done,t.progress_total,t.request_count,t.success_count,t.error_count,t.snapshot_count FROM sync_runs r LEFT JOIN wcba_collection_tasks t ON t.run_id=r.id ORDER BY r.id DESC LIMIT 100")}catch(e){if(!/no such column/i.test(String(e?.message||e)))throw e;runs=await all(env.DB,"SELECT r.id,r.source_name,r.season_id,COALESCE(t.status,r.status) AS status,r.records_read,r.records_written,r.message,r.started_at,r.finished_at,t.official_season_id,t.season_name,t.phase_id,t.next_offset,t.total_players,t.last_error FROM sync_runs r LEFT JOIN wcba_collection_tasks t ON t.run_id=r.id ORDER BY r.id DESC LIMIT 100")}
     const jobs=await all(env.DB,"SELECT id,job_type,season_id,status,processed,errors,message,started_at,finished_at FROM import_jobs ORDER BY id DESC LIMIT 100");
