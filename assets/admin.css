@@ -172,3 +172,4 @@ body[data-admin-page="national-team"] #national-team-tools{display:block}
 .season-sync-log.is-running{color:var(--text)}
 .season-sync-log.is-success{color:var(--accent)}
 .season-sync-log.is-error{color:#f19b9b}
+.independent-task-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:12px 0}.independent-task-column{display:grid;grid-template-columns:1fr;align-content:start;gap:10px;min-width:0}.independent-task-column button{width:100%;min-height:42px;white-space:normal}@media(max-width:640px){.independent-task-columns{grid-template-columns:1fr}}
