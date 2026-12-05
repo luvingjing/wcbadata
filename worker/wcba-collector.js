@@ -202,7 +202,23 @@ export async function upsertWcbaTeamStandings(db, payload, round, seasonId = SEA
 // this endpoint returns phase/group-labelled rows and does not require a round.
 // Keep each official phase + group as a separate internal phase_id so A/B groups
 // cannot overwrite or visually merge with one another.
-export async function upsertWcbaHomeTeamStandings(db, payload, seasonId = SEASON_ID) {
+export function normalizeWcbaStandingsPhase(row) {
+  const rawPhaseName = String(row?.phaseName ?? "").trim();
+  const rawGroupName = String(row?.groupName ?? "").trim();
+  const combinedName = rawPhaseName || rawGroupName;
+  const groupMatch = [rawGroupName, rawPhaseName]
+    .map(value => value.match(/(?:^|[^A-Z])([AB])\\s*组/i))
+    .find(Boolean);
+  const phaseName = combinedName.replace(/\\s*[AB]\\s*组\\s*$/i, "").trim();
+  return {
+    phaseName: phaseName || combinedName,
+    groupName: groupMatch ? groupMatch[1].toUpperCase() + "组" : "",
+    rawPhaseName: rawPhaseName || null,
+    rawGroupName: rawGroupName || null
+  };
+}
+
+async function upsertWcbaHomeTeamStandings(db, payload, seasonId = SEASON_ID) {
   if (payload?.status !== 0) throw new Error("team_rank_home 业务状态不是 0");
   if (!Array.isArray(payload?.data?.ranks)) throw new Error("team_rank_home 缺少 data.ranks 数组");
   const season = await db.prepare(
@@ -215,12 +231,13 @@ export async function upsertWcbaHomeTeamStandings(db, payload, seasonId = SEASON
   for (const row of payload.data.ranks) {
     if (row?.teamId === undefined || row?.teamId === null || !String(row.teamName || "").trim()) continue;
     const officialPhaseId = String(row.phaseId ?? "").trim();
-    const phaseName = String(row.phaseName ?? "").trim();
-    const groupName = String(row.groupName ?? "").trim();
-    if (!officialPhaseId || !phaseName || !groupName) {
-      throw new Error("team_rank_home 排名记录缺少 phaseId、赛段名称或分组名称；停止写入以避免分组混淆");
+    const normalized = normalizeWcbaStandingsPhase(row);
+    if (!officialPhaseId || !normalized.phaseName) {
+      throw new Error("team_rank_home 排名记录缺少 phaseId 或比赛阶段名称；停止写入以避免分类错误");
     }
-    const phaseKey = "phase:" + officialPhaseId + ":stage:" + encodeURIComponent(phaseName) + ":group:" + encodeURIComponent(groupName);
+    const phaseKey = "phase:" + officialPhaseId +
+      ":stage:" + encodeURIComponent(normalized.phaseName) +
+      ":group:" + encodeURIComponent(normalized.groupName || "all");
     const officialTeamId = String(row.teamId);
     const rowKey = phaseKey + ":" + officialTeamId;
     if (seen.has(rowKey)) continue;
@@ -240,8 +257,11 @@ export async function upsertWcbaHomeTeamStandings(db, payload, seasonId = SEASON
     const stats = {
       win_pct: Number.isFinite(officialPct) ? String(officialPct) + "%" : null,
       official_phase_id: officialPhaseId,
-      phase_name: row.phaseName ?? null,
-      group_name: row.groupName ?? null,
+      phase_name: normalized.phaseName,
+      group_name: normalized.groupName || null,
+      official_phase_name: normalized.rawPhaseName,
+      official_group_id: row.groupId ?? null,
+      official_group_name: normalized.rawGroupName,
       points: row.points ?? null,
       pts: row.pts ?? null,
       lose_pts: row.losePts ?? null,
