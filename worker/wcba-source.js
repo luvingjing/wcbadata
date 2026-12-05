@@ -10,6 +10,7 @@ export const WCBA_ENDPOINTS = Object.freeze({
   match_phase_menus: { path: "/cbamatch/games/phasemenus", params: ["seasonId"], needsCompetition: false },
   schedule_menus: { path: "/cbamatch/games/matchmenusschedule", params: ["competitionId","seasonId","phaseId"], needsCompetition: true },
   schedules: { path: "/cbamatch/games/matchschedules", params: ["competitionId","seasonId","phaseId","roundId","teamId"], needsCompetition: true },
+  team_items: { path: "/cbamatch/team/teamitems", params: ["seasonId"], needsCompetition: false },
   team_rank_wcba: { path: "/cbamatch/rank/teamrankfirstwcba", params: ["competitionId","seasonId","round"], needsCompetition: true },
   team_rank_extra: { path: "/cbamatch/rank/teamoutrank", params: ["seasonId"], needsCompetition: false },
   team_rank_home: { path: "/cbamatch/home/matchoutrank", params: ["competitionId","seasonId"], needsCompetition: true },
