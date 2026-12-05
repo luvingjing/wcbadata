@@ -188,7 +188,7 @@ export async function runWcbaDomainTask(db, task, requestId) {
     let current = phases[phaseIndex] || null;
 
     // Backward compatibility: resume an older single-phase cursor without discarding its saved rounds.
-    if (!phases.length && (Array.isArray(cursor.rounds) || String(task.phase_id || "").trim())) {
+    if (!phases.length && Array.isArray(cursor.rounds)) {
       phases = [{ phase_id:String(task.phase_id || cursor.phase_id || ""), phase_name:"旧任务赛段", rounds:Array.isArray(cursor.rounds) ? cursor.rounds.map(x => typeof x === "object" ? x : ({ round_id:String(x), round_name:"" })) : [], round_index:Number(cursor.round_index || 0) }];
       current = phases[0];
     }
