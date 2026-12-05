@@ -187,10 +187,14 @@ export async function runWcbaDomainTask(db, task, requestId) {
     let completedRounds = Math.max(0, Number(cursor.completed_rounds ?? task.next_offset ?? 0));
     let current = phases[phaseIndex] || null;
 
-    // Backward compatibility: resume an older single-phase cursor without discarding its saved rounds.
+    // Backward compatibility: resume an older single-phase cursor only when its phase ID is explicit.
+    // A legacy cursor without phaseId is ambiguous; rediscover official phases instead of issuing an unscoped request.
     if (!phases.length && Array.isArray(cursor.rounds)) {
-      phases = [{ phase_id:String(task.phase_id || cursor.phase_id || ""), phase_name:"旧任务赛段", rounds:Array.isArray(cursor.rounds) ? cursor.rounds.map(x => typeof x === "object" ? x : ({ round_id:String(x), round_name:"" })) : [], round_index:Number(cursor.round_index || 0) }];
-      current = phases[0];
+      const legacyPhaseId = String(task.phase_id || cursor.phase_id || "").trim();
+      if (legacyPhaseId) {
+        phases = [{ phase_id:legacyPhaseId, phase_name:"旧任务赛段", rounds:Array.isArray(cursor.rounds) ? cursor.rounds.map(x => typeof x === "object" ? x : ({ round_id:String(x), round_name:"" })) : [], round_index:Number(cursor.round_index || 0) }];
+        current = phases[0];
+      }
     }
     if (!phases.length) {
       const phaseResult = await runCapture("match_phase_menus", "phase_menus", pageFor("phase", seasonId), {});
@@ -206,6 +210,9 @@ export async function runWcbaDomainTask(db, task, requestId) {
       current = phases[0];
     }
 
+    if (phases.some(item => !String(item?.phase_id || "").trim())) {
+      throw new Error("赛程游标中存在缺少 phase_id 的赛段；已停止请求，避免采集到错误赛段");
+    }
     if (phaseIndex >= phases.length) {
       return { done:true, nextOffset:completedRounds, total:completedRounds, cursor:{ phases, phase_index:phaseIndex, completed_rounds:completedRounds }, requestCount, successCount, errorCount, snapshotCount };
     }
