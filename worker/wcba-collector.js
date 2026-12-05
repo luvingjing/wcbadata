@@ -496,7 +496,7 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
   const ids = [...new Set(playerIds.map(x => String(x)).filter(Boolean))];
   const batch = ids.slice(offset, offset + batchSize);
   const results = [];
-  let snapshotsSaved = 0, reused = 0, errors = 0, recordsDetected = 0, profilesCompleted = 0, profilesUpserted = 0, statisticsCompleted = 0, statsRowsWritten = 0, requestsPaused = false;
+  let snapshotsSaved = 0, reused = 0, errors = 0, recordsDetected = 0, profilesCompleted = 0, profilesUpserted = 0, statisticsCompleted = 0, statsRowsWritten = 0, requestsPaused = false, requestsCancelled = false;
 
   for (const playerId of batch) {
     // 按正式入库记录逐项跳过：已存在的球员档案不再重复请求/写入，
@@ -541,8 +541,10 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
       }
     }
     for (const req of requests) {
-      if (requestsPaused) break;
+      if (requestsPaused || requestsCancelled) break;
       try {
+        const currentTask = await db.prepare("SELECT status FROM wcba_collection_tasks WHERE run_id=?").bind(Number(runId)).first();
+        if (currentTask?.status === "cancelled") { requestsCancelled = true; break; }
         const requestJson = JSON.stringify(req.params);
         const pathLike = req.key === "player_header" ? "%/cbamatch/player/playerheader%" : "%/cbamatch/player/playerstatistics%";
         const prior = await db.prepare("SELECT id,parse_status,raw_json FROM raw_api_snapshots WHERE endpoint LIKE ? AND request_params=? ORDER BY id DESC LIMIT 1")
@@ -602,13 +604,13 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
         results.push({label:req.label,key:req.key,ok:false,error:String(e?.message||e).slice(0,300),errorType:String(e?.name||"Error"),errorMessage:String(e?.message||e).slice(0,500),stackTrace:String(e?.stack||"").slice(0,1800)});
       }
     }
-    if (requestsPaused) break;
+    if (requestsPaused || requestsCancelled) break;
   }
   if (!verifiedPhaseId && collectionMode !== "player_profiles") results.push({label:"player_statistics",key:"player_statistics",ok:false,skipped:true,error:"未识别到官方 phaseId；球员统计任务暂缓"});
   const nextOffset = requestsPaused ? offset : offset + batch.length;
   const done = !requestsPaused && nextOffset >= ids.length;
   const priorRun = await db.prepare("SELECT status FROM sync_runs WHERE id=?").bind(Number(runId)).first();
-  const finalStatus = requestsPaused ? "partial" : done ? (errors > 0 || priorRun?.status === "partial" ? "partial" : "completed") : "running";
+  const finalStatus = priorRun?.status === "cancelled" || requestsCancelled ? "cancelled" : requestsPaused ? "partial" : done ? (errors > 0 || priorRun?.status === "partial" ? "partial" : "completed") : "running";
   await db.prepare("UPDATE sync_runs SET records_read=COALESCE(records_read,0)+?,records_written=COALESCE(records_written,0)+?,message=?,status=?,finished_at=CASE WHEN ?=1 THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?")
     .bind(recordsDetected,snapshotsSaved,JSON.stringify({playerBatch:{offset,nextOffset,total:ids.length,errors}}).slice(0,4000),finalStatus,done?1:0,Number(runId)).run();
   const logSeason = await db.prepare("SELECT id FROM seasons WHERE competition_id='56' AND official_season_id=?").bind(seasonId).first();
