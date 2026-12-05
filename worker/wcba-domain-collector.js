@@ -62,6 +62,12 @@ async function capture(db, task, requestId, key, label, page, params) {
   const startedAt = Date.now();
   let result = null;
   try {
+    const currentTask = await db.prepare("SELECT status FROM wcba_collection_tasks WHERE run_id=?").bind(task.run_id).first();
+    if (currentTask?.status === "cancelled") {
+      const stopped = new Error("任务已结束；已停止后续接口请求");
+      stopped.code = "WCBA_CANCELLED";
+      throw stopped;
+    }
     result = await probeWcbaEndpoint({ key, params, sourcePage:page, db });
     const raw = result.jsonValid ? JSON.stringify(result.data) : JSON.stringify({ nonJsonResponse:result.rawBody.slice(0,100000) });
     if (raw.length > 900000) throw new Error("响应超过 D1 单条安全存储限制，未保存");
@@ -173,6 +179,7 @@ export async function runWcbaDomainTask(db, task, requestId) {
       return result;
     } catch (error) {
       if (error?.code === "WCBA_PAUSED") requestsPaused = true;
+      if (error?.code === "WCBA_CANCELLED") throw error;
       if (!error?.wcbaCounted) {
         errorCount++;
         errorMessages.push(String(error?.message || error));
