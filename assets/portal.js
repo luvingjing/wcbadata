@@ -16,8 +16,8 @@ const keyPhase=parts[2]==="stage"?decodeURIComponent(parts[3]||""):"";
 const keyGroup=parts[4]==="group"?decodeURIComponent(parts.slice(5).join(":")):"";
 const rawPhase=String(st.official_phase_name||st.phase_name||source.phaseName||keyPhase||"").trim();
 const rawGroup=String(st.official_group_name||st.group_name||source.groupName||keyGroup||"").trim();
-const groupMatch=[rawGroup,rawPhase].map(v=>v.match(/(?:^|[^A-Z])([AB])\\s*组/i)).find(Boolean);
-const phaseName=rawPhase.replace(/\\s*[AB]\\s*组\\s*$/i,"").trim()||rawGroup.replace(/\\s*[AB]\\s*组\\s*$/i,"").trim();
+const groupMatch=[rawGroup,rawPhase].map(v=>v.match(/(?:^|[^A-Z])([AB])\s*组/i)).find(Boolean);
+const phaseName=rawPhase.replace(/\s*[AB]\s*组\s*$/i,"").trim()||rawGroup.replace(/\s*[AB]\s*组\s*$/i,"").trim();
 const groupName=groupMatch?groupMatch[1].toUpperCase()+"组":"";
 return {st,phaseName,groupName,canonical:String(st.phase_name||"")===phaseName&&String(st.group_name||"")===groupName};
 }
