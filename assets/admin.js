@@ -65,7 +65,8 @@ $("refreshMonitorHistory").onclick=()=>loadMonitorHistory().catch(e=>msg("authSt
  const collectionTaskTypeNames={season_discovery:"赛季发现",season_full:"完整赛季采集",player_profiles:"球员资料",player_statistics:"球员统计",team_profiles:"球队资料",season_phase:"赛季与赛段",schedules:"赛程",matches:"比赛数据",team_statistics:"球队统计"};
  const collectionTaskStatusNames={queued:"排队中",running:"运行中",paused:"已暂停",completed:"已完成",partial:"部分完成",failed:"失败"};
  const loadCollectionTasks=async()=>{
-  const d=await api("/api/admin/tasks"),root=$("collectionTaskList");
+  const [d,monitorData]=await Promise.all([api("/api/admin/tasks"),api("/api/admin/wcba/monitor/history")]),root=$("collectionTaskList");
+  const monitorByDiscovery=new Map((monitorData.data||[]).filter(x=>x.discovered_run_id).map(x=>[String(x.discovered_run_id),x]));
   const selected=$("collectSeasonSelect").value||"2286";
   const selectedName=$("collectSeasonSelect").selectedOptions[0]?.textContent||"";
   const all=d.runs||[];
@@ -81,12 +82,14 @@ $("refreshMonitorHistory").onclick=()=>loadMonitorHistory().catch(e=>msg("authSt
    const sourceMatch=message.match(/来源发现任务\s*#(\d+)/);
    const monitorId=monitorMatch?.[1]||"";
    const sourceId=sourceMatch?.[1]||"";
-   const monitor=monitorId?"监测 #"+monitorId:sourceId?"来源发现任务 #"+sourceId:"";
+   const discoveryMonitor=monitorByDiscovery.get(String(x.id));
+   const monitor=monitorId?"监测 #"+monitorId:discoveryMonitor?"监测 #"+discoveryMonitor.id+" · 本次发现任务":"";
+   const sourceLabel=sourceId?"来源发现任务 #"+sourceId:"";
    const total=Number(x.progress_total??x.total_players??0);
    const done=Number(x.progress_done??x.next_offset??0);
    const progress=total>0?Math.min(done,total)+"/"+total:"—";
    const counts="进度 "+progress+" · 请求 "+Number(x.request_count||0)+" · 成功 "+Number(x.success_count||0)+" · 失败 "+Number(x.error_count||0)+" · 快照 "+Number(x.snapshot_count||0);
-   const detail=[x.season_name||selectedName,monitor,counts,x.last_error?("错误："+x.last_error):""].filter(Boolean).join(" · ");
+   const detail=[x.season_name||selectedName,monitor,sourceLabel,counts,x.last_error?("错误："+x.last_error):""].filter(Boolean).join(" · ");
    return '<article class="log-row"><div><b>任务 #'+esc(x.id)+' · '+esc(collectionTaskTypeNames[x.task_type]||x.task_type||"采集/同步")+' · '+esc(collectionTaskStatusNames[x.status]||x.status||"未知")+'</b><small>'+esc(detail)+'</small><small>'+esc(message)+'</small></div><time>'+esc(x.started_at||"")+'</time></article>';
   }).join(""):'<div class="empty-block">所选赛季在最近 100 条任务记录中没有匹配的采集任务。</div>';
   return rows;
