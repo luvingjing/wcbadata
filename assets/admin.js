@@ -212,15 +212,17 @@ $("loadQuality").onclick=async()=>{try{const d=await api("/api/admin/quality");d
 
 const independentTaskDefinitions=[
  ["player_profiles","startPlayerProfiles","球员资料"],
- ["player_statistics","startPlayerStatistics","球员统计"],
  ["team_profiles","startTeamProfiles","球队资料"],
  ["season_phase","startSeasonPhase","赛季与赛段"],
  ["schedules","startSchedules","赛程"],
- ["matches","startMatches","比赛数据"],
- ["team_statistics","startTeamStatistics","球队统计"]
+ ["team_statistics","startTeamStatistics","球队统计"],
+ ["player_statistics","startPlayerStatistics","球员统计"],
+ ["matches","startMatches","比赛数据"]
 ];
-const independentTaskControls=$("independentTaskControls");independentTaskControls.className="button-row";
-independentTaskControls.innerHTML=independentTaskDefinitions.map(([type,id,label])=>'<button id="'+id+'" class="secondary" type="button">启动'+label+'采集</button>').join("");
+const independentTaskControls=$("independentTaskControls");
+independentTaskControls.className="independent-task-columns";
+const renderTaskButton=([type,id,label])=>'<button id="'+id+'" class="secondary" type="button">启动'+label+'采集</button>';
+independentTaskControls.innerHTML='<div class="independent-task-column" aria-label="基础资料与赛程采集">'+independentTaskDefinitions.slice(0,4).map(renderTaskButton).join("")+'</div><div class="independent-task-column" aria-label="统计与比赛数据采集">'+independentTaskDefinitions.slice(4).map(renderTaskButton).join("")+'</div>';
 
 async function startIndependentTask(taskType){
  if(!authenticated)return msg("authStatus","请先登录管理员账户。","error");
