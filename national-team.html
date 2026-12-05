@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <meta name="description" content="中国女子篮球国家队历史档案，规划收录国家队球员、国际赛事、比赛记录与影像资料。">
+  <title>中国女篮国家队 · SheroHoops</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <style>
+    .nt-hero{padding:48px 0 28px}.nt-hero h1{font-size:clamp(32px,5vw,48px);margin:0;letter-spacing:-.04em}.nt-hero p{max-width:720px;color:var(--muted);margin:12px 0 0;line-height:1.8}
+    .nt-kicker{color:var(--accent);font-size:10px;font-weight:700;letter-spacing:.18em;margin:0 0 10px}
+    .nt-status{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:30px;padding:6px 11px;color:var(--muted);font-size:11px;margin-top:18px}
+    .nt-status i{width:7px;height:7px;border-radius:50%;background:#e2b75e;display:inline-block}
+    .nt-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin:18px 0}
+    .nt-card{display:block;padding:20px;background:var(--panel);border:1px solid var(--line);border-radius:12px;color:var(--text);text-decoration:none;min-height:145px}
+    .nt-card .num{color:var(--accent);font-size:11px;letter-spacing:.12em}.nt-card h3{font-size:17px;margin:13px 0 7px}.nt-card p{font-size:12px;line-height:1.7;color:var(--muted);margin:0}.nt-card .tag{display:inline-block;margin-top:13px;border:1px solid var(--line);border-radius:20px;padding:4px 8px;color:var(--muted);font-size:10px}
+    .nt-section{padding:20px 22px}.nt-section h2{font-size:18px;margin:0 0 12px}.nt-section p{color:var(--muted);font-size:13px;line-height:1.85;margin:0}
+    .nt-roadmap{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}.nt-roadmap div{padding:13px;border:1px solid var(--line);border-radius:9px}.nt-roadmap strong{display:block;font-size:13px}.nt-roadmap small{display:block;color:var(--muted);font-size:11px;margin-top:5px;line-height:1.6}
+    .nt-video{display:flex;align-items:center;justify-content:space-between;gap:16px}.nt-video a{color:var(--blue);font-size:12px;text-decoration:none;white-space:nowrap}
+    @media(max-width:700px){.nt-grid{grid-template-columns:1fr 1fr}.nt-card{padding:15px;min-height:138px}.nt-roadmap{grid-template-columns:1fr}.nt-video{align-items:flex-start;flex-direction:column}}
+    @media(max-width:460px){.nt-grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/" aria-label="WCBA 数据门户首页"><span class="brand-mark">W</span><span>WCBA<span class="muted">DATA</span></span></a>
+  <button class="nav-toggle" id="navToggle" aria-label="打开导航" aria-expanded="false">☰</button>
+  <nav id="mainNav">
+    <a href="/">首页</a><a href="/schedule.html">赛程赛果</a><a href="/standings.html">球队排行榜</a><a href="/rankings.html">球员排行榜</a><a href="/teams.html">球队</a><a href="/players.html">球员</a><a class="active" href="/national-team.html">中国女篮</a><a href="/data.html">数据中心</a>
+  </nav>
+  <div class="header-tools">
+    <label class="global-search"><span>⌕</span><input id="globalSearch" type="search" placeholder="搜索球队或球员" aria-label="搜索球队或球员"></label>
+    <a class="admin-link" href="/admin.html">管理</a>
+  </div>
+</header>
+<main>
+  <section class="nt-hero">
+    <p class="nt-kicker">CHINA WOMEN'S NATIONAL BASKETBALL TEAM</p>
+    <h1>中国女篮 <span style="color:var(--accent)">国家队档案</span></h1>
+    <p>记录中国女篮在奥运会、世界杯、亚洲杯、亚运会及各级青年国际赛事中的参赛历史。未来将球员档案、比赛数据、赛事成绩与 SheroHoops 影像资料关联起来。</p>
+    <span class="nt-status"><i></i> 国家队数据板块已建立 · 历史数据正在规划整理</span>
+  </section>
+
+  <section class="nt-grid" aria-label="国际赛事分类">
+    <a class="nt-card" href="#olympics"><span class="num">01 / OLYMPICS</span><h3>奥运会</h3><p>历届奥运会女篮参赛阵容、比赛记录与球员表现。</p><span class="tag">历史档案待整理</span></a>
+    <a class="nt-card" href="#world-cup"><span class="num">02 / WORLD CUP</span><h3>女篮世界杯 / 世锦赛</h3><p>世界杯及前身世锦赛的历届赛事和中国队比赛。</p><span class="tag">历史档案待整理</span></a>
+    <a class="nt-card" href="#asia"><span class="num">03 / ASIA</span><h3>亚洲杯与亚运会</h3><p>亚洲区域主要赛事、历届成绩和逐场比赛资料。</p><span class="tag">历史档案待整理</span></a>
+    <a class="nt-card" href="#qualifiers"><span class="num">04 / QUALIFIERS</span><h3>国际资格赛</h3><p>奥运会、世界杯等国际大赛资格赛记录。</p><span class="tag">历史档案待整理</span></a>
+    <a class="nt-card" href="#youth"><span class="num">05 / YOUTH</span><h3>青年国家队</h3><p>U19、U18、U17 等年龄组国家队国际赛事。</p><span class="tag">历史档案待整理</span></a>
+    <a class="nt-card" href="#archive"><span class="num">06 / ARCHIVE</span><h3>国家队球员档案</h3><p>国家队名单、球员履历、国际比赛出场及个人数据。</p><span class="tag">结构规划中</span></a>
+  </section>
+
+  <section class="panel nt-section" id="archive">
+    <p class="nt-kicker">DATA STRUCTURE</p>
+    <h2>国家队数据档案将收录什么</h2>
+    <div class="nt-roadmap">
+      <div><strong>历届赛事与参赛名单</strong><small>赛事届次、举办年份、最终名次、教练组和中国队报名名单。</small></div>
+      <div><strong>逐场比赛记录</strong><small>比赛日期、对手、比分、阶段、比赛结果及可获得的技术统计。</small></div>
+      <div><strong>国家队球员履历</strong><small>同一球员的俱乐部与国家队经历关联，保留不同数据来源的原始身份编号。</small></div>
+      <div><strong>来源与数据质量</strong><small>区分 FIBA、赛事组织方及其他历史资料来源，记录来源、采集时间和缺失情况。</small></div>
+    </div>
+  </section>
+
+  <section class="panel nt-section" id="olympics"><h2>奥运会</h2><p>此分类用于整理中国女篮历届奥运会参赛资料。当前尚未接入国家队赛事数据库，不展示未经核实的统计数字。</p></section>
+  <section class="panel nt-section" id="world-cup"><h2>女篮世界杯 / 世锦赛</h2><p>此分类将按届次组织赛事、名单、比赛和球员数据。中国女篮 2022 年世界杯亚军之旅也将纳入完整赛事档案。</p></section>
+  <section class="panel nt-section" id="asia"><h2>亚洲杯与亚运会</h2><p>此分类将整理亚洲主要赛事的历史成绩、参赛名单和逐场比赛记录。</p></section>
+  <section class="panel nt-section" id="qualifiers"><h2>国际资格赛</h2><p>此分类将收录与奥运会、世界杯等赛事相关的资格赛记录，并与对应正赛建立关联。</p></section>
+  <section class="panel nt-section" id="youth"><h2>青年国家队</h2><p>此分类将按年龄组和赛事届次整理青年国家队档案，并与成年国家队及球员俱乐部履历建立关联。</p></section>
+
+  <section class="panel nt-section nt-video">
+    <div><p class="nt-kicker">SHEROHOOPS VIDEO ARCHIVE</p><h2>影像资料</h2><p>计划将 SheroHoops 过去制作的女篮比赛集锦与对应赛事、比赛和球员档案关联，保留原始视频出处。</p></div>
+    <a href="https://www.youtube.com/@SheroHoops" target="_blank" rel="noopener noreferrer">访问 SheroHoops YouTube 频道 ↗</a>
+  </section>
+  <footer><span>SHEROHOOPS · 帼篮</span><span>国家队数据以可核实的赛事资料为准 · <a href="/data.html">数据来源说明</a></span></footer>
+</main>
+<script>
+const nav=document.getElementById("mainNav"),toggle=document.getElementById("navToggle");
+toggle.addEventListener("click",()=>{const open=nav.classList.toggle("open");toggle.setAttribute("aria-expanded",String(open))});
+document.getElementById("globalSearch").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.value.trim())location.href="/search.html?q="+encodeURIComponent(e.target.value.trim())});
+</script>
+</body>
+</html>
