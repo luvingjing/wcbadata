@@ -93,6 +93,8 @@ async function init() {
   try {
     const result = await api("/api/seasons");
     const seasons = result?.data || [];
+    const seasonStartYear = item => Number(String(item.name || "").replace("赛季", "").slice(0, 4)) || 0;
+    seasons.sort((a, b) => seasonStartYear(b) - seasonStartYear(a) || Number(b.id) - Number(a.id));
     $("seasonSelect").innerHTML = '<option value="">选择赛季</option>' + seasons.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join("");
     const active = seasons.find(s => s.is_current) || seasons[0];
     if (!active) {
