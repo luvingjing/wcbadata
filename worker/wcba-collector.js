@@ -357,7 +357,7 @@ export async function persistWcbaMatchDetails(db, seasonId, phaseId, game, score
     Number.isFinite(awayScore) ? awayScore : null,
     detail.venue ?? detail.gymnasium ?? null
   ).run();
-  const match = await db.prepare("SELECT id FROM matches WHERE official_game_id=?").bind(officialMatchId).first();
+  const match = await db.prepare("SELECT id FROM matches WHERE official_game_id=?").bind(officialGameId).first();
   if (!match) throw new Error("比赛记录写入后无法读取：" + officialMatchId);
   const homePeriods = Array.isArray(home.periods) ? home.periods : [];
   const awayPeriods = Array.isArray(away.periods) ? away.periods : [];
