@@ -347,7 +347,7 @@ export async function persistWcbaMatchDetails(db, seasonId, phaseId, game, score
   const awayScore = awayScoreRaw === undefined || awayScoreRaw === null || awayScoreRaw === "" ? null : Number(awayScoreRaw);
   const matchDate = detail.gameDate ?? game._scheduleDate ?? game.gameDate ?? null;
   await db.prepare(
-    "INSERT INTO matches(official_match_id,official_game_id,season_id,phase_id,round_id,match_date,status,home_team_id,away_team_id,home_score,away_score,venue) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(official_match_id) DO UPDATE SET official_game_id=excluded.official_game_id,season_id=excluded.season_id,phase_id=excluded.phase_id,round_id=excluded.round_id,match_date=COALESCE(excluded.match_date,matches.match_date),status=excluded.status,home_team_id=COALESCE(excluded.home_team_id,matches.home_team_id),away_team_id=COALESCE(excluded.away_team_id,matches.away_team_id),home_score=excluded.home_score,away_score=excluded.away_score,updated_at=CURRENT_TIMESTAMP"
+    "INSERT INTO matches(official_match_id,official_game_id,season_id,phase_id,round_id,match_date,status,home_team_id,away_team_id,home_score,away_score,venue) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(official_game_id) DO UPDATE SET official_match_id=excluded.official_match_id,season_id=excluded.season_id,phase_id=excluded.phase_id,round_id=excluded.round_id,match_date=COALESCE(excluded.match_date,matches.match_date),status=excluded.status,home_team_id=COALESCE(excluded.home_team_id,matches.home_team_id),away_team_id=COALESCE(excluded.away_team_id,matches.away_team_id),home_score=excluded.home_score,away_score=excluded.away_score,updated_at=CURRENT_TIMESTAMP"
   ).bind(
     officialMatchId,officialGameId,seasonId,String(phaseId || ""),String(game.roundId ?? ""),
     matchDate ? String(matchDate) : null,
@@ -357,7 +357,7 @@ export async function persistWcbaMatchDetails(db, seasonId, phaseId, game, score
     Number.isFinite(awayScore) ? awayScore : null,
     detail.venue ?? detail.gymnasium ?? null
   ).run();
-  const match = await db.prepare("SELECT id FROM matches WHERE official_match_id=?").bind(officialMatchId).first();
+  const match = await db.prepare("SELECT id FROM matches WHERE official_game_id=?").bind(officialMatchId).first();
   if (!match) throw new Error("比赛记录写入后无法读取：" + officialMatchId);
   const homePeriods = Array.isArray(home.periods) ? home.periods : [];
   const awayPeriods = Array.isArray(away.periods) ? away.periods : [];
