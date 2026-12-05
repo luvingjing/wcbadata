@@ -198,6 +198,77 @@ export async function upsertWcbaTeamStandings(db, payload, round, seasonId = SEA
   return { rows: rowsWritten, roundKey };
 }
 
+// Persist the official home-page standings response. Unlike team_rank_wcba,
+// this endpoint returns phase/group-labelled rows and does not require a round.
+// Keep each official phase + group as a separate internal phase_id so A/B groups
+// cannot overwrite or visually merge with one another.
+export async function upsertWcbaHomeTeamStandings(db, payload, seasonId = SEASON_ID) {
+  if (payload?.status !== 0) throw new Error("team_rank_home 业务状态不是 0");
+  if (!Array.isArray(payload?.data?.ranks)) throw new Error("team_rank_home 缺少 data.ranks 数组");
+  const season = await db.prepare(
+    "SELECT id FROM seasons WHERE competition_id='56' AND official_season_id=?"
+  ).bind(String(seasonId)).first();
+  if (!season) throw new Error("WCBA 赛季尚未初始化，无法写入球队排名");
+
+  let rowsWritten = 0;
+  const seen = new Set();
+  for (const row of payload.data.ranks) {
+    if (row?.teamId === undefined || row?.teamId === null || !String(row.teamName || "").trim()) continue;
+    const officialPhaseId = String(row.phaseId ?? "").trim();
+    const phaseLabel = String(row.groupName ?? row.phaseName ?? "").trim();
+    if (!officialPhaseId || !phaseLabel) {
+      throw new Error("team_rank_home 排名记录缺少 phaseId 或分组名称；停止写入以避免分组混淆");
+    }
+    const phaseKey = "phase:" + officialPhaseId + ":group:" + phaseLabel;
+    const officialTeamId = String(row.teamId);
+    const rowKey = phaseKey + ":" + officialTeamId;
+    if (seen.has(rowKey)) continue;
+    seen.add(rowKey);
+
+    await db.prepare(
+      "INSERT INTO teams(official_team_id,name,logo_key) VALUES(?,?,NULL) ON CONFLICT(official_team_id) DO UPDATE SET name=excluded.name"
+    ).bind(officialTeamId, String(row.teamName).trim()).run();
+    const team = await db.prepare("SELECT id FROM teams WHERE official_team_id=?").bind(officialTeamId).first();
+    if (!team) throw new Error("球队写入后无法读取：" + officialTeamId);
+    await db.prepare(
+      "INSERT OR IGNORE INTO team_seasons(season_id,team_id) VALUES(?,?)"
+    ).bind(season.id, team.id).run();
+
+    const rank = Number(row.rank), wins = Number(row.wins), losses = Number(row.loses);
+    const officialPct = Number(row.winsPct);
+    const stats = {
+      win_pct: Number.isFinite(officialPct) ? String(officialPct) + "%" : null,
+      official_phase_id: officialPhaseId,
+      phase_name: row.phaseName ?? null,
+      group_name: row.groupName ?? null,
+      points: row.points ?? null,
+      pts: row.pts ?? null,
+      lose_pts: row.losePts ?? null,
+      goal_difference: row.goalDifference ?? null,
+      game_behind: row.gameBehind ?? null,
+      last10_win: row.last10Win ?? null,
+      last10_loses: row.last10Loses ?? null,
+      home_win: row.homeWin ?? null,
+      home_loses: row.homeLoses ?? null,
+      away_win: row.awayWin ?? null,
+      away_loses: row.awayLoses ?? null,
+      source: row
+    };
+    await db.prepare(
+      "INSERT INTO team_standings(season_id,phase_id,team_id,rank,wins,losses,stats_json) VALUES(?,?,?,?,?,?,?) ON CONFLICT(season_id,phase_id,team_id) DO UPDATE SET rank=excluded.rank,wins=excluded.wins,losses=excluded.losses,stats_json=excluded.stats_json,updated_at=CURRENT_TIMESTAMP"
+    ).bind(
+      season.id, phaseKey, team.id,
+      Number.isFinite(rank) ? rank : null,
+      Number.isFinite(wins) ? wins : null,
+      Number.isFinite(losses) ? losses : null,
+      JSON.stringify(stats)
+    ).run();
+    rowsWritten++;
+  }
+  if (!rowsWritten) throw new Error("team_rank_home 没有可写入的球队排名记录");
+  return { rows:rowsWritten };
+}
+
 // Persist a fixture and its match-detail payloads into the relational tables.
 // The official match page reads matchinfoscores.data.home/away (teamScore,
 // periods), teamdata.data as [home, away], and scoreprocess.data as leadScore
