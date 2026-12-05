@@ -86,7 +86,9 @@ async function capture(db, task, requestId, key, label, page, params) {
     await writeLog(db, task, requestId, key, label, params, result, snapshotId, startedAt);
     return { ...result, snapshotId, responseSha256:digest };
   } catch (error) {
-    await writeLog(db, task, requestId, key, label, params, result, null, startedAt, error).catch(() => {});
+    if (error?.code !== "WCBA_CANCELLED") {
+      await writeLog(db, task, requestId, key, label, params, result, null, startedAt, error).catch(() => {});
+    }
     throw error;
   }
 }
@@ -179,7 +181,7 @@ export async function runWcbaDomainTask(db, task, requestId) {
       return result;
     } catch (error) {
       if (error?.code === "WCBA_PAUSED") requestsPaused = true;
-      if (error?.code === "WCBA_CANCELLED") throw error;
+      if (error?.code === "WCBA_CANCELLED") { requestCount--; throw error; }
       if (!error?.wcbaCounted) {
         errorCount++;
         errorMessages.push(String(error?.message || error));
