@@ -111,18 +111,22 @@ async function saveTeamProfiles(db, seasonDbId, payload) {
 }
 
 async function scheduleFixtures(db, seasonId) {
-  const rows = await db.prepare("SELECT raw_json FROM raw_api_snapshots WHERE endpoint LIKE ? AND endpoint LIKE ? ORDER BY id ASC")
+  const rows = await db.prepare("SELECT raw_json,request_params FROM raw_api_snapshots WHERE endpoint LIKE ? AND endpoint LIKE ? ORDER BY id ASC")
     .bind("%/matchschedules%", "%seasonId=" + String(seasonId) + "%").all();
   const seen = new Set();
   const games = [];
   for (const row of rows.results || []) {
-    let payload;
+    let payload, params = {};
     try { payload = JSON.parse(row.raw_json || "null"); } catch { continue; }
+    try { params = JSON.parse(row.request_params || "{}"); } catch {}
+    const phaseId = params.phaseId === undefined || params.phaseId === null ? "" : String(params.phaseId);
     for (const game of extractGames(payload?.data ?? payload)) {
       const id = String(game?.gameId ?? game?.matchId ?? game?.id ?? "");
-      if (!id || seen.has(id)) continue;
-      seen.add(id);
-      games.push(game);
+      if (!id) continue;
+      const key = phaseId + ":" + id;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      games.push({ ...game, _wcbaPhaseId:phaseId });
     }
   }
   return games;
@@ -160,35 +164,82 @@ export async function runWcbaDomainTask(db, task, requestId) {
 
   if (task.task_type === "season_phase") {
     const phase = await runCapture("match_phase_menus", "phase_menus", pageFor("phase", seasonId), {});
+    const phaseRows = findArray(phase.data, ["data","phases","phaseList","phaseMenus"]);
+    const phases = phaseRows.map(row => ({
+      phase_id:String(row?.phaseId ?? row?.id ?? "").trim(),
+      phase_name:String(row?.phaseName ?? row?.name ?? "").trim()
+    })).filter(row => row.phase_id);
     const latestSchedule = await runCapture("match_lastly_schedule", "latest_match_schedule", pageFor("schedules", seasonId), { competitionId:COMPETITION_ID });
     const latestPlayer = await runCapture("match_lastly", "player_latest_match", pageFor("player", seasonId), { competitionId:COMPETITION_ID });
     const latestRank = await runCapture("match_lastly", "latest_match", pageFor("team_rank_wcba", seasonId), { competitionId:COMPETITION_ID });
     const phaseId = findValue(latestPlayer.data, ["currentPhaseId","phaseId"]) ??
       findValue(latestSchedule.data, ["currentPhaseId","phaseId"]) ??
       findValue(latestRank.data, ["currentPhaseId","phaseId"]) ??
-      findValue(phase.data, ["phaseId","id"]) ?? task.phase_id ?? "";
+      phases[0]?.phase_id ?? task.phase_id ?? "";
     const round = findValue(latestSchedule.data, ["currentMatchRound"]) ?? findValue(latestRank.data, ["currentMatchRound"]) ?? null;
-    return { done:true, nextOffset:1, total:1, cursor:{ phase_id:String(phaseId || ""), current_round:round }, phaseId:String(phaseId || ""), currentRound:round, requestCount, successCount, errorCount, snapshotCount, requestsPaused };
+    if (!phases.length) throw new Error("官方 phasemenus 响应没有返回可识别的 phaseId 清单；未使用单个 currentPhaseId 代替全部赛段");
+    return { done:true, nextOffset:phases.length, total:phases.length, cursor:{ phase_id:String(phaseId || ""), current_round:round, phases, phase_count:phases.length }, phaseId:String(phaseId || ""), currentRound:round, phases, requestCount, successCount, errorCount, snapshotCount, requestsPaused };
   }
 
   if (task.task_type === "schedules") {
-    let rounds = Array.isArray(cursor.rounds) ? cursor.rounds : [];
-    let index = Number(cursor.round_index || 0);
-    if (!rounds.length) {
-      const menus = await runCapture("schedule_menus", "schedule_menus", pageFor("schedules", seasonId), {
-        competitionId:COMPETITION_ID, ...(task.phase_id ? { phaseId:task.phase_id } : {})
-      });
-      rounds = findArray(menus.data?.data ?? menus.data, ["rounds"]).map(x => x?.roundId).filter(x => x !== undefined && x !== null && String(x) !== "").map(String);
-      if (!rounds.length) throw new Error("官方赛程菜单没有返回可用 roundId；未猜测轮次");
+    let phases = Array.isArray(cursor.phases) ? cursor.phases : [];
+    let phaseIndex = Math.max(0, Number(cursor.phase_index || 0));
+    let completedRounds = Math.max(0, Number(cursor.completed_rounds ?? task.next_offset ?? 0));
+    let current = phases[phaseIndex] || null;
+
+    // Backward compatibility: resume an older single-phase cursor without discarding its saved rounds.
+    if (!phases.length && (Array.isArray(cursor.rounds) || String(task.phase_id || "").trim())) {
+      phases = [{ phase_id:String(task.phase_id || cursor.phase_id || ""), phase_name:"旧任务赛段", rounds:Array.isArray(cursor.rounds) ? cursor.rounds.map(x => typeof x === "object" ? x : ({ round_id:String(x), round_name:"" })) : [], round_index:Number(cursor.round_index || 0) }];
+      current = phases[0];
     }
-    if (index < rounds.length) {
-      const roundId = rounds[index];
-      await runCapture("schedules", "schedule_round_" + roundId, pageFor("schedules", seasonId), {
-        competitionId:COMPETITION_ID, ...(task.phase_id ? { phaseId:task.phase_id } : {}), roundId, teamId:""
-      });
-      index++;
+    if (!phases.length) {
+      const phaseResult = await runCapture("match_phase_menus", "phase_menus", pageFor("phase", seasonId), {});
+      const phaseRows = findArray(phaseResult.data, ["data","phases","phaseList","phaseMenus"]);
+      phases = phaseRows.map(row => ({
+        phase_id:String(row?.phaseId ?? row?.id ?? "").trim(),
+        phase_name:String(row?.phaseName ?? row?.name ?? "").trim(),
+        rounds:[],
+        round_index:0
+      })).filter(row => row.phase_id);
+      if (!phases.length) throw new Error("官方 phasemenus 没有返回可用 phaseId；赛程任务停止，未猜测赛段");
+      phaseIndex = 0;
+      current = phases[0];
     }
-    return { done:index >= rounds.length, nextOffset:index, total:rounds.length, cursor:{ rounds, round_index:index }, requestCount, successCount, errorCount, snapshotCount };
+
+    if (phaseIndex >= phases.length) {
+      return { done:true, nextOffset:completedRounds, total:completedRounds, cursor:{ phases, phase_index:phaseIndex, completed_rounds:completedRounds }, requestCount, successCount, errorCount, snapshotCount };
+    }
+    current = phases[phaseIndex];
+    if (!Array.isArray(current.rounds) || !current.rounds.length) {
+      const menus = await runCapture("schedule_menus", "schedule_menus_" + current.phase_id, pageFor("schedules", seasonId), {
+        competitionId:COMPETITION_ID, phaseId:current.phase_id
+      });
+      const roundRows = findArray(menus.data?.data ?? menus.data, ["rounds"]);
+      current.rounds = roundRows.map(row => ({
+        round_id:String(row?.roundId ?? "").trim(),
+        round_name:String(row?.roundName ?? row?.name ?? "").trim()
+      })).filter(row => row.round_id);
+      current.round_index = 0;
+      if (!current.rounds.length) throw new Error("官方赛段 " + current.phase_name + "（" + current.phase_id + "）没有返回可用 roundId；未猜测轮次");
+    }
+
+    const roundIndex = Math.max(0, Number(current.round_index || 0));
+    if (roundIndex < current.rounds.length) {
+      const round = current.rounds[roundIndex];
+      await runCapture("schedules", "schedule_" + current.phase_id + "_round_" + round.round_id, pageFor("schedules", seasonId), {
+        competitionId:COMPETITION_ID, phaseId:current.phase_id, roundId:round.round_id, teamId:""
+      });
+      current.round_index = roundIndex + 1;
+      completedRounds++;
+    }
+    if (current.round_index >= current.rounds.length) phaseIndex++;
+    const done = phaseIndex >= phases.length;
+    const totalRoundsKnown = phases.reduce((sum, item) => sum + (Array.isArray(item.rounds) ? item.rounds.length : 0), 0);
+    return {
+      done, nextOffset:completedRounds, total:Math.max(completedRounds, totalRoundsKnown),
+      cursor:{ phases, phase_index:phaseIndex, completed_rounds:completedRounds },
+      phaseId:current.phase_id, requestCount, successCount, errorCount, snapshotCount
+    };
   }
 
   if (task.task_type === "matches") {
@@ -205,7 +256,8 @@ export async function runWcbaDomainTask(db, task, requestId) {
     let team = null, process = null;
     try { team = await runCapture("match_team_data", "match_team_data_" + gameId, detailPage, { gameId:String(gameId) }); } catch (e) { /* retain the score result and full failure log */ }
     try { process = await runCapture("match_score_process", "match_score_process_" + gameId, detailPage, { gameId:String(gameId) }); } catch (e) { /* retain the score result and full failure log */ }
-    const persisted = await persistWcbaMatchDetails(db, seasonDbId, task.phase_id, game, scores.data, team?.data ?? null, process?.data ?? null);
+    const matchPhaseId = String(game._wcbaPhaseId || task.phase_id || "");
+    const persisted = await persistWcbaMatchDetails(db, seasonDbId, matchPhaseId, game, scores.data, team?.data ?? null, process?.data ?? null);
     const nextOffset = errorCount ? index : index + 1;
     return { done:nextOffset >= games.length, nextOffset, total:games.length, cursor:{ match_count:games.length }, persisted, requestCount, successCount, errorCount, errorMessage:errorMessages.join("; "), snapshotCount, requestsPaused };
   }
