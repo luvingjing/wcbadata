@@ -81,8 +81,41 @@ const renderDiscoverySeasonOptions=()=>{
  $("collectSeason").disabled=!available.length;$("discoverySeasonHint").textContent=available.length?(history?"历史模式：可重新发现任何已登记赛季。":"普通模式：仅显示尚未成功发现的赛季。"):"当前没有待发现赛季；如需补查历史赛季，请勾选“显示历史赛季”。";
 };
 $("rediscoverHistory").addEventListener("change",renderDiscoverySeasonOptions);
-$("discoverSeasons").onclick=async()=>{const button=$("discoverSeasons");button.disabled=true;try{const d=await api("/api/admin/wcba/seasons/discover",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});await loadCollectSeasons();msg("authStatus","已同步官方赛季列表："+d.discovered+" 个；新增登记 "+d.inserted+" 个。","ok")}catch(e){msg("authStatus","同步官方赛季失败："+e.message,"error")}finally{button.disabled=false}};
-$("discoverSeasons").onclick=async()=>{const button=$("discoverSeasons");button.disabled=true;try{const d=await api("/api/admin/wcba/seasons/discover",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});await loadCollectSeasons();msg("authStatus","已从官方页面发现 "+d.discovered+" 个赛季，新增登记 "+d.inserted+" 个。","ok")}catch(e){msg("authStatus","同步官方赛季失败："+e.message,"error")}finally{button.disabled=false}};
+const seasonSyncLog=$("seasonSyncLog"),copySeasonSyncLog=$("copySeasonSyncLog");
+let seasonSyncLogText="";
+const showSeasonSyncLog=(value,kind="")=>{
+ seasonSyncLogText=String(value||"");
+ seasonSyncLog.textContent=seasonSyncLogText;
+ seasonSyncLog.className="season-sync-log "+kind;
+ $("seasonSyncLogPanel").hidden=!seasonSyncLogText;
+};
+$("discoverSeasons").onclick=async()=>{
+ const button=$("discoverSeasons");button.disabled=true;
+ showSeasonSyncLog("正在连接 WCBA 官方赛季接口并同步列表…","is-running");
+ try{
+  const d=await api("/api/admin/wcba/seasons/discover",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+  await loadCollectSeasons();
+  showSeasonSyncLog(["同步官方赛季列表完成", "发现赛季："+(d.discovered??"未知")+" 个", "新增登记："+(d.inserted??"未知")+" 个", "完成时间："+new Date().toLocaleString(), "接口返回："+JSON.stringify(d,null,2)].join("\n"),"is-success");
+ }catch(e){
+  showSeasonSyncLog(["同步官方赛季列表失败", "错误："+(e.message||String(e)), "接口："+(e.endpoint||"/api/admin/wcba/seasons/discover"), "阶段："+(e.stage||"未知"), "HTTP 状态："+(e.httpStatus||"未知"), "响应正文："+(e.responseBody||"无")].join("\n"),"is-error");
+ }finally{button.disabled=false}
+};
+copySeasonSyncLog.onclick=async()=>{
+ if(!seasonSyncLogText)return;
+ const button=copySeasonSyncLog;button.disabled=true;
+ try{
+  let copied=false;
+  try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(seasonSyncLogText);copied=true}}catch(e){}
+  if(!copied){
+   const area=document.createElement("textarea");area.value=seasonSyncLogText;area.setAttribute("readonly","");
+   area.style.cssText="position:fixed;left:-9999px;top:0";
+   document.body.appendChild(area);area.select();
+   try{copied=document.execCommand("copy")}catch(e){}
+   area.remove();
+  }
+  button.textContent=copied?"已复制":"复制失败";
+ }finally{button.disabled=false;setTimeout(()=>{button.textContent="复制同步日志"},1800)}
+};
 const loadCollectLogs=async()=>{const rows=[];for(let offset=0;;offset+=1000){const d=await api("/api/admin/wcba/logs?limit=1000&offset="+offset);const page=d.data||[];rows.push(...page);if(page.length<1000)break}const root=$("collectLogHistory");root.className="log-list";root.innerHTML=rows.length?rows.slice(-30).reverse().map(x=>'<div class="log-row"><div><b>#'+esc(x.id)+" · "+esc(x.label)+"</b><small>"+esc(x.outcome)+" · "+esc(x.endpoint_key)+" · "+esc(x.created_at)+"</small></div><time>"+esc(x.http_status||"—")+"</time></div>").join(""):'<div class="empty-block">暂无已保存的 WCBA 采集日志。</div>';return rows};
 const loadMonitorHistory=async()=>{const d=await api("/api/admin/wcba/monitor/history");const root=$("monitorHistory"),rows=d.data||[];root.className=rows.length?"log-list":"empty-block";root.innerHTML=rows.length?rows.map(x=>{const c=x.changes||{};const flags=[c.seasonMode==="active"?"赛季进行中":c.seasonMode==="quiet"?"休赛期低频监测":c.seasonMode==="unknown"?"赛季状态待确认":"",c.playerIdsChanged?"球员名单变化":"",c.phaseChanged?"赛段变化":"",c.scheduleChanged?"赛程相关数据变化":"",c.skipped?"本轮跳过官方请求":""].filter(Boolean).join("、")||"未发现结构性变化";return '<article class="log-row"><div><b>监测 #'+esc(x.id)+' · '+esc(x.season_name)+' · '+esc(x.status)+'</b><small>'+esc(x.started_at)+' · 发现任务 #'+esc(x.discovered_run_id||"—")+' · '+esc(flags)+' · 创建采集任务 '+esc(x.tasks_created||0)+' 个'+(x.error_message?" · "+esc(x.error_message):"")+'</small></div><time>'+esc(x.finished_at||"进行中")+'</time></article>'}).join(""):'暂无监测记录。';return rows};
 $("refreshMonitorHistory").onclick=()=>loadMonitorHistory().catch(e=>msg("authStatus","读取监测记录失败："+e.message,"error"));
