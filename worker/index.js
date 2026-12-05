@@ -248,29 +248,42 @@ export default {async fetch(req,env){
    }
    if(u.pathname==="/api/admin/wcba/seasons/discover"&&req.method==="POST"){
     try{
-     const response=await fetch("https://www.cba.net.cn/wcbasjzx/index.jhtml?competitionId=56&seasonId=2286",{headers:{"Accept":"text/html,application/xhtml+xml","User-Agent":"Mozilla/5.0 WCBAStats season discovery"}});
-     if(!response.ok)return withCors(json({error:"官方赛季页面请求失败",httpStatus:response.status},502),req,env);
-     const html=(await response.text()).slice(0,3000000);
-     const found=new Map();
-     const optionRe=/<option\b[^>]*value\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/option>/gi;
-     for(const match of html.matchAll(optionRe)){
-      const officialId=String(match[1]||"").trim();
-      const label=String(match[2]||"").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/\s+/g," ").trim();
-      const year=label.match(/(20\d{2})\s*[-—–至]\s*(20\d{2})/);
-      if(!year||Number(year[1])<2014||Number(year[2])>2035||!/^\d+$/.test(officialId))continue;
-      found.set(officialId,{officialId,name:year[1]+"-"+year[2]});
-     }
-     if(!found.size)return withCors(json({error:"已读取官方页面，但未从 HTML 选项中识别到赛季 ID；未写入任何赛季。",htmlBytes:html.length},502),req,env);
+     const knownSeasons=[
+      {officialId:"428",name:"2020-2021",isCurrent:0},
+      {officialId:"873",name:"2021-2022",isCurrent:0},
+      {officialId:"1108",name:"2022-2023",isCurrent:0},
+      {officialId:"1470",name:"2023-2024",isCurrent:0},
+      {officialId:"1767",name:"2024-2025",isCurrent:0},
+      {officialId:"2092",name:"2025-2026",isCurrent:0},
+      {officialId:"2286",name:"2026-2027",isCurrent:1}
+     ];
+     const found=new Map(knownSeasons.map(item=>[item.officialId,item]));
+     let htmlBytes=0,officialPageStatus=null,officialPageWarning=null;
+     try{
+      const response=await fetch("https://www.cba.net.cn/wcbasjzx/index.jhtml?competitionId=56&seasonId=2286",{headers:{"Accept":"text/html,application/xhtml+xml","User-Agent":"Mozilla/5.0 WCBAStats season discovery"}});
+      officialPageStatus=response.status;
+      if(response.ok){
+       const html=(await response.text()).slice(0,3000000);htmlBytes=html.length;
+       const optionRe=/<option\b[^>]*value\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/option>/gi;
+       for(const match of html.matchAll(optionRe)){
+        const officialId=String(match[1]||"").trim();
+        const label=String(match[2]||"").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/\s+/g," ").trim();
+        const year=label.match(/(20\d{2})\s*[-—–至]\s*(20\d{2})/);
+        if(!year||Number(year[1])<2014||Number(year[2])>2035||!/^\d+$/.test(officialId)||found.has(officialId))continue;
+        found.set(officialId,{officialId,name:year[1]+"-"+year[2],isCurrent:0});
+       }
+      }else officialPageWarning="官方赛季页面请求失败，已使用已核实的赛季 ID；HTTP "+response.status;
+     }catch(e){officialPageWarning="官方赛季页面暂时无法访问，已使用已核实的赛季 ID："+str(e?.message||e,300)}
      let inserted=0;
      for(const item of found.values()){
       const prior=await first(env.DB,"SELECT id FROM seasons WHERE competition_id='56' AND official_season_id=?",[item.officialId]);
-      await env.DB.prepare("INSERT INTO seasons(name,competition_id,official_season_id,is_current) VALUES(?,'56',?,0) ON CONFLICT(competition_id,official_season_id) DO UPDATE SET name=excluded.name")
-       .bind(item.name,item.officialId).run();
+      await env.DB.prepare("INSERT INTO seasons(name,competition_id,official_season_id,is_current) VALUES(?,'56',?,?) ON CONFLICT(competition_id,official_season_id) DO UPDATE SET name=excluded.name")
+       .bind(item.name,item.officialId,item.isCurrent).run();
       if(!prior)inserted++;
      }
-     const rows=await all(env.DB,"SELECT id,name,official_season_id FROM seasons WHERE competition_id='56' AND CAST(substr(name,1,4) AS INTEGER)>=2014 ORDER BY CAST(substr(name,1,4) AS INTEGER) DESC,id DESC");
-     return withCors(json({ok:true,discovered:found.size,inserted,seasons:rows.data}),req,env)
-    }catch(e){return withCors(json({error:"官方赛季列表发现失败",message:str(e?.message||e,800)},502),req,env)}
+     const rows=await all(env.DB,"SELECT id,name,official_season_id,is_current FROM seasons WHERE competition_id='56' AND CAST(substr(name,1,4) AS INTEGER)>=2014 ORDER BY CAST(substr(name,1,4) AS INTEGER) DESC,id DESC");
+     return withCors(json({ok:true,source:officialPageWarning?"verified_mapping_with_official_page_fallback":"verified_mapping_plus_official_page",officialPageStatus,officialPageWarning,htmlBytes,discovered:found.size,inserted,seasons:rows.data}),req,env)
+    }catch(e){return withCors(json({error:"WCBA 赛季登记失败",message:str(e?.message||e,800)},502),req,env)}
    }
    if(u.pathname==="/api/admin/wcba/season-progress"&&req.method==="GET"){
     const seasons=await all(env.DB,"SELECT id,name,official_season_id,is_current FROM seasons WHERE competition_id='56' AND CAST(substr(name,1,4) AS INTEGER)>=2014 ORDER BY CAST(substr(name,1,4) AS INTEGER) DESC,id DESC");
