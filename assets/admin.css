@@ -49,3 +49,7 @@ body[data-admin-page="manage"] [data-admin-section]:not([data-admin-section="man
 @media(max-width:680px){.admin-overview-grid{grid-template-columns:1fr}.admin-main{padding-left:12px;padding-right:12px}.admin-module-nav a{flex:1 1 calc(50% - 10px);justify-content:center}}
 
 body[data-admin-page="national-team"] [data-admin-section]:not([data-admin-section="national-team"]){display:none}
+
+
+/* 国家队采集独立视图 */
+body[data-admin-page="national-team"] #national-team-tools{display:block}
