@@ -113,7 +113,7 @@ async function saveTeamProfiles(db, seasonDbId, payload) {
 async function scheduleFixtures(db, seasonId) {
   const rows = await db.prepare("SELECT raw_json,request_params FROM raw_api_snapshots WHERE endpoint LIKE ? AND endpoint LIKE ? ORDER BY id ASC")
     .bind("%/matchschedules%", "%seasonId=" + String(seasonId) + "%").all();
-  const seen = new Set();
+  const seen = new Map();
   const games = [];
   for (const row of rows.results || []) {
     let payload, params = {};
@@ -123,10 +123,29 @@ async function scheduleFixtures(db, seasonId) {
     for (const game of extractGames(payload?.data ?? payload)) {
       const id = String(game?.gameId ?? game?.matchId ?? game?.id ?? "");
       if (!id) continue;
-      const key = phaseId + ":" + id;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      games.push({ ...game, _wcbaPhaseId:phaseId });
+      const candidate = { ...game, _wcbaPhaseId:phaseId };
+      const priorIndex = seen.get(id);
+      if (priorIndex === undefined) {
+        seen.set(id, games.length);
+        games.push(candidate);
+        continue;
+      }
+      const prior = games[priorIndex];
+      // When the same official game appears in an older unscoped snapshot and a
+      // newer phase-scoped snapshot, retain the scoped record and its phase ID.
+      if (!prior._wcbaPhaseId && phaseId) {
+        games[priorIndex] = candidate;
+        continue;
+      }
+      if (prior._wcbaPhaseId && !phaseId) continue;
+      if (prior._wcbaPhaseId === phaseId) continue;
+      // Preserve genuinely phase-scoped records separately if an official game ID
+      // is ever reused across distinct phases; never collapse two explicit phases.
+      const scopedKey = phaseId + ":" + id;
+      if (phaseId && !seen.has(scopedKey)) {
+        seen.set(scopedKey, games.length);
+        games.push(candidate);
+      }
     }
   }
   return games;
@@ -172,10 +191,16 @@ export async function runWcbaDomainTask(db, task, requestId) {
     const latestSchedule = await runCapture("match_lastly_schedule", "latest_match_schedule", pageFor("schedules", seasonId), { competitionId:COMPETITION_ID });
     const latestPlayer = await runCapture("match_lastly", "player_latest_match", pageFor("player", seasonId), { competitionId:COMPETITION_ID });
     const latestRank = await runCapture("match_lastly", "latest_match", pageFor("team_rank_wcba", seasonId), { competitionId:COMPETITION_ID });
-    const phaseId = findValue(latestPlayer.data, ["currentPhaseId","phaseId"]) ??
-      findValue(latestSchedule.data, ["currentPhaseId","phaseId"]) ??
-      findValue(latestRank.data, ["currentPhaseId","phaseId"]) ??
-      phases[0]?.phase_id ?? task.phase_id ?? "";
+    const validPhaseIds = new Set(phases.map(item => String(item.phase_id)));
+    const phaseCandidates = [
+      findValue(latestPlayer.data, ["currentPhaseId","phaseId"]),
+      findValue(latestSchedule.data, ["currentPhaseId","phaseId"]),
+      findValue(latestRank.data, ["currentPhaseId","phaseId"])
+    ].filter(value => value !== undefined && value !== null && String(value).trim() !== "").map(String);
+    // Official "phaseId" fields on latest-match endpoints can describe a phase type
+    // (for example 1 = regular season), not one of the concrete phase-menu IDs.
+    // Accept a current phase only when it exists in the official phase menu.
+    const phaseId = phaseCandidates.find(value => validPhaseIds.has(value)) ?? phases[0]?.phase_id ?? "";
     const round = findValue(latestSchedule.data, ["currentMatchRound"]) ?? findValue(latestRank.data, ["currentMatchRound"]) ?? null;
     if (!phases.length) throw new Error("官方 phasemenus 响应没有返回可识别的 phaseId 清单；未使用单个 currentPhaseId 代替全部赛段");
     return { done:true, nextOffset:phases.length, total:phases.length, cursor:{ phase_id:String(phaseId || ""), current_round:round, phases, phase_count:phases.length }, phaseId:String(phaseId || ""), currentRound:round, phases, requestCount, successCount, errorCount, snapshotCount, requestsPaused };
@@ -184,13 +209,16 @@ export async function runWcbaDomainTask(db, task, requestId) {
   if (task.task_type === "schedules") {
     let phases = Array.isArray(cursor.phases) ? cursor.phases : [];
     let phaseIndex = Math.max(0, Number(cursor.phase_index || 0));
-    let completedRounds = Math.max(0, Number(cursor.completed_rounds ?? task.next_offset ?? 0));
+    // Do not carry next_offset forward from an ambiguous legacy flat-round cursor.
+    // Its rounds have no phase ownership, so rediscovery starts progress at zero.
+    const legacyPhaseId = String(task.phase_id || cursor.phase_id || "").trim();
+    const hasExplicitPhaseCursor = phases.length > 0 || (Array.isArray(cursor.rounds) && !!legacyPhaseId);
+    let completedRounds = Math.max(0, Number(cursor.completed_rounds ?? (hasExplicitPhaseCursor ? task.next_offset : 0)));
     let current = phases[phaseIndex] || null;
 
     // Backward compatibility: resume an older single-phase cursor only when its phase ID is explicit.
     // A legacy cursor without phaseId is ambiguous; rediscover official phases instead of issuing an unscoped request.
     if (!phases.length && Array.isArray(cursor.rounds)) {
-      const legacyPhaseId = String(task.phase_id || cursor.phase_id || "").trim();
       if (legacyPhaseId) {
         phases = [{ phase_id:legacyPhaseId, phase_name:"旧任务赛段", rounds:Array.isArray(cursor.rounds) ? cursor.rounds.map(x => typeof x === "object" ? x : ({ round_id:String(x), round_name:"" })) : [], round_index:Number(cursor.round_index || 0) }];
         current = phases[0];
