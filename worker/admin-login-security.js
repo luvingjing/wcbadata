@@ -88,6 +88,7 @@ export async function recordLoginRequest(db, ipHash, nowSeconds) {
   const values = [
     ...Array(5).fill(nowSeconds - 900),
     ...Array(5).fill(nowSeconds - 60),
+    ...Array(5).fill(nowSeconds - 900),
     nowSeconds + 7200,
     nowSeconds,
     nowSeconds,
