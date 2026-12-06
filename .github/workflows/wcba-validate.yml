@@ -52,3 +52,18 @@ jobs:
           assert {"admin_login_ip_state", "admin_login_events"} <= tables
           print("0019 admin login security migration SQL parsed and tables created")
           PY
+
+      - name: Validate player name alignment migration SQL
+        run: |
+          python3 - <<'PY'
+          import sqlite3
+          from pathlib import Path
+          db = sqlite3.connect(":memory:")
+          db.executescript("CREATE TABLE players (id INTEGER PRIMARY KEY);")
+          db.executescript(Path("migrations/0020_player_name_alignment.sql").read_text())
+          tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+          indexes = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+          assert "player_name_alignment" in tables
+          assert "idx_player_name_alignment_review" in indexes
+          print("0020 player name alignment migration SQL parsed and table/index created")
+          PY
