@@ -471,7 +471,7 @@ export default {async fetch(req,env){
    }
    if(u.pathname==="/api/admin/players/foreign-name-cleanup/save"&&req.method==="POST"){
     const b=await req.json().catch(()=>({})),id=Number(b.id),expected=str(b.expected_name_zh,120),zh=str(b.name_zh,120);
-    if(!Number.isSafeInteger(id)||id<=0||!expected||!zh||! /^[\\u3400-\\u9fff]+·[\\u3400-\\u9fff]+$/u.test(zh))return withCors(json({error:"请提供球员 ID、原中文名和由两个汉字部分组成的居中点译名"},400),req,env);
+    if(!Number.isSafeInteger(id)||id<=0||!expected||!zh||! /^[\u3400-\u9fff]+·[\u3400-\u9fff]+$/u.test(zh))return withCors(json({error:"请提供球员 ID、原中文名和由两个汉字部分组成的居中点译名"},400),req,env);
     const player=await first(env.DB,"SELECT p.id,p.name_zh,p.nationality,p.name_latin FROM players p JOIN player_external_ids e ON e.player_id=p.id AND e.source='wcba' WHERE p.id=? AND p.identity_status='active'",[id]);
     if(!player||player.name_zh!==expected)return withCors(json({error:"球员不存在，或中文名已被其他操作修改，请刷新名单"},409),req,env);
     if(/中国|china|chinese|香港|hong\s*kong|澳门|澳門|macao|macau|台湾|臺灣|taiwan|chinese taipei/i.test(player.nationality||""))return withCors(json({error:"中国籍（含港澳台）球员不适用外援姓名规则"},400),req,env);
