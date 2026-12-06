@@ -94,3 +94,24 @@
 .match-player-table tbody tr:hover,.match-compare tbody tr:hover{background:#ffffff06}
 .section-caption{margin:5px 0 0;color:var(--muted);font-size:11px}
 @media(max-width:560px){.match-scoreboard{padding:18px 12px}.match-teams{gap:8px;margin:18px auto}.match-team{gap:8px}.match-team strong{font-size:14px}.match-team b{font-size:34px}.match-meta{gap:7px 12px}}
+
+/* Player profile: compact analytics hierarchy */
+.player-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;padding:0 18px 18px}
+.player-kpi{min-width:0;padding:14px;border:1px solid var(--line);border-radius:10px;background:#0d1829}
+.player-kpi small{display:block;color:var(--muted);font-size:11px}
+.player-kpi strong{display:block;margin-top:5px;font-size:clamp(18px,2.2vw,25px);font-variant-numeric:tabular-nums}
+.season-stat-card{margin:0 18px 14px;border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#0d1829}
+.season-stat-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px;background:#ffffff04}
+.season-stat-head>div:first-child{display:grid;gap:3px}
+.season-stat-head strong{font-size:14px}
+.season-stat-head span{color:var(--muted);font-size:11px}
+.season-stat-tags{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.season-stat-tags i{font-style:normal;font-size:10px;color:var(--accent);border:1px solid var(--line);border-radius:20px;padding:4px 8px}
+.player-stat-table{min-width:0;width:100%}
+.player-stat-table tbody{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.player-stat-table tr{display:flex;justify-content:space-between;gap:12px;padding:9px 14px;border-top:1px solid var(--line)}
+.player-stat-table th,.player-stat-table td{padding:0;border:0;background:none;font-size:12px}
+.player-stat-table th{color:var(--muted)}
+.player-stat-table td{font-weight:700;font-variant-numeric:tabular-nums}
+@media(max-width:850px){.player-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.player-stat-table tbody{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.player-kpis{gap:7px;padding:0 12px 14px}.player-kpi{padding:10px}.season-stat-card{margin:0 12px 12px}.season-stat-head{align-items:flex-start;flex-direction:column}.season-stat-tags{justify-content:flex-start}.player-stat-table tbody{grid-template-columns:1fr}}
