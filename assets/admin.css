@@ -212,3 +212,8 @@ body[data-admin-page="national-team"] #national-team-tools{display:block}
     font-size:13px;
   }
 }
+
+ 
+/* 数据勘误入口页与球员资料勘误独立页 */
+body[data-admin-page="quality"] #player-corrections-entry{display:block}
+body[data-admin-page="player-corrections"] .admin-main>.admin-panel{display:block}
