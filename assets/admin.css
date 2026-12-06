@@ -220,3 +220,8 @@ body[data-admin-page="player-corrections"] .admin-main>.admin-panel{display:bloc
 
 /* 数据管理页面：明确显示球员管理子页面入口 */
 body[data-admin-page="manage"] .admin-main>#player-management-entry{display:block}
+
+/* 球员管理子页面：显示档案列表、编辑器和管理员授权卡片 */
+body[data-admin-page="player-management"] .admin-main>.admin-panel:has(#playerList),
+body[data-admin-page="player-management"] .admin-main>.admin-panel:has(#editor),
+body[data-admin-page="player-management"] .admin-main>.admin-panel:has(#setupFields){display:block}
