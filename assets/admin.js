@@ -33,7 +33,7 @@ const renderForeignNameReview=async()=>{
  root.querySelectorAll("[data-foreign-save]").forEach(btn=>btn.onclick=async()=>{
   const id=Number(btn.dataset.foreignSave),zh=document.getElementById("foreign-zh-"+id).value.trim();
   if(!zh)return alert("请先填写中文译名");
-  if(!/^[\\u3400-\\u9fff]+·[\\u3400-\\u9fff]+$/u.test(zh))return alert("中文译名必须包含两个部分，并使用一个 · 连接；只有一个部分的姓名不能通过审核。");
+  if(!/^[\u3400-\u9fff]+·[\u3400-\u9fff]+$/u.test(zh))return alert("中文译名必须包含两个部分，并使用一个 · 连接；只有一个部分的姓名不能通过审核。");
   if(!confirm("确认保存中文译名："+zh+"？"))return;
   try{const p=rows.find(x=>x.id===id);await api("/api/admin/players/foreign-name-review/save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,name_zh:zh})});msg("authStatus","外籍球员中文译名已保存。","ok");await renderForeignNameReview()}catch(e){alert(e.message)}
  });
