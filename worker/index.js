@@ -609,8 +609,8 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
      let surname="",suggested="",alignment="pending",spacing="ok",review="pending",note="";
      const isCompound=compound.some(x=>zh.startsWith(x));
      const suspectedMinority=Array.from(zh.replace(/[·・\s]/g,"")).length>3;
-     if(hkTw){alignment="not_applicable";spacing=/\s/.test(raw)?"ok":"missing";review=spacing==="ok"?"not_required":"pending";note=spacing==="ok"?"港澳台姓名保留官方采集拼音":"官方拼音缺少姓与名的空格，待核验；不自动推断官方拼写"}
-     else if(suspectedMinority){spacing=/\s/.test(raw)?"ok":"missing";note="中文姓名超过三个字，列为疑似少数民族球员，需人工核验；不自动套用汉族姓氏拼音规则"}
+     if(suspectedMinority){spacing=/\s/.test(raw)?"ok":"missing";note="中文姓名超过三个字，列为疑似少数民族球员，需人工核验；不自动套用汉族姓氏拼音规则"}
+     else if(hkTw){alignment="not_applicable";spacing=/\s/.test(raw)?"ok":"missing";review=spacing==="ok"?"not_required":"pending";note=spacing==="ok"?"港澳台姓名保留官方采集拼音":"官方拼音缺少姓与名的空格，待核验；不自动推断官方拼写"}
      else if(isCompound){surname=zh.slice(0,2);spacing=/\s/.test(raw)?"ok":"missing";note="复姓需要人工核验，暂不自动调整"}
      else{
       const surnameZh=Array.from(zh)[0]||"";
