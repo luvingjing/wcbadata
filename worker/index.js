@@ -619,7 +619,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
       else if(words.length>=2&&words[0].toLowerCase()===surname){
        suggested=title(surname)+" "+words.slice(1).map(title).join(" ");alignment="ok";spacing="ok";review="normal";note="姓氏拼音与首部分一致"
       }else if(words.length===2&&words[1].toLowerCase()===surname){
-       suggested=title(surname)+" "+title(words[0]);alignment="corrected";spacing="ok";review="auto_corrected";note="检测到姓氏位于拼音末尾，已自动调整为姓在前";autoFixed++
+       suggested=title(surname)+" "+title(words[0]);alignment="corrected";spacing="ok";review="auto_corrected";note="检测到姓氏位于拼音末尾，已自动调整为姓在前"
       }else if(words.length===1&&compact.toLowerCase().startsWith(surname)&&compact.length>surname.length){
        suggested=title(surname)+" "+title(compact.slice(surname.length));alignment="corrected";spacing="corrected";review="auto_corrected";note="根据明确的单字姓氏边界自动补充分隔并调整顺序";autoFixed++
       }else if(words.length===1&&compact.toLowerCase().endsWith(surname)&&compact.length>surname.length){
@@ -632,6 +632,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
      await env.DB.prepare("INSERT INTO player_name_alignment(player_id,original_name,suggested_name,surname_pinyin,alignment_status,spacing_status,review_status,review_note,updated_at) VALUES(?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(player_id) DO UPDATE SET original_name=COALESCE(player_name_alignment.original_name,excluded.original_name),suggested_name=CASE WHEN player_name_alignment.manual_name IS NULL THEN excluded.suggested_name ELSE player_name_alignment.suggested_name END,surname_pinyin=excluded.surname_pinyin,alignment_status=CASE WHEN player_name_alignment.manual_name IS NULL THEN excluded.alignment_status ELSE player_name_alignment.alignment_status END,spacing_status=CASE WHEN player_name_alignment.manual_name IS NULL THEN excluded.spacing_status ELSE player_name_alignment.spacing_status END,review_status=CASE WHEN player_name_alignment.manual_name IS NULL THEN excluded.review_status ELSE 'manual' END,review_note=CASE WHEN player_name_alignment.manual_name IS NULL THEN excluded.review_note ELSE player_name_alignment.review_note END,updated_at=CURRENT_TIMESTAMP")
       .bind(p.id,p.original_name||raw,suggested,surname||null,alignment,spacing,review,note).run();
      if(review==="auto_corrected"&&suggested!==raw){
+      if(p.name_latin!==suggested)autoFixed++;
       await env.DB.prepare("UPDATE players SET name_latin=?,name=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND NOT EXISTS(SELECT 1 FROM player_name_alignment x WHERE x.player_id=players.id AND x.manual_name IS NOT NULL)").bind(suggested,zh||suggested,p.id).run();
      }
      if(review==="pending")reviewQueued++;
