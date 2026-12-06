@@ -217,3 +217,6 @@ body[data-admin-page="national-team"] #national-team-tools{display:block}
 /* 数据勘误入口页与球员资料勘误独立页 */
 body[data-admin-page="quality"] #player-corrections-entry{display:block}
 body[data-admin-page="player-corrections"] .admin-main>.admin-panel{display:block}
+
+/* 数据管理页面：明确显示球员管理子页面入口 */
+body[data-admin-page="manage"] .admin-main>#player-management-entry{display:block}
