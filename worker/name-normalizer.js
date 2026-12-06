@@ -8,8 +8,8 @@ const titleLatinPart = value => {
   if (/^mc[a-z]/u.test(lower)) return "Mc" + lower[2].toUpperCase() + lower.slice(3);
   return lower.split(/([-'])/u).map((part,index) => part === "-" || part === "'" ? part : (index > 0 && lower[index-1] === "'" ? titleToken(part) : titleToken(part))).join("");
 };
-const normalizeForeignLatinName = value => value.split(/(\\s+)/u).map(part => {
-  if (/^\\s+$/u.test(part)) return part;
+const normalizeForeignLatinName = value => value.split(/(\s+)/u).map(part => {
+  if (/^\s+$/u.test(part)) return part;
   if (LOWERCASE_PARTICLES.has(part.toLowerCase())) return part.toLowerCase();
   return part.split(/(-)/u).map(piece => piece === "-" ? piece : titleLatinPart(piece)).join("");
 }).join("");
@@ -19,7 +19,7 @@ export function prepareForeignNameForTransliteration(value) {
   const original = String(value ?? "").normalize("NFKC").trim();
   if (!original) return { status: "review", reason: "姓名为空", original, givenName: "", familyName: "" };
   if (/[\d@#$%*_+=<>]/u.test(original)) return { status: "review", reason: "姓名含数字或异常字符", original, givenName: "", familyName: "" };
-  const tokens = original.split(/\\s+/u).filter(Boolean);
+  const tokens = original.split(/\s+/u).filter(Boolean);
   if (tokens.length < 2 || tokens.some(token => !/^[A-Za-zÀ-ÖØ-öø-ÿ'.-]+$/u.test(token))) {
     return { status: "review", reason: "无法可靠识别英文姓名结构", original, givenName: "", familyName: "" };
   }
