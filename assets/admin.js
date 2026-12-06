@@ -50,7 +50,7 @@ const renderForeignNameCleanup=async()=>{
  root.querySelectorAll("[data-cleanup-save]").forEach(btn=>btn.onclick=async()=>{
   const p=rows.find(x=>x.id===Number(btn.dataset.cleanupSave)),zh=$("cleanup-zh-"+p.id).value.trim();
   if(!zh)return alert("请填写整理后的中文姓名");
-  if(!/^[\\u3400-\\u9fff]+·[\\u3400-\\u9fff]+$/u.test(zh))return alert("中文姓名必须由两个部分组成，中间使用一个 ·，不能留有其他分隔符。");
+  if(!/^[\u3400-\u9fff]+·[\u3400-\u9fff]+$/u.test(zh))return alert("中文姓名必须由两个部分组成，中间使用一个 ·，不能留有其他分隔符。");
   if(!confirm("确认将“"+p.name_zh+"”修改为“"+zh+"”？"))return;
   btn.disabled=true;
   try{await api("/api/admin/players/foreign-name-cleanup/save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:p.id,expected_name_zh:p.name_zh,name_zh:zh})});msg("authStatus","外援中文姓名已规范化。","ok");await renderForeignNameCleanup()}catch(e){alert(e.message)}finally{btn.disabled=false}
