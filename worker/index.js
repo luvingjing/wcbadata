@@ -3,6 +3,10 @@ import { collectWcbaSeason, collectWcbaPlayerBatch, backfillWcbaPlayerProfiles }
 import { runWcbaDomainTask } from "./wcba-domain-collector.js";
 import { normalizeRomanizedName, normalizeForeignChineseName, prepareForeignNameForTransliteration, prepareForeignChineseNameCleanup } from "./name-normalizer.js";
 import { normalizePosition } from "./position-normalizer.js";
+import {
+  getCloudflareClientIp, hashClientIp, recordLoginRequest, getLoginCooldown,
+  recordLoginFailure, clearLoginFailures, recordLoginEvent
+} from "./admin-login-security.js";
 // WCBA Stats API and protected ingestion endpoint.
 const json=(data,status=200,headers={})=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...headers}});
 const cors=(req,env)=>{const h=new Headers({"access-control-allow-methods":"GET,HEAD,POST,OPTIONS","access-control-allow-headers":"Content-Type,Authorization","access-control-max-age":"86400","vary":"Origin"});const o=req.headers.get("Origin");const allowed=env.ALLOWED_ORIGIN||"";if(o&&(/^https:\/\/[a-z0-9-]+\.pages\.dev$/i.test(o)||o===allowed))h.set("access-control-allow-origin",o);return h};
@@ -135,27 +139,35 @@ export default {async fetch(req,env){
     return withCors(json({ok:true}),req,env)
    }
    if(u.pathname==="/api/auth/login"&&req.method==="POST"){
+    const ip=getCloudflareClientIp(req);
+    if(!ip)return withCors(json({error:"无法确认客户端 IP，登录请求已拒绝"},503),req,env);
+    const ipHash=await hashClientIp(ip,env),now=Math.floor(Date.now()/1000);
+    const rate=await recordLoginRequest(env.DB,ipHash,now);
+    if(rate.decision!=="allowed"){
+     const eventType=rate.decision==="banned"?"ip_banned":"ip_minute_limited";
+     await recordLoginEvent(env.DB,{ipHash,eventType,nowSeconds:now,detail:{retryAfter:rate.retryAfter}});
+     const message=rate.decision==="banned"?"当前 IP 已触发登录保护，暂时禁止登录。":"当前 IP 登录请求过于频繁，请稍后再试。";
+     return withCors(json({error:message},429,{"retry-after":String(rate.retryAfter)}),req,env);
+    }
+    const cooldown=await getLoginCooldown(env.DB,ipHash,now);
+    if(cooldown>0){
+     await recordLoginEvent(env.DB,{ipHash,eventType:"login_cooldown",nowSeconds:now,detail:{retryAfter:cooldown}});
+     return withCors(json({error:"登录失败冷却中，请稍后再试。"},429,{"retry-after":String(cooldown)}),req,env);
+    }
     const b=await req.json().catch(()=>({})),username=str(b.username,40),password=typeof b.password==="string"?b.password:"";
     const user=await first(env.DB,"SELECT * FROM admin_users WHERE username=? COLLATE NOCASE AND is_active=1",[username]);
-    if(user){
-     const lock=await first(env.DB,"SELECT locked_until,CASE WHEN locked_until>CURRENT_TIMESTAMP THEN 1 ELSE 0 END AS is_locked FROM admin_users WHERE id=?",[user.id]);
-     if(Number(lock?.is_locked)===1)return withCors(json({error:"连续输错密码已达到 3 次，账户已锁定。请两小时后再试。",lockedUntil:lock.locked_until},429),req,env);
-     if(lock?.locked_until){
-      await env.DB.prepare("UPDATE admin_users SET failed_login_attempts=0,locked_until=NULL WHERE id=? AND locked_until<=CURRENT_TIMESTAMP").bind(user.id).run();
-     }
-    }
     const candidate=user?await passwordHash(password,user.password_salt,user.password_iterations):await passwordHash(password,"00000000000000000000000000000000");
     if(!user||candidate!==user.password_hash){
-     if(user){
-      await env.DB.prepare("UPDATE admin_users SET failed_login_attempts=CASE WHEN locked_until IS NOT NULL AND locked_until<=CURRENT_TIMESTAMP THEN 1 ELSE failed_login_attempts+1 END,locked_until=CASE WHEN (CASE WHEN locked_until IS NOT NULL AND locked_until<=CURRENT_TIMESTAMP THEN 1 ELSE failed_login_attempts+1 END)>=3 THEN datetime('now','+2 hours') ELSE NULL END WHERE id=?").bind(user.id).run();
-      const state=await first(env.DB,"SELECT failed_login_attempts,locked_until,CASE WHEN locked_until>CURRENT_TIMESTAMP THEN 1 ELSE 0 END AS is_locked FROM admin_users WHERE id=?",[user.id]);
-      if(Number(state?.is_locked)===1)return withCors(json({error:"密码连续错误 3 次，账户已锁定两小时，请稍后再试。",lockedUntil:state.locked_until},429),req,env);
-     }
-     return withCors(json({error:"用户名或密码不正确"},401),req,env);
+     const state=await recordLoginFailure(env.DB,ipHash,now);
+     const retryAfter=Math.max(1,Number(state.cooldown_until)-now);
+     await recordLoginEvent(env.DB,{ipHash,eventType:"login_failed",username,nowSeconds:now,detail:{failureCount:Number(state.failed_attempts),retryAfter}});
+     return withCors(json({error:"用户名或密码不正确；请等待 "+retryAfter+" 秒后再试。"},401,{"retry-after":String(retryAfter)}),req,env);
     }
     const token=randomHex(32),expires=new Date(Date.now()+7*86400000).toISOString();
     await env.DB.prepare("INSERT INTO admin_sessions(admin_user_id,token_hash,expires_at) VALUES(?,?,?)").bind(user.id,await sha256(token),expires).run();
     await env.DB.prepare("UPDATE admin_users SET last_login_at=CURRENT_TIMESTAMP,failed_login_attempts=0,locked_until=NULL WHERE id=?").bind(user.id).run();
+    await clearLoginFailures(env.DB,ipHash,now);
+    await recordLoginEvent(env.DB,{ipHash,eventType:"login_success",username,nowSeconds:now});
     const response=withCors(json({ok:true,username:user.username}),req,env);response.headers.set("Set-Cookie",sessionCookie(token,604800));return response
    }
    if(u.pathname==="/api/auth/logout"&&req.method==="POST"){

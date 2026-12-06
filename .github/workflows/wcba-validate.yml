@@ -3,6 +3,8 @@ name: Validate WCBA application
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -19,10 +21,13 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --input-type=module --check < worker/index.js
+          node --input-type=module --check < worker/admin-login-security.js
           node --input-type=module --check < worker/wcba-collector.js
           node --input-type=module --check < worker/wcba-domain-collector.js
           node --check assets/admin.js
           node --check assets/portal.js
+      - name: Test administrator login security policy
+        run: npm test
       - name: Validate monitoring migration SQL
         run: |
           python3 - <<'PY'
@@ -34,4 +39,16 @@ jobs:
           tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           assert {"wcba_monitor_runs", "wcba_monitor_events"} <= tables
           print("0016 migration SQL parsed and tables created")
+          PY
+
+      - name: Validate administrator login security migration SQL
+        run: |
+          python3 - <<'PY'
+          import sqlite3
+          from pathlib import Path
+          db = sqlite3.connect(":memory:")
+          db.executescript(Path("migrations/0019_admin_login_ip_security.sql").read_text())
+          tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+          assert {"admin_login_ip_state", "admin_login_events"} <= tables
+          print("0019 admin login security migration SQL parsed and tables created")
           PY
