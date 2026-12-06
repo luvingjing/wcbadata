@@ -47,23 +47,35 @@ export function evaluateChinesePlayerName({ nameZh, originalLatin, nationality }
   const generated = mandarinSyllables(chars);
   const canonical = generated.length > 1 ? title(generated[0])+" "+formatGiven(generated.slice(1)) : title(generated[0]);
   if (hkTw && raw) {
-    const tokens = raw.split(/[\s-]+/).filter(Boolean);
-    if (tokens.length < 2) return { suggested:raw, surnamePinyin, alignment:"pending", spacing:"missing", review:"pending", note:"港澳台采集拼音无法明确区分姓与名，需人工核验" };
+    const tokens = raw.split(/[\\s-]+/).filter(Boolean);
     const aliases = (dictionary.surnameRomanizationAliases?.[surnameChar] || [surnamePinyin]).map(compact);
-    const first = compact(tokens[0]), last = compact(tokens[tokens.length-1]);
-    const firstMatch = aliases.includes(first), lastMatch = aliases.includes(last);
-    if (firstMatch === lastMatch) return { suggested:raw, surnamePinyin, alignment:"pending", spacing:/\s/.test(raw)?"ok":"missing", review:"pending", note:"无法可靠识别港澳台采集拼音中的姓氏位置，需人工核验" };
-    const surnameRaw = firstMatch ? tokens[0] : tokens[tokens.length-1];
-    const givenTokens = firstMatch ? tokens.slice(1) : tokens.slice(0,-1);
-    const givenRaw = compact(givenTokens.join(""));
+    let firstMatch=false,lastMatch=false,surnameRaw="",givenRaw="";
+    if(tokens.length>=2){
+      firstMatch=aliases.includes(compact(tokens[0]));
+      lastMatch=aliases.includes(compact(tokens[tokens.length-1]));
+      if(firstMatch!==lastMatch){
+        surnameRaw=firstMatch?tokens[0]:tokens[tokens.length-1];
+        givenRaw=compact((firstMatch?tokens.slice(1):tokens.slice(0,-1)).join(""));
+      }
+    }else{
+      const whole=compact(raw);
+      const prefix=aliases.find(alias=>whole.startsWith(alias)&&whole.length>alias.length);
+      const suffix=aliases.find(alias=>whole.endsWith(alias)&&whole.length>alias.length);
+      firstMatch=!!prefix;lastMatch=!!suffix;
+      if(firstMatch!==lastMatch){
+        const alias=firstMatch?prefix:suffix;
+        surnameRaw=firstMatch?raw.slice(0,alias.length):raw.slice(-alias.length);
+        givenRaw=firstMatch?whole.slice(alias.length):whole.slice(0,-alias.length);
+      }
+    }
+    if(firstMatch===lastMatch) return { suggested:raw, surnamePinyin, alignment:"pending", spacing:/\\s/.test(raw)?"ok":"missing", review:"pending", note:"无法可靠识别港澳台采集拼音中的姓氏位置，需人工核验" };
     let givenCanonical = "";
     const forward = matchCharacterSequence(givenRaw, chars.slice(1));
     if (forward) givenCanonical = formatGiven(forward);
     else {
       const reverse = matchCharacterSequence(givenRaw, [...chars.slice(1)].reverse());
       if (reverse) givenCanonical = formatGiven([...reverse].reverse());
-      else if (firstMatch) givenCanonical = title(givenTokens.join(""));
-      else givenCanonical = title(givenTokens.join(""));
+      else givenCanonical = title(givenRaw);
     }
     const suggested = title(surnameRaw)+" "+givenCanonical;
     const changed = suggested !== raw;
