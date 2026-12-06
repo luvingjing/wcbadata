@@ -78,7 +78,7 @@ export async function backfillWcbaPlayerProfiles(db, limit = 200) {
       errors.push({ snapshotId: row.id, error: String(e?.message || e).slice(0,180) });
     }
   }
-  const existingNames = await db.prepare("SELECT p.id,p.name,p.name_zh,p.name_latin,p.nationality,p.position FROM players p WHERE EXISTS(SELECT 1 FROM player_external_ids e WHERE e.player_id=p.id AND e.source='wcba') AND (COALESCE(p.name_latin,'')<>'' OR COALESCE(p.name_zh,'')<>'')").all();
+  const existingNames = await db.prepare("SELECT p.id,p.name,p.name_zh,p.name_latin,p.nationality,p.position FROM players p WHERE EXISTS(SELECT 1 FROM player_external_ids e WHERE e.player_id=p.id AND e.source='wcba') AND (COALESCE(p.name_latin,'')<>'' OR COALESCE(p.name_zh,'')<>'') AND NOT EXISTS(SELECT 1 FROM player_name_alignment a WHERE a.player_id=p.id AND a.manual_name IS NOT NULL)").all();
   let namesNormalized = 0;
   for (const p of existingNames.results || []) {
     const isChinesePlayer = /中国|china|chinese|香港|澳门|澳門|台湾|臺灣|hong\s*kong|macao|macau|taiwan/i.test(String(p.nationality || "")) || (!p.nationality && !!p.name_zh);
