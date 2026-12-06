@@ -3,6 +3,8 @@ name: Validate WCBA application
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
