@@ -772,7 +772,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
        result={...pr,nextOffset,total:playerIds.length,phaseId,phaseIndex:nextPhaseIndex,phaseCount:phases.length,cursor:{...taskCursor,phase_index:nextPhaseIndex,player_offset:nextOffset},phaseId:phases[nextPhaseIndex]?.phase_id||phaseId,requestCount:pr.results.length,successCount:pr.results.filter(x=>x.ok).length,errorCount:pr.errors,snapshotCount:pr.snapshotsSaved||0,done:allPhasesDone&&!pr.errors&&!pr.requestsPaused};
       }else{
        if(offset>=playerIds.length)return withCors(json({runId,status:"completed",nextOffset:offset,total:playerIds.length,done:true}),req,env);
-       const pr=await collectWcbaPlayerBatch(env.DB,{playerIds,offset,runId,batchSize:1,phaseId:"",seasonId:task.official_season_id,seasonName:task.season_name,requestId,collectionMode:task.task_type});
+       const pr=await collectWcbaPlayerBatch(env.DB,{playerIds,offset,runId,batchSize:3,phaseId:"",seasonId:task.official_season_id,seasonName:task.season_name,requestId,collectionMode:task.task_type});
        result={...pr,nextOffset:pr.requestsPaused||pr.errors>0?offset:pr.nextOffset,total:playerIds.length,requestCount:pr.results.length,successCount:pr.results.filter(x=>x.ok).length,errorCount:pr.errors,snapshotCount:pr.snapshotsSaved||0,done:pr.done&&!pr.errors&&!pr.requestsPaused};
       }
      }else{
@@ -820,7 +820,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
        return withCors(json({runId,status:"completed",nextOffset:offset,total:playerIds.length,done:true}),req,env)
       }
       stage="采集球员详情批次 offset="+offset;
-      const result=await collectWcbaPlayerBatch(env.DB,{playerIds,offset,runId,batchSize:1,phaseId:task.phase_id,seasonId,seasonName:task.season_name,requestId});
+      const result=await collectWcbaPlayerBatch(env.DB,{playerIds,offset,runId,batchSize:3,phaseId:task.phase_id,seasonId,seasonName:task.season_name,requestId});
       const latestTask=await first(env.DB,"SELECT status FROM wcba_collection_tasks WHERE run_id=?",[runId]);
       const pauseRequested=latestTask?.status==="paused";
       const nextOffset=result.requestsPaused||result.errors>0?offset:result.nextOffset;
