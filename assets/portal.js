@@ -73,7 +73,7 @@ const statNames={pts:"得分",points:"得分",reb:"篮板",rebounds:"篮板",ore
 function statLabel(key){return statNames[String(key).toLowerCase()]||String(key).replace(/_/g," ")}
 function displayStat(value,key){if(value===null||value===undefined||value==="")return "—";if(/pct|percent|rate|fgp|tpp|ftp/i.test(key)&&typeof value==="number"&&value<=1)return (value*100).toFixed(1)+"%";return String(value)}
 async function loadMatch(){
-const id=new URLSearchParams(location.search).get("id");if(!/^\\d+$/.test(id||""))throw new Error("比赛 ID 无效");
+const id=new URLSearchParams(location.search).get("id");if(!/^\d+$/.test(id||""))throw new Error("比赛 ID 无效");
 const d=await api("/api/matches/"+id),m=d.data;
 $("matchProfile").innerHTML='<div class="match-scoreboard"><div class="match-date">'+esc(m.match_date||"比赛日期待定")+'</div><div class="match-teams"><div class="match-team"><strong>'+esc(m.home_team||"主队")+'</strong><b>'+esc(m.home_score??"—")+'</b></div><div class="match-vs">FINAL</div><div class="match-team away"><strong>'+esc(m.away_team||"客队")+'</strong><b>'+esc(m.away_score??"—")+'</b></div></div><div class="match-meta"><span>'+esc(m.status||"比赛信息")+'</span><span>'+esc(m.round_label||"轮次待定")+'</span><span>'+esc(m.venue||"场馆待定")+'</span></div></div>';
 const periods=m.periods||[],labels=periods.map((x,i)=>x.period_name||x.period||("第"+(i+1)+"节"));
