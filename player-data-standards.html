@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>WCBA 球员资料规范</title>
+<link rel="stylesheet" href="/assets/style.css">
+<link rel="stylesheet" href="/assets/admin.css?v=20261206-player-corrections-v3">
+<style>
+.standards-content{max-width:900px;margin:0 auto 42px}
+.standards-content .panel{padding:clamp(20px,4vw,34px);margin-bottom:18px}
+.standards-content h2{font-size:clamp(21px,3vw,28px);margin:4px 0 18px}
+.standards-content h3{font-size:17px;margin:26px 0 10px;color:var(--text)}
+.standards-content p,.standards-content li{color:var(--muted);line-height:1.85;font-size:14px}
+.standards-content ul,.standards-content ol{padding-left:22px}
+.standards-content li+li{margin-top:6px}
+.standards-content .rule-example{padding:12px 15px;border:1px solid var(--line);border-radius:12px;background:#ffffff06;margin:10px 0;color:var(--text);line-height:1.8}
+.standards-content .rule-note{border-left:3px solid var(--accent);padding:9px 14px;margin:14px 0;color:var(--muted);line-height:1.8}
+.standards-content table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13px}
+.standards-content th,.standards-content td{padding:11px 9px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+.standards-content th{color:var(--text)}
+.standards-footer{max-width:1180px;margin:0 auto;padding:20px 26px 34px;border-top:1px solid var(--line)}
+.standards-footer a{color:var(--blue);text-decoration:none}
+@media(max-width:600px){.standards-content table{display:block;overflow-x:auto;white-space:normal}}
+</style>
+</head>
+<body>
+<header class="topbar">
+<a class="brand" href="/"><span class="brand-mark">W</span><span>WCBA<span class="muted">STATS</span></span></a>
+<nav><a href="/">数据首页</a><a href="/admin-player-corrections">球员资料勘误</a></nav>
+</header>
+<main class="admin-main">
+<section class="hero"><div><p class="eyebrow">PLAYER DATA STANDARDS</p><h1>球员资料规范</h1><p class="sub">统一球员资料的录入、拼写、格式与核验原则。本文档按规范部分持续补充。</p></div></section>
+<div class="standards-content">
+<section class="panel admin-panel">
+<p class="eyebrow">PART 01 · PLAYER NAMES</p>
+<h2>第一部分：中国籍球员姓名规范</h2>
+<p>本部分适用于中国大陆、中国香港、中国台湾、中国澳门籍球员。非中国籍球员不适用本部分的中文姓名转写规则。</p>
+<div class="rule-note">核心原则：尊重原始采集拼写体系；按地区规则处理格式；不确定的姓名边界或读音交由人工核验，不凭猜测补写。</div>
+<h3>1.1 处理优先级</h3>
+<ol>
+<li><strong>人工确认优先级最高。</strong>已由管理员人工确认并保存的姓名，后续自动扫描、数据采集或导入均不得覆盖。</li>
+<li><strong>特殊读音与复姓先核验。</strong>姓名命中多音字、特殊读音或复姓规则词典时，进入人工核验，并显示具体原因；不得自行猜测读音。示例：柏、单、仇、解、区、查、曾、乐，以及欧阳、司马、上官、诸葛等复姓。</li>
+<li><strong>原始采集值必须保留。</strong>自动规范化不得破坏或覆盖原始采集姓名。</li>
+</ol>
+<h3>1.2 中国大陆球员</h3>
+<ul>
+<li>汉字姓名少于四个汉字，且没有命中特殊读音、复姓等人工核验规则时，以汉字为准生成普通话拼音。</li>
+<li>无论原采集拼音是否缺失、顺序是否颠倒、空格或大小写是否规范，均按汉字重新生成并自动修正。</li>
+<li>规范格式为姓在前、名在后，姓与名之间一个空格；姓氏首字母和名字首字母大写，其余字母小写。</li>
+<li>四个汉字及以上：若采集拼音能够与汉字姓名对应，保留采集值原样，包括拼写格式、空格和大小写；若无法对应或缺少采集拼音，进入人工核验。</li>
+</ul>
+<div class="rule-example"><strong>格式示例：</strong><br>李梦 → Li Meng<br>王思雨 → Wang Siyu<br>郭梦莹 → Guo Mengying</div>
+<h3>1.3 中国香港、中国澳门、中国台湾球员</h3>
+<ul>
+<li>有原始采集拼音：直接继承原有拼写体系和读音，不转换成普通话拼音，不擅自补充、替换或扩充罗马化拼写。</li>
+<li>在保留原拼写体系的前提下，规范为姓在前、名在后；姓与名之间一个空格；姓氏和名字首字母大写，其余字母小写。</li>
+<li>如果原采集拼音顺序颠倒，且能够明确识别姓氏和名字边界，可以自动调整为姓在前、名在后。</li>
+<li>如果无法可靠识别姓氏与名字的边界，不猜测、不强行拆分，进入人工核验。</li>
+<li>没有原始采集拼音时，才根据汉字生成普通话拼音，并遵循姓在前、名在后的格式。</li>
+</ul>
+<div class="rule-example"><strong>示例：</strong><br>台湾拼写 Chang Chifang 应保留 Chang 拼写体系，不改成 Zhang Qifang。<br>原始拼写若为倒序，只有在姓氏与名字边界可被可靠识别时，才调整顺序。</div>
+<h3>1.4 特殊姓名与人工核验</h3>
+<ul>
+<li>多音字、特殊读音、复姓命中规则词典时，必须进入人工核验；核验列表应显示具体触发原因。</li>
+<li>少数民族或非汉语姓名，只有在资料中已有明确标记时，才按其适用的姓名体系处理；不得仅凭姓名外观推断民族或语言背景。</li>
+<li>港澳台原始拼写的姓氏边界无法可靠识别时，保留原始采集内容并等待人工确认，不自行创造拼写映射。</li>
+<li>同一球员不得因同一原因重复创建多条待核验记录。</li>
+</ul>
+<h3>1.5 原始值、建议值与最终展示</h3>
+<p>姓名数据应区分原始采集、算法建议和人工确认，避免规范化过程丢失来源信息。</p>
+<table>
+<thead><tr><th>字段</th><th>用途</th></tr></thead>
+<tbody>
+<tr><td><code>original_name_latin</code></td><td>原始采集拼音，长期保留，不被自动规范化覆盖。</td></tr>
+<tr><td><code>suggested_name_latin</code></td><td>算法根据本规范生成的建议姓名。</td></tr>
+<tr><td><code>manual_name_latin</code></td><td>管理员人工核验并确认的姓名，优先级最高。</td></tr>
+</tbody>
+</table>
+<p>最终展示顺序：<strong>manual_name_latin → suggested_name_latin → original_name_latin</strong>。人工确认值优先；没有人工确认值时使用算法建议；没有建议值时回退到原始采集值。</p>
+<h3>1.6 执行原则摘要</h3>
+<ul>
+<li>大陆短姓名：以汉字转写为准，自动规范拼写和格式。</li>
+<li>大陆四字及以上姓名：拼音能对应则原样保留；无法对应或缺失则人工核验。</li>
+<li>港澳台有采集拼音：继承原拼写体系，只规范姓/名顺序、空格和大小写；边界不清则人工核验。</li>
+<li>港澳台无采集拼音：按汉字生成普通话拼音。</li>
+<li>任何人工确认值都不可被自动流程覆盖；任何原始采集值都必须保留。</li>
+</ul>
+</section>
+</div>
+</main>
+<footer class="standards-footer"><span>WCBA STATS · 球员资料规范</span><a href="/admin-player-corrections">返回球员资料勘误</a></footer>
+</body>
+</html>
