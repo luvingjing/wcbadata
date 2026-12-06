@@ -2,14 +2,25 @@ import { pinyin } from "pinyin-pro";
 const COMPOUND_SURNAMES = ["ouyang","situ","simeng","shangguan","zhuge","xiahou","huangfu","linghu","murong","yuwen","sima","zhongli","dongfang","duanmu","gongyang","gongye","zongzheng","puyang","chunyu","shanyu","taishu","zhongsun","wenren","zhangsun","weichi","tuoba"];
 const SINGLE_SURNAMES = ["zhao","qian","sun","li","zhou","wu","zheng","wang","feng","chen","chu","wei","jiang","shen","han","yang","zhu","qin","xu","he","lv","shi","zhang","kong","cao","yan","hua","jin","tao","xie","zou","yu","bai","dou","su","pan","ge","fan","peng","lang","lu","ma","miao","fang","ren","yuan","liu","bao","tang","fei","lian","xue","lei","ni","teng","yin","luo","bi","hao","an","fu","gu","meng","ping","huang","yao","shao","zhan","mao","pang","xiong","shu","qu","xiang","du","ruan","lan","min","xi","ji","jia","lu","lou","jiang","tong","guo","mei","sheng","lin","diao","zhong","qiu","luo","gao","xia","cai","tian","hu","ling","huo","wan","ke","guan","mo","fang","miao","ding","deng","yu","hong","bao","zhu","zuo","shi","cui","cheng","xing","pei","rong","xun","yang","hui","zhen","feng","duan","fu","jiao","ba","hou","ning","zong","jing","zhan","long","ye","xing","liang","nie","chao","ao","xin","rao","liao","geng","wen","kang","song","jiang","fan","tan","zeng","zhai"];
 const titleToken = value => value ? value[0].toUpperCase() + value.slice(1).toLowerCase() : "";
+const LOWERCASE_PARTICLES = new Set(["de","la","le","van","von","da","di","del","della","der","den","du","des","ter","ten"]);
+const titleLatinPart = value => {
+  const lower = value.toLowerCase();
+  if (/^mc[a-z]/u.test(lower)) return "Mc" + lower[2].toUpperCase() + lower.slice(3);
+  return lower.split(/([-'])/u).map((part,index) => part === "-" || part === "'" ? part : (index > 0 && lower[index-1] === "'" ? titleToken(part) : titleToken(part))).join("");
+};
+const normalizeForeignLatinName = value => value.split(/(\\s+)/u).map(part => {
+  if (/^\\s+$/u.test(part)) return part;
+  if (LOWERCASE_PARTICLES.has(part.toLowerCase())) return part.toLowerCase();
+  return part.split(/(-)/u).map(piece => piece === "-" ? piece : titleLatinPart(piece)).join("");
+}).join("");
 const titleSegment = value => value.replace(/[A-Za-zÀ-ÖØ-öø-ÿ]+/gu, titleToken);
 // Parse a foreign player's source name without changing the stored Latin full name.
 export function prepareForeignNameForTransliteration(value) {
   const original = String(value ?? "").normalize("NFKC").trim();
   if (!original) return { status: "review", reason: "姓名为空", original, givenName: "", familyName: "" };
   if (/[\d@#$%*_+=<>]/u.test(original)) return { status: "review", reason: "姓名含数字或异常字符", original, givenName: "", familyName: "" };
-  const tokens = original.split(/[\s-]+/u).filter(Boolean);
-  if (tokens.length < 2 || tokens.some(token => !/^[A-Za-zÀ-ÖØ-öø-ÿ'.]+$/u.test(token))) {
+  const tokens = original.split(/\\s+/u).filter(Boolean);
+  if (tokens.length < 2 || tokens.some(token => !/^[A-Za-zÀ-ÖØ-öø-ÿ'.-]+$/u.test(token))) {
     return { status: "review", reason: "无法可靠识别英文姓名结构", original, givenName: "", familyName: "" };
   }
   const givenName = tokens[0].replace(/^[.'"]+|[.'"]+$/gu, "");
@@ -40,7 +51,7 @@ export function normalizeRomanizedName(value, isChineseName = false) {
     raw = pinyin(raw, { toneType: "none" });
     isChineseName = true;
   }
-  if (!isChineseName) return raw.split(/(\s+)/).map(part => /^\s+$/.test(part) ? part : titleSegment(part)).join("");
+  if (!isChineseName) return normalizeForeignLatinName(raw);
   const words = raw.toLowerCase().match(/[a-z]+/g) || [];
   if (!words.length) return raw;
   if (words.length > 1) {
