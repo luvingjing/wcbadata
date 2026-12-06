@@ -482,7 +482,7 @@ export default {async fetch(req,env){
    }
    if(u.pathname==="/api/admin/players/foreign-name-review/save"&&req.method==="POST"){
     const b=await req.json().catch(()=>({})),id=Number(b.id),zh=str(b.name_zh,120);
-    if(!Number.isSafeInteger(id)||id<=0||!zh||!/[\u3400-\u9fff]/u.test(zh))return withCors(json({error:"球员 ID 和有效中文译名必填"},400),req,env);
+    if(!Number.isSafeInteger(id)||id<=0||!zh||! /^[\\u3400-\\u9fff]+·[\\u3400-\\u9fff]+$/u.test(zh))return withCors(json({error:"中文译名必须包含两个部分，并使用一个居中点（·）连接"},400),req,env);
     const result=await env.DB.prepare("UPDATE players SET name=?,name_zh=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND COALESCE(TRIM(name_zh),'')='' AND EXISTS(SELECT 1 FROM player_external_ids e WHERE e.player_id=players.id AND e.source='wcba')").bind(zh,zh,id).run();
     if(!result.meta?.changes)return withCors(json({error:"球员不存在、已有中文名或不属于 WCBA"},409),req,env);
     return withCors(json({ok:true}),req,env)
