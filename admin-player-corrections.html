@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101827"><title>球员资料勘误 · WCBA</title><link rel="stylesheet" href="/assets/style.css"><link rel="stylesheet" href="/assets/admin.css"></head>
+<body><header class="topbar"><a class="brand" href="/"><span class="brand-mark">W</span><span>WCBA<span class="muted">STATS</span></span></a><button class="admin-nav-toggle" type="button" aria-expanded="false" aria-controls="adminNav">☰ 菜单</button><nav id="adminNav"><a href="/">返回数据首页</a><a href="/admin.html">后台首页</a><a href="/admin-quality.html">数据勘误</a><a href="/admin-player-corrections.html">球员资料勘误</a><a href="/admin-players.html">球员档案</a><a href="/admin-collection.html">数据采集</a><a href="/admin-system.html">系统管理</a></nav></header>
+<main class="admin-main"><section class="hero"><div><p class="eyebrow">PLAYER DATA CORRECTION</p><h1>球员资料<span>勘误</span></h1><p class="sub">汉字与拼音对齐监测、姓名空格监测与人工核验。原始采集值保留，人工确认值优先级最高。</p></div></section>
+<section class="panel admin-panel"><div class="panel-head"><div><p class="eyebrow">AUTHENTICATION</p><h2>管理员授权</h2></div><span class="pill">仅管理员可用</span></div><div class="admin-form"><div id="loginFields"><label>管理员用户名<input id="username" autocomplete="username"></label><label>管理员密码<input id="password" type="password" autocomplete="current-password"></label></div><div class="button-row"><button id="login">登录管理员</button><button id="logout" class="secondary" hidden>退出登录</button><button id="refresh" class="secondary" disabled>运行监测 / 刷新</button></div><p id="status" class="hint">请登录管理员账户。</p></div></section>
+<section class="panel admin-panel"><div class="panel-head"><div><p class="eyebrow">MONITORING</p><h2>监测概况</h2></div></div><div class="admin-module-nav"><a href="#alignment">汉字与拼音对齐监测</a><a href="#spacing">空格监测</a><a href="#manual">人工核验区</a></div><div id="summary" class="hint">登录后运行监测。</div></section>
+<section id="alignment" class="panel admin-panel"><div class="panel-head"><div><p class="eyebrow">CHINESE / ROMANIZED ALIGNMENT</p><h2>汉字与拼音对齐监测</h2></div></div><p class="hint">对能明确识别的单字姓氏，检测姓氏拼音是否位于首部分；明确的姓氏倒置或缺少分隔可自动修正。复姓及无法确定的情况进入人工核验。</p><div id="alignmentList" class="empty-block">尚未运行监测。</div></section>
+<section id="spacing" class="panel admin-panel"><div class="panel-head"><div><p class="eyebrow">NAME SPACING</p><h2>空格监测</h2></div></div><p class="hint">检查采集拼音是否将姓和名分开。无法可靠确定边界时只标记，不猜测拆分。</p><div id="spacingList" class="empty-block">尚未运行监测。</div></section>
+<section id="manual" class="panel admin-panel"><div class="panel-head"><div><p class="eyebrow">MANUAL REVIEW</p><h2>人工核验区</h2></div></div><p class="hint">人工保存后拥有最高优先级；后续采集、导入和自动规范化不会覆盖。原始采集姓名保留在独立字段及原始接口快照中。</p><div id="manualList" class="empty-block">尚未运行监测。</div></section></main>
+<script>
+const $=id=>document.getElementById(id), esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let authenticated=false, rows=[];
+async function api(path,options={}){const r=await fetch(path,{credentials:"same-origin",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||("HTTP "+r.status));return d}
+function setStatus(t,ok=false){$("status").textContent=t;$("status").className="hint "+(ok?"ok":"")}
+function render(){
+ const count=k=>rows.filter(x=>x.review_status===k).length;
+ $("summary").textContent="检测 "+rows.length+" 人 · 自动修正 "+count("auto_corrected")+" 人 · 待人工确认 "+count("pending")+" 人 · 人工已确认 "+count("manual")+" 人";
+ const card=p=>'<article class="log-row"><div><b>'+esc(p.name_zh||p.name)+' · '+esc(p.name_latin)+'</b><small>原始采集：'+esc(p.original_name||"未记录")+' · 中文姓氏拼音：'+esc(p.surname_pinyin||"未确定")+' · 对齐：'+esc(p.alignment_status)+' · 空格：'+esc(p.spacing_status)+' · '+esc(p.review_note||"")+'</small></div><div class="button-row"><span class="pill">'+esc(p.review_status)+'</span></div></article>';
+ $("alignmentList").className="log-list";
+ $("alignmentList").innerHTML=rows.filter(p=>["corrected","ok","manual"].includes(p.alignment_status)||p.review_status==="auto_corrected").map(card).join("")||'<div class="empty-block">暂无对齐记录。</div>';
+ $("spacingList").className="log-list";
+ $("spacingList").innerHTML=rows.filter(p=>p.spacing_status!=="ok").map(card).join("")||'<div class="empty-block">没有发现缺少空格的拼音姓名。</div>';
+ const pending=rows.filter(p=>p.review_status==="pending");
+ $("manualList").className="log-list";
+ $("manualList").innerHTML=pending.length?pending.map(p=>'<article class="suspect-card"><b>'+esc(p.name_zh||p.name)+' · '+esc(p.name_latin)+'</b><small>原始采集：'+esc(p.original_name||"未记录")+' · 姓氏拼音：'+esc(p.surname_pinyin||"待确定")+' · '+esc(p.review_note||"需要人工确认")+'</small><label>人工核验后的拼音姓名<input id="manual-'+p.id+'" value="'+esc(p.suggested_name||p.name_latin||"")+'" placeholder="姓在前，姓与名之间用空格"></label><button data-save="'+p.id+'">确认并保存（最高优先级）</button></article>').join(""):'<div class="empty-block">当前没有待人工确认的记录。</div>';
+ $("manualList").querySelectorAll("[data-save]").forEach(b=>b.onclick=async()=>{const id=Number(b.dataset.save),name=$("manual-"+id).value.trim();b.disabled=true;try{await api("/api/admin/players/name-alignment/save",{method:"POST",body:JSON.stringify({id,name_latin:name})});setStatus("人工核验结果已保存，后续采集不会覆盖。",true);await load()}catch(e){setStatus("保存失败："+e.message)}finally{b.disabled=false}});
+}
+async function load(){const d=await api("/api/admin/players/name-alignment");rows=d.data||[];render();setStatus("监测完成：扫描 "+d.scanned+" 人，本次自动修正 "+d.autoFixed+" 人，待人工确认 "+d.reviewQueued+" 人。",true)}
+$("login").onclick=async()=>{try{await api("/api/auth/login",{method:"POST",body:JSON.stringify({username:$("username").value,password:$("password").value})});authenticated=true;$("login").hidden=true;$("logout").hidden=false;$("refresh").disabled=false;$("loginFields").hidden=true;setStatus("登录成功。",true);await load()}catch(e){setStatus("登录失败："+e.message)}};
+$("logout").onclick=async()=>{try{await api("/api/auth/logout",{method:"POST",body:"{}"})}catch(e){}authenticated=false;$("login").hidden=false;$("logout").hidden=true;$("refresh").disabled=true;$("loginFields").hidden=false;setStatus("已退出登录。")};
+$("refresh").onclick=()=>load().catch(e=>setStatus("监测失败："+e.message));
+(async()=>{try{await api("/api/auth/me");authenticated=true;$("login").hidden=true;$("logout").hidden=false;$("refresh").disabled=false;$("loginFields").hidden=true;await load()}catch(e){}})();
+document.querySelector(".admin-nav-toggle")?.addEventListener("click",function(){const nav=$("adminNav"),open=nav.classList.toggle("open");this.setAttribute("aria-expanded",String(open));this.textContent=open?"✕ 收起":"☰ 菜单"});
+</script></body></html>
