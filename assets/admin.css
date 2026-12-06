@@ -185,3 +185,30 @@ body[data-admin-page="national-team"] #national-team-tools{display:block}
 .collection-task-content .collection-task-actions{margin-top:0}
 .collection-task-list[hidden]{display:none}
 @media(max-width:600px){.collection-task-content{padding-left:12px}}
+
+ 
+/* 后台导航统一：桌面与手机端始终显示同一组入口 */
+.admin-nav-toggle{display:none!important}
+@media(max-width:800px){
+  body[data-admin-page] .topbar{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px}
+  body[data-admin-page] .topbar nav,
+  body[data-admin-page] .topbar nav.open{
+    display:flex;
+    order:3;
+    flex:0 0 100%;
+    width:100%;
+    flex-direction:row;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:8px;
+    padding:4px 0 0;
+  }
+  body[data-admin-page] .topbar nav a{
+    flex:0 1 auto;
+    padding:8px 10px;
+    border:1px solid var(--line);
+    border-radius:8px;
+    white-space:normal;
+    font-size:13px;
+  }
+}
