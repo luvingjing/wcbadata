@@ -68,6 +68,13 @@ export function evaluateChinesePlayerName({ nameZh, originalLatin, nationality }
         givenRaw=firstMatch?whole.slice(alias.length):whole.slice(0,-alias.length);
       }
     }
+    if(firstMatch===lastMatch && tokens.length>=2 && !firstMatch && !lastMatch){
+      // 已有采集分词但姓氏罗马化未收录：继承来源顺序，不猜测或替换拼写。
+      surnameRaw=tokens[0];
+      givenRaw=compact(tokens.slice(1).join(""));
+      firstMatch=true;
+      lastMatch=false;
+    }
     if(firstMatch===lastMatch) return { suggested:raw, surnamePinyin, alignment:"pending", spacing:/\s/.test(raw)?"ok":"missing", review:"pending", note:"无法可靠识别港澳台采集拼音中的姓氏位置，需人工核验" };
     let givenCanonical = "";
     const forward = matchCharacterSequence(givenRaw, chars.slice(1));
