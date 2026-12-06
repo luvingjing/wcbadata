@@ -128,7 +128,7 @@ export default {async fetch(req,env){
  try{
   if(u.pathname.startsWith("/api/auth/")){
    if(u.pathname==="/api/auth/status"&&req.method==="GET"){const row=await first(env.DB,"SELECT COUNT(*) count FROM admin_users");return withCors(json({setupRequired:!Number(row?.count||0)}),req,env)}
-   if(!sameOrigin(req))return withCors(json({error:"请求来源校验失败"},403),req,env);
+   if(!["GET","HEAD","OPTIONS"].includes(req.method)&&!sameOrigin(req))return withCors(json({error:"请求来源校验失败"},403),req,env);
    if(u.pathname==="/api/auth/setup"&&req.method==="POST"){
     const count=await first(env.DB,"SELECT COUNT(*) count FROM admin_users");
     if(Number(count?.count||0)>0)return withCors(json({error:"管理员账户已初始化"},409),req,env);
