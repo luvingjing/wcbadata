@@ -55,8 +55,8 @@ const mediaKeyError=(table,record,existing={})=>{
 };
 
 const normName=v=>str(v,120).toLowerCase().replace(/[\s·•.\-']/g,"");
-const CHINESE_NATIONALITY_RE=/中国|china|chinese|香港|hong\\s*kong|澳门|澳門|macao|macau|台湾|臺灣|taiwan|中华台北|chinese\\s*taipei/i;
-const UNKNOWN_NATIONALITY_RE=/^(?:无国籍|无|未知|unknown|n\\/?a|not\\s*available|未记录|未填写|不详|不明)$/i;
+const CHINESE_NATIONALITY_RE=/中国|china|chinese|香港|hong\s*kong|澳门|澳門|macao|macau|台湾|臺灣|taiwan|中华台北|chinese\s*taipei/i;
+const UNKNOWN_NATIONALITY_RE=/^(?:无国籍|无|未知|unknown|n\/?a|not\s*available|未记录|未填写|不详|不明)$/i;
 const classifyPlayerNationality=value=>{const n=str(value,100);if(!n||UNKNOWN_NATIONALITY_RE.test(n))return "unknown";return CHINESE_NATIONALITY_RE.test(n)?"chinese":"foreign"};
 
 
