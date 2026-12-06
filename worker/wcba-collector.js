@@ -347,7 +347,7 @@ export async function persistWcbaMatchDetails(db, seasonId, phaseId, game, score
   const awayScoreRaw = away.teamScore;
   const homeScore = homeScoreRaw === undefined || homeScoreRaw === null || homeScoreRaw === "" ? null : Number(homeScoreRaw);
   const awayScore = awayScoreRaw === undefined || awayScoreRaw === null || awayScoreRaw === "" ? null : Number(awayScoreRaw);
-  const matchDate = game._scheduleDate ?? game.gameDate ?? detail.gameDate ?? null;
+  const matchDate = detail.gameDate ?? game.gameDate ?? game._scheduleDate ?? null;
   await db.prepare(
     "INSERT INTO matches(official_match_id,official_game_id,season_id,phase_id,round_id,match_date,status,home_team_id,away_team_id,home_score,away_score,venue) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(official_game_id) DO UPDATE SET official_match_id=excluded.official_match_id,season_id=excluded.season_id,phase_id=excluded.phase_id,round_id=excluded.round_id,match_date=COALESCE(excluded.match_date,matches.match_date),status=excluded.status,home_team_id=COALESCE(excluded.home_team_id,matches.home_team_id),away_team_id=COALESCE(excluded.away_team_id,matches.away_team_id),home_score=excluded.home_score,away_score=excluded.away_score,updated_at=CURRENT_TIMESTAMP"
   ).bind(
