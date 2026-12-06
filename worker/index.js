@@ -1,5 +1,5 @@
 import { WCBA_ENDPOINTS, probeWcbaEndpoint } from "./wcba-source.js";
-import { pinyin } from "pinyin-pro";
+import { evaluateChinesePlayerName } from "./chinese-name-alignment.js";
 import { collectWcbaSeason, collectWcbaPlayerBatch, backfillWcbaPlayerProfiles } from "./wcba-collector.js";
 import { runWcbaDomainTask } from "./wcba-domain-collector.js";
 import { normalizeRomanizedName, normalizeForeignChineseName, prepareForeignNameForTransliteration, prepareForeignChineseNameCleanup } from "./name-normalizer.js";
@@ -599,47 +599,21 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
     return withCors(json(result),req,env)
    }
    if(u.pathname==="/api/admin/players/name-alignment"&&req.method==="GET"){
-    const rows=await all(env.DB,"SELECT p.id,p.name,p.name_zh,p.name_latin,p.nationality,a.original_name,a.suggested_name,a.manual_name,a.surname_pinyin,a.alignment_status,a.spacing_status,a.review_status,a.review_note FROM players p JOIN player_external_ids e ON e.player_id=p.id AND e.source='wcba' LEFT JOIN player_name_alignment a ON a.player_id=p.id WHERE COALESCE(p.name_zh,'')<>'' AND (COALESCE(p.name_latin,'')<>'' OR length(replace(replace(replace(COALESCE(p.name_zh,''),'·',''),'・',''),' ',''))>3) AND (lower(COALESCE(p.nationality,'')) LIKE '%中国%' OR lower(COALESCE(p.nationality,'')) LIKE '%china%' OR lower(COALESCE(p.nationality,'')) LIKE '%chinese%' OR lower(COALESCE(p.nationality,'')) LIKE '%香港%' OR lower(COALESCE(p.nationality,'')) LIKE '%hong kong%' OR lower(COALESCE(p.nationality,'')) LIKE '%澳门%' OR lower(COALESCE(p.nationality,'')) LIKE '%澳門%' OR lower(COALESCE(p.nationality,'')) LIKE '%macao%' OR lower(COALESCE(p.nationality,'')) LIKE '%macau%' OR lower(COALESCE(p.nationality,'')) LIKE '%台湾%' OR lower(COALESCE(p.nationality,'')) LIKE '%臺灣%' OR lower(COALESCE(p.nationality,'')) LIKE '%taiwan%' OR lower(COALESCE(p.nationality,'')) LIKE '%中华台北%' OR lower(COALESCE(p.nationality,'')) LIKE '%chinese taipei%') GROUP BY p.id ORDER BY CASE WHEN COALESCE(a.review_status,'pending')='pending' THEN 0 ELSE 1 END,p.name LIMIT 1000");
-    const compound=["欧阳","司马","上官","诸葛","东方","夏侯","皇甫","尉迟","公孙","慕容","司徒","长孙","宇文","令狐","端木","独孤","南宫","呼延","钟离","闻人","澹台","太史","公羊","仲孙","轩辕","百里"];
+    const rows=await all(env.DB,"SELECT p.id,p.name,p.name_zh,p.name_latin,p.nationality,a.original_name,a.suggested_name,a.manual_name,a.surname_pinyin,a.alignment_status,a.spacing_status,a.review_status,a.review_note FROM players p JOIN player_external_ids e ON e.player_id=p.id AND e.source='wcba' LEFT JOIN player_name_alignment a ON a.player_id=p.id WHERE COALESCE(p.name_zh,'')<>'' AND (lower(COALESCE(p.nationality,'')) LIKE '%中国%' OR lower(COALESCE(p.nationality,'')) LIKE '%china%' OR lower(COALESCE(p.nationality,'')) LIKE '%chinese%' OR lower(COALESCE(p.nationality,'')) LIKE '%香港%' OR lower(COALESCE(p.nationality,'')) LIKE '%hong kong%' OR lower(COALESCE(p.nationality,'')) LIKE '%澳门%' OR lower(COALESCE(p.nationality,'')) LIKE '%澳門%' OR lower(COALESCE(p.nationality,'')) LIKE '%macao%' OR lower(COALESCE(p.nationality,'')) LIKE '%macau%' OR lower(COALESCE(p.nationality,'')) LIKE '%台湾%' OR lower(COALESCE(p.nationality,'')) LIKE '%臺灣%' OR lower(COALESCE(p.nationality,'')) LIKE '%taiwan%' OR lower(COALESCE(p.nationality,'')) LIKE '%中华台北%' OR lower(COALESCE(p.nationality,'')) LIKE '%chinese taipei%') GROUP BY p.id ORDER BY CASE WHEN COALESCE(a.review_status,'pending')='pending' THEN 0 ELSE 1 END,p.name LIMIT 1000");
     let autoFixed=0,reviewQueued=0;
     for(const p of rows.data){
-     if(p.manual_name){continue}
-     const zh=String(p.name_zh||"").trim(),raw=String(p.original_name||p.name_latin||"").normalize("NFKC").trim();
-     const hkTw=/香港|澳门|澳門|台湾|臺灣|hong\s*kong|macao|macau|taiwan/i.test(String(p.nationality||""));
-     let surname="",suggested="",alignment="pending",spacing="ok",review="pending",note="";
-     const isCompound=compound.some(x=>zh.startsWith(x));
-     const suspectedMinority=Array.from(zh.replace(/[·・\s]/g,"")).length>3;
-     if(suspectedMinority){spacing=/\s/.test(raw)?"ok":"missing";note="中文姓名超过三个字，列为疑似少数民族球员，需人工核验；不自动套用汉族姓氏拼音规则"}
-     else if(hkTw){alignment="not_applicable";spacing=/\s/.test(raw)?"ok":"missing";review=spacing==="ok"?"not_required":"pending";note=spacing==="ok"?"港澳台姓名保留官方采集拼音":"官方拼音缺少姓与名的空格，待核验；不自动推断官方拼写"}
-     else if(isCompound){surname=zh.slice(0,2);spacing=/\s/.test(raw)?"ok":"missing";note="复姓需要人工核验，暂不自动调整"}
-     else{
-      const surnameZh=Array.from(zh)[0]||"";
-      surname=pinyin(surnameZh,{toneType:"none"}).replace(/\s+/g,"").toLowerCase();
-      const words=raw.split(/\s+/).filter(Boolean),compact=raw.replace(/[\s-]+/g,"");
-      const title=x=>x?x[0].toUpperCase()+x.slice(1).toLowerCase():"";
-      if(!surname||!/^[a-z]+$/.test(surname)){note="无法可靠转换中文姓氏拼音，待人工核验"}
-      else if(words.length>=2&&words[0].toLowerCase()===surname){
-       suggested=title(surname)+" "+words.slice(1).map(title).join(" ");alignment="ok";spacing="ok";review="normal";note="姓氏拼音与首部分一致"
-      }else if(words.length===2&&words[1].toLowerCase()===surname){
-       suggested=title(surname)+" "+title(words[0]);alignment="corrected";spacing="ok";review="auto_corrected";note="检测到姓氏位于拼音末尾，已自动调整为姓在前"
-      }else if(words.length===1&&compact.toLowerCase().startsWith(surname)&&compact.length>surname.length){
-       suggested=title(surname)+" "+title(compact.slice(surname.length));alignment="corrected";spacing="corrected";review="auto_corrected";note="根据明确的单字姓氏边界自动补充分隔并调整顺序";autoFixed++
-      }else if(words.length===1&&compact.toLowerCase().endsWith(surname)&&compact.length>surname.length){
-       suggested=title(surname)+" "+title(compact.slice(0,-surname.length));alignment="corrected";spacing="corrected";review="auto_corrected";note="根据明确的单字姓氏边界自动补充分隔并调整顺序";autoFixed++
-      }else if(words.length>1){spacing="ok";note="拼音首尾部分均无法与中文姓氏对应，待人工核验"}
-      else{spacing="missing";note="无法唯一确定拼音中的姓与名边界，待人工核验"}
+     if(p.manual_name)continue;
+     const result=evaluateChinesePlayerName({nameZh:p.name_zh,originalLatin:p.original_name??p.name_latin,nationality:p.nationality});
+     const suggested=result.suggested||p.original_name||p.name_latin||"";
+     await env.DB.prepare("INSERT INTO player_name_alignment(player_id,original_name,suggested_name,surname_pinyin,alignment_status,spacing_status,review_status,review_note,updated_at) VALUES(?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(player_id) DO UPDATE SET original_name=COALESCE(player_name_alignment.original_name,excluded.original_name),suggested_name=excluded.suggested_name,surname_pinyin=excluded.surname_pinyin,alignment_status=excluded.alignment_status,spacing_status=excluded.spacing_status,review_status=excluded.review_status,review_note=excluded.review_note,updated_at=CURRENT_TIMESTAMP")
+      .bind(p.id,p.original_name||p.name_latin||null,suggested,result.surnamePinyin||null,result.alignment,result.spacing,result.review,result.note).run();
+     if(result.review==="auto_corrected"&&suggested!==p.name_latin){
+      await env.DB.prepare("UPDATE players SET name_latin=?,name=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND NOT EXISTS(SELECT 1 FROM player_name_alignment x WHERE x.player_id=players.id AND x.manual_name IS NOT NULL)").bind(suggested,p.name_zh||suggested,p.id).run();
+      autoFixed++;
      }
-     if(!suggested)suggested=raw;
-     const manualValue=p.manual_name||null;
-     await env.DB.prepare("INSERT INTO player_name_alignment(player_id,original_name,suggested_name,surname_pinyin,alignment_status,spacing_status,review_status,review_note,updated_at) VALUES(?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(player_id) DO UPDATE SET original_name=COALESCE(player_name_alignment.original_name,excluded.original_name),suggested_name=CASE WHEN player_name_alignment.manual_name IS NULL THEN excluded.suggested_name ELSE player_name_alignment.suggested_name END,surname_pinyin=excluded.surname_pinyin,alignment_status=CASE WHEN player_name_alignment.manual_name IS NULL THEN excluded.alignment_status ELSE player_name_alignment.alignment_status END,spacing_status=CASE WHEN player_name_alignment.manual_name IS NULL THEN excluded.spacing_status ELSE player_name_alignment.spacing_status END,review_status=CASE WHEN player_name_alignment.manual_name IS NULL THEN excluded.review_status ELSE 'manual' END,review_note=CASE WHEN player_name_alignment.manual_name IS NULL THEN excluded.review_note ELSE player_name_alignment.review_note END,updated_at=CURRENT_TIMESTAMP")
-      .bind(p.id,p.original_name||raw,suggested,surname||null,alignment,spacing,review,note).run();
-     if(review==="auto_corrected"&&suggested!==raw){
-      if(p.name_latin!==suggested)autoFixed++;
-      await env.DB.prepare("UPDATE players SET name_latin=?,name=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND NOT EXISTS(SELECT 1 FROM player_name_alignment x WHERE x.player_id=players.id AND x.manual_name IS NOT NULL)").bind(suggested,zh||suggested,p.id).run();
-     }
-     if(review==="pending")reviewQueued++;
+     if(result.review==="pending")reviewQueued++;
     }
-    const refreshed=await all(env.DB,"SELECT p.id,p.name,p.name_zh,p.name_latin,p.nationality,a.original_name,a.suggested_name,a.manual_name,a.surname_pinyin,a.alignment_status,a.spacing_status,a.review_status,a.review_note FROM player_name_alignment a JOIN players p ON p.id=a.player_id JOIN player_external_ids e ON e.player_id=p.id AND e.source='wcba' AND (lower(COALESCE(p.nationality,'')) LIKE '%中国%' OR lower(COALESCE(p.nationality,'')) LIKE '%china%' OR lower(COALESCE(p.nationality,'')) LIKE '%chinese%' OR lower(COALESCE(p.nationality,'')) LIKE '%香港%' OR lower(COALESCE(p.nationality,'')) LIKE '%hong kong%' OR lower(COALESCE(p.nationality,'')) LIKE '%澳门%' OR lower(COALESCE(p.nationality,'')) LIKE '%澳門%' OR lower(COALESCE(p.nationality,'')) LIKE '%macao%' OR lower(COALESCE(p.nationality,'')) LIKE '%macau%' OR lower(COALESCE(p.nationality,'')) LIKE '%台湾%' OR lower(COALESCE(p.nationality,'')) LIKE '%臺灣%' OR lower(COALESCE(p.nationality,'')) LIKE '%taiwan%' OR lower(COALESCE(p.nationality,'')) LIKE '%中华台北%' OR lower(COALESCE(p.nationality,'')) LIKE '%chinese taipei%') ORDER BY CASE a.review_status WHEN 'pending' THEN 0 WHEN 'auto_corrected' THEN 1 WHEN 'manual' THEN 2 ELSE 3 END,p.name LIMIT 1000");
+    const refreshed=await all(env.DB,"SELECT p.id,p.name,p.name_zh,p.name_latin,p.nationality,a.original_name,a.suggested_name,a.manual_name,a.surname_pinyin,a.alignment_status,a.spacing_status,a.review_status,a.review_note FROM player_name_alignment a JOIN players p ON p.id=a.player_id JOIN player_external_ids e ON e.player_id=p.id AND e.source='wcba' ORDER BY CASE a.review_status WHEN 'pending' THEN 0 WHEN 'auto_corrected' THEN 1 WHEN 'manual' THEN 2 ELSE 3 END,p.name LIMIT 1000");
     return withCors(json({data:refreshed.data,scanned:rows.count,autoFixed,reviewQueued}),req,env)
    }
    if(u.pathname==="/api/admin/players/name-alignment/save"&&req.method==="POST"){
