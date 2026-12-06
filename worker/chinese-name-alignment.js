@@ -1,5 +1,5 @@
 import { pinyin } from "pinyin-pro";
-import dictionary from "./data/chinese-name-review-dictionary.json" with { type: "json" };
+import dictionary from "./data/chinese-name-review-dictionary.json";
 
 const compact = value => String(value || "").normalize("NFKC").toLowerCase().replace(/[^a-z]/g, "");
 const title = value => value ? value[0].toUpperCase() + value.slice(1).toLowerCase() : "";
