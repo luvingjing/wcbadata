@@ -9,7 +9,8 @@ import {
 } from "./admin-login-security.js";
 // WCBA Stats API and protected ingestion endpoint.
 const json=(data,status=200,headers={})=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...headers}});
-const cors=(req,env)=>{const h=new Headers({"access-control-allow-methods":"GET,HEAD,POST,OPTIONS","access-control-allow-headers":"Content-Type,Authorization","access-control-max-age":"86400","vary":"Origin"});const o=req.headers.get("Origin");const allowed=env.ALLOWED_ORIGIN||"";if(o&&(/^https:\/\/[a-z0-9-]+\.pages\.dev$/i.test(o)||o===allowed))h.set("access-control-allow-origin",o);return h};
+const ADMIN_ORIGIN="https://wcbadata.pages.dev";
+const cors=(req,env)=>{const h=new Headers({"access-control-allow-methods":"GET,HEAD,POST,OPTIONS","access-control-allow-headers":"Content-Type,Authorization","access-control-max-age":"86400","vary":"Origin"});if(req.headers.get("Origin")===ADMIN_ORIGIN)h.set("access-control-allow-origin",ADMIN_ORIGIN);return h};
 const withCors=(r,req,env)=>{const h=new Headers(r.headers);for(const [k,v] of cors(req,env))h.set(k,v);return new Response(r.body,{status:r.status,headers:h})};
 const all=async(db,sql,args=[])=>{const s=db.prepare(sql);const r=args.length?await s.bind(...args).all():await s.all();return {data:r.results||[],count:r.results?.length||0}};
 const first=(db,sql,args=[])=>db.prepare(sql).bind(...args).first();
@@ -60,7 +61,7 @@ const sha256=async value=>hex(await crypto.subtle.digest("SHA-256",new TextEncod
 const passwordHash=async(password,salt,iterations=100000)=>{const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);return hex(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new Uint8Array(salt.match(/../g).map(x=>parseInt(x,16))),iterations},key,256))};
 const randomHex=(n=32)=>hex(crypto.getRandomValues(new Uint8Array(n)));
 const sessionCookie=(token,maxAge)=>"wcba_admin_session="+encodeURIComponent(token)+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+maxAge;
-const sameOrigin=req=>{const origin=req.headers.get("Origin");return !origin||origin===new URL(req.url).origin};
+const sameOrigin=req=>req.headers.get("Origin")===ADMIN_ORIGIN;
 const sessionAdmin=async(req,env)=>{const token=cookieValue(req,"wcba_admin_session");if(!token)return false;const row=await first(env.DB,"SELECT u.id FROM admin_sessions s JOIN admin_users u ON u.id=s.admin_user_id WHERE s.token_hash=? AND s.expires_at>? AND u.is_active=1",[await sha256(token),new Date().toISOString()]);return !!row};
 const monitorTokenMatches=(req,env)=>{const expected=String(env.MONITOR_TOKEN||""),supplied=String(req.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");if(!expected||expected.length!==supplied.length)return false;let diff=0;for(let i=0;i<expected.length;i++)diff|=expected.charCodeAt(i)^supplied.charCodeAt(i);return diff===0};
 
@@ -274,6 +275,7 @@ export default {async fetch(req,env){
    const hasAdminSession=await sessionAdmin(req,env),hasMonitorToken=monitorTokenMatches(req,env);
    const monitorScoped=hasMonitorToken&&!hasAdminSession;
    const monitorTaskRoute=req.method==="POST"&&["/api/admin/tasks/action","/api/admin/wcba/tasks/run"].includes(u.pathname);
+   if(!monitorScoped&&!["GET","HEAD","OPTIONS"].includes(req.method)&&!sameOrigin(req))return withCors(json({error:"请求来源校验失败"},403),req,env);
    if(!hasAdminSession&&!(monitorScoped&&monitorTaskRoute))return withCors(json({error:"Unauthorized"},401),req,env);
    if(u.pathname==="/api/admin/wcba/monitor/history"&&req.method==="GET"){
     const rows=await all(env.DB,"SELECT m.id,m.season_id,m.status,m.started_at,m.finished_at,m.discovered_run_id,m.changes_json,m.tasks_created,m.error_message,m.request_id,s.name AS season_name,s.official_season_id FROM wcba_monitor_runs m JOIN seasons s ON s.id=m.season_id ORDER BY m.id DESC LIMIT 30");
