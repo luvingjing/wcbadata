@@ -74,7 +74,7 @@ const loadCollectSeasons=async()=>{
 const renderSeasonProgress=()=>{
  const root=$("seasonCollectionProgress");if(!root)return;const selected=String($("collectSeasonSelect").value||""),rows=workflowTasks.filter(t=>String(t.official_season_id)===selected),latest=new Map();
  for(const t of rows){if(!taskLabelMap[t.task_type])continue;if(!latest.has(t.task_type)||Number(t.run_id)>Number(latest.get(t.task_type).run_id))latest.set(t.task_type,t)}
- root.innerHTML=Object.keys(taskLabelMap).map(type=>{const t=latest.get(type),label=t?taskStatusLabel[t.status]||t.status:"尚未采集",detail=t?"任务 #"+t.run_id+(t.started_at?" · "+t.started_at:"")+(t.last_error?" · "+t.last_error:""):"暂无任务记录";return '<div class="season-progress-item"><b>'+esc(taskLabelMap[type])+'</b><span class="season-progress-status '+(t?.status==="completed"?"is-complete":t?.status==="running"?"is-running":t?.status==="failed"||t?.status==="partial"?"is-warning":"")+'">'+esc(label)+'</span><small>'+esc(detail)+'</small></div>'}).join("")||"请选择已登记的赛季。";
+ root.innerHTML=Object.keys(taskLabelMap).map(type=>{const t=latest.get(type),label=t?taskStatusLabel[t.status]||t.status:"尚未采集",detail=t?"任务 #"+t.run_id+(t.started_at?" · "+formatBeijingTimestamp(t.started_at):"")+(t.last_error?" · "+t.last_error:""):"暂无任务记录";return '<div class="season-progress-item"><b>'+esc(taskLabelMap[type])+'</b><span class="season-progress-status '+(t?.status==="completed"?"is-complete":t?.status==="running"?"is-running":t?.status==="failed"||t?.status==="partial"?"is-warning":"")+'">'+esc(label)+'</span><small>'+esc(detail)+'</small></div>'}).join("")||"请选择已登记的赛季。";
 };
 const renderDiscoverySeasonOptions=()=>{
  const select=$("discoverySeasonSelect"),history=$("rediscoverHistory")?.checked===true,previous=select.value,available=workflowSeasons.filter(s=>history||!discoveryRunBySeason.has(String(s.official_season_id)));
@@ -160,7 +160,7 @@ const loadCollectionTasks=async()=>{
   renderSeasonProgress();
   root.querySelectorAll(".collection-task-copy").forEach((button,index)=>button.addEventListener("click",async()=>{
    const task=rows[index],type=collectionTaskTypeNames[task.task_type]||task.task_type||"采集/同步",status=collectionTaskStatusNames[task.status]||task.status||"未知";
-   const text=["任务 #"+task.id,"任务类型："+type,"状态："+status,"赛季："+(task.season_name||selectedName||""),"开始时间："+(task.started_at||""),"进度："+(Number(task.progress_total??task.total_players??0)>0?Math.min(Number(task.progress_done??task.next_offset??0),Number(task.progress_total??task.total_players??0))+"/"+Number(task.progress_total??task.total_players??0):"—"),"请求数："+Number(task.request_count||0),"成功数："+Number(task.success_count||0),"失败数："+Number(task.error_count||0),"快照数："+Number(task.snapshot_count||0),"任务日志："+String(task.message||""),"错误详情："+String(task.last_error||"")].join("\n");
+   const text=["任务 #"+task.id,"任务类型："+type,"状态："+status,"赛季："+(task.season_name||selectedName||""),"开始时间："+formatBeijingTimestamp(task.started_at),"进度："+(Number(task.progress_total??task.total_players??0)>0?Math.min(Number(task.progress_done??task.next_offset??0),Number(task.progress_total??task.total_players??0))+"/"+Number(task.progress_total??task.total_players??0):"—"),"请求数："+Number(task.request_count||0),"成功数："+Number(task.success_count||0),"失败数："+Number(task.error_count||0),"快照数："+Number(task.snapshot_count||0),"任务日志："+String(task.message||""),"错误详情："+String(task.last_error||"")].join("\n");
    button.disabled=true;
    try{
     let copied=false;
