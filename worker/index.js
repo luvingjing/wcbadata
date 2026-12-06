@@ -18,7 +18,19 @@ const first=(db,sql,args=[])=>db.prepare(sql).bind(...args).first();
 const sid=u=>{const n=Number(u.searchParams.get("seasonId"));return Number.isSafeInteger(n)&&n>0?n:-1};
 const str=(v,max=200)=>typeof v==="string"?v.trim().slice(0,max):"";
 const arr=(v)=>Array.isArray(v)?v:[];
-const pickMatchDate=(value,fallback=null)=>{if(!value||typeof value!=="object")return fallback;const keys=["matchDateTime","gameDateTime","startDateTime","matchStartTime","startTime","gameTime","matchTime","beginTime","scheduleTime","matchDate","gameDate","date"];const values=keys.map(key=>value[key]).filter(v=>v!==undefined&&v!==null&&String(v).trim()!=="");const timed=values.find(v=>/[T ]\\d{1,2}:\\d{2}/.test(String(v)));return timed??values[0]??fallback;};
+const pickMatchDate=(value,fallback=null)=>{
+ if(!value||typeof value!=="object")return fallback;
+ const keys=["matchDateTime","gameDateTime","startDateTime","matchStartTime","startTime","gameTime","matchTime","beginTime","scheduleTime","matchDate","gameDate","date"];
+ const values=keys.map(key=>value[key]).filter(v=>v!==undefined&&v!==null&&String(v).trim()!=="");
+ const isFullDateTime=v=>/^\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}[T ]\\d{1,2}:\\d{2}(?::\\d{2})?/.test(String(v).trim());
+ const full=values.find(isFullDateTime);
+ if(full)return full;
+ if(isFullDateTime(fallback))return fallback;
+ const date=values.find(v=>/^\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}$/.test(String(v).trim()))??fallback;
+ const time=values.find(v=>/^\\d{1,2}:\\d{2}(?::\\d{2})?$/.test(String(v).trim()));
+ if(date&&time)return String(date).trim().slice(0,10)+" "+String(time).trim();
+ return date??values[0]??fallback;
+};
 const extractScheduleSnapshotRows=(payload)=>{
  const rows=[];
  const visit=(value,dateHint=null,depth=0)=>{
