@@ -76,6 +76,7 @@ jobs:
                 echo "Task #$run_id stopped: $result"
                 break
               fi
-              sleep 2
+              # Source request pacing is enforced in the Worker; keep polling overhead low.
+              sleep 0.25
             done
           done < <(jq -c '.tasks[]?' "$response_file")

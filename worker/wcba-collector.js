@@ -339,20 +339,32 @@ export async function persistWcbaMatchDetails(db, seasonId, phaseId, game, score
   const awayStats = teamRows[1] && typeof teamRows[1] === "object" ? teamRows[1] : null;
   const home = detail.home && typeof detail.home === "object" ? detail.home : {};
   const away = detail.away && typeof detail.away === "object" ? detail.away : {};
-  const resolveTeam = async (source, stats) => {
-    const id = source.teamId ?? stats?.teamId;
-    if (id === undefined || id === null || String(id) === "") return null;
-    const name = source.teamName ?? source.teamAbbr ?? stats?.teamName ?? stats?.teamAbbr;
-    if (name) {
-      await db.prepare("INSERT INTO teams(official_team_id,name,logo_key) VALUES(?,?,NULL) ON CONFLICT(official_team_id) DO UPDATE SET name=excluded.name")
-        .bind(String(id),String(name)).run();
-    }
-    const row = await db.prepare("SELECT id FROM teams WHERE official_team_id=?").bind(String(id)).first();
-    if (row) await db.prepare("INSERT OR IGNORE INTO team_seasons(season_id,team_id) VALUES(?,?)").bind(seasonId,row.id).run();
-    return row?.id ?? null;
-  };
-  const homeTeamId = await resolveTeam(home,homeStats);
-  const awayTeamId = await resolveTeam(away,awayStats);
+  // Resolve both teams together instead of issuing several D1 round trips per side.
+  const teamCandidates = [
+    { id:home.teamId ?? homeStats?.teamId, name:home.teamName ?? home.teamAbbr ?? homeStats?.teamName ?? homeStats?.teamAbbr },
+    { id:away.teamId ?? awayStats?.teamId, name:away.teamName ?? away.teamAbbr ?? awayStats?.teamName ?? awayStats?.teamAbbr }
+  ].filter(item => item.id !== undefined && item.id !== null && String(item.id) !== "");
+  const uniqueTeamIds = [...new Set(teamCandidates.map(item => String(item.id)))];
+  const teamUpserts = teamCandidates.filter(item => item.name).map(item =>
+    db.prepare("INSERT INTO teams(official_team_id,name,logo_key) VALUES(?,?,NULL) ON CONFLICT(official_team_id) DO UPDATE SET name=excluded.name")
+      .bind(String(item.id),String(item.name))
+  );
+  if (teamUpserts.length) await db.batch(teamUpserts);
+  const teamIdByOfficialId = new Map();
+  if (uniqueTeamIds.length) {
+    const teamRows = await db.prepare(
+      "SELECT id,official_team_id FROM teams WHERE official_team_id IN (" + uniqueTeamIds.map(() => "?").join(",") + ")"
+    ).bind(...uniqueTeamIds).all();
+    for (const row of teamRows.results || []) teamIdByOfficialId.set(String(row.official_team_id), row.id);
+  }
+  const homeTeamId = home.teamId ?? homeStats?.teamId
+    ? teamIdByOfficialId.get(String(home.teamId ?? homeStats?.teamId)) ?? null : null;
+  const awayTeamId = away.teamId ?? awayStats?.teamId
+    ? teamIdByOfficialId.get(String(away.teamId ?? awayStats?.teamId)) ?? null : null;
+  const membershipStatements = [...new Set([homeTeamId,awayTeamId].filter(Boolean))].map(teamId =>
+    db.prepare("INSERT OR IGNORE INTO team_seasons(season_id,team_id) VALUES(?,?)").bind(seasonId,teamId)
+  );
+  if (membershipStatements.length) await db.batch(membershipStatements);
   const officialMatchId = String(game.matchId ?? game.id ?? "");
   const officialGameId = String(game.gameId ?? "");
   if (!officialMatchId || !officialGameId) throw new Error("赛程缺少 matchId/gameId");
@@ -361,8 +373,8 @@ export async function persistWcbaMatchDetails(db, seasonId, phaseId, game, score
   const homeScore = homeScoreRaw === undefined || homeScoreRaw === null || homeScoreRaw === "" ? null : Number(homeScoreRaw);
   const awayScore = awayScoreRaw === undefined || awayScoreRaw === null || awayScoreRaw === "" ? null : Number(awayScoreRaw);
   const matchDate = pickMatchDate(detail, pickMatchDate(game, game._scheduleDate ?? null));
-  await db.prepare(
-    "INSERT INTO matches(official_match_id,official_game_id,season_id,phase_id,round_id,match_date,status,home_team_id,away_team_id,home_score,away_score,venue) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(official_game_id) DO UPDATE SET official_match_id=excluded.official_match_id,season_id=excluded.season_id,phase_id=excluded.phase_id,round_id=excluded.round_id,match_date=COALESCE(excluded.match_date,matches.match_date),status=excluded.status,home_team_id=COALESCE(excluded.home_team_id,matches.home_team_id),away_team_id=COALESCE(excluded.away_team_id,matches.away_team_id),home_score=excluded.home_score,away_score=excluded.away_score,updated_at=CURRENT_TIMESTAMP"
+  const match = await db.prepare(
+    "INSERT INTO matches(official_match_id,official_game_id,season_id,phase_id,round_id,match_date,status,home_team_id,away_team_id,home_score,away_score,venue) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(official_game_id) DO UPDATE SET official_match_id=excluded.official_match_id,season_id=excluded.season_id,phase_id=excluded.phase_id,round_id=excluded.round_id,match_date=COALESCE(excluded.match_date,matches.match_date),status=excluded.status,home_team_id=COALESCE(excluded.home_team_id,matches.home_team_id),away_team_id=COALESCE(excluded.away_team_id,matches.away_team_id),home_score=excluded.home_score,away_score=excluded.away_score,updated_at=CURRENT_TIMESTAMP RETURNING id"
   ).bind(
     officialMatchId,officialGameId,seasonId,String(phaseId || ""),String(game.roundId ?? ""),
     matchDate ? String(matchDate) : null,
@@ -371,24 +383,24 @@ export async function persistWcbaMatchDetails(db, seasonId, phaseId, game, score
     Number.isFinite(homeScore) ? homeScore : null,
     Number.isFinite(awayScore) ? awayScore : null,
     detail.venue ?? detail.gymnasium ?? null
-  ).run();
-  const match = await db.prepare("SELECT id FROM matches WHERE official_game_id=?").bind(officialGameId).first();
+  ).first();
   if (!match) throw new Error("比赛记录写入后无法读取：" + officialMatchId);
   const homePeriods = Array.isArray(home.periods) ? home.periods : [];
   const awayPeriods = Array.isArray(away.periods) ? away.periods : [];
+  const statements = [];
   for (let i=0; i<Math.max(homePeriods.length,awayPeriods.length); i++) {
     const hs = homePeriods[i] === undefined || homePeriods[i] === null || homePeriods[i] === "" ? null : Number(homePeriods[i]);
     const as = awayPeriods[i] === undefined || awayPeriods[i] === null || awayPeriods[i] === "" ? null : Number(awayPeriods[i]);
-    await db.prepare(
+    statements.push(db.prepare(
       "INSERT INTO match_period_scores(match_id,period,home_score,away_score) VALUES(?,?,?,?) ON CONFLICT(match_id,period) DO UPDATE SET home_score=excluded.home_score,away_score=excluded.away_score"
-    ).bind(match.id,i<4 ? "Q"+(i+1) : "OT"+(i-3),Number.isFinite(hs)?hs:null,Number.isFinite(as)?as:null).run();
+    ).bind(match.id,i<4 ? "Q"+(i+1) : "OT"+(i-3),Number.isFinite(hs)?hs:null,Number.isFinite(as)?as:null));
   }
   let teamStatsWritten = 0;
   for (const [stats,teamId] of [[homeStats,homeTeamId],[awayStats,awayTeamId]]) {
     if (!stats || !teamId) continue;
-    await db.prepare(
+    statements.push(db.prepare(
       "INSERT INTO team_match_stats(match_id,team_id,stats_json) VALUES(?,?,?) ON CONFLICT(match_id,team_id) DO UPDATE SET stats_json=excluded.stats_json,updated_at=CURRENT_TIMESTAMP"
-    ).bind(match.id,teamId,JSON.stringify(stats)).run();
+    ).bind(match.id,teamId,JSON.stringify(stats)));
     teamStatsWritten++;
   }
   const scoreProcess = processPayload?.status === 0 && Array.isArray(processPayload.data) ? processPayload.data : [];
@@ -397,11 +409,13 @@ export async function persistWcbaMatchDetails(db, seasonId, phaseId, game, score
     const event = scoreProcess[i];
     const leadScoreRaw = event?.leadScore;
     const leadScore = leadScoreRaw === undefined || leadScoreRaw === null || leadScoreRaw === "" ? null : Number(leadScoreRaw);
-    await db.prepare(
+    statements.push(db.prepare(
       "INSERT INTO match_score_events(match_id,event_index,lead_score,event_json) VALUES(?,?,?,?) ON CONFLICT(match_id,event_index) DO UPDATE SET lead_score=excluded.lead_score,event_json=excluded.event_json"
-    ).bind(match.id,i,Number.isFinite(leadScore)?leadScore:null,JSON.stringify(event)).run();
+    ).bind(match.id,i,Number.isFinite(leadScore)?leadScore:null,JSON.stringify(event)));
     scoreEventsWritten++;
   }
+  // One D1 batch replaces one network round trip per period/team/event row.
+  if (statements.length) await db.batch(statements);
   return { matchId:match.id, periodsWritten:Math.max(homePeriods.length,awayPeriods.length), teamStatsWritten, scoreProcessEvents:scoreProcess.length, scoreEventsWritten };
 }
 

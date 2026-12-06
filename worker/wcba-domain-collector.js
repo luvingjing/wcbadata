@@ -369,42 +369,52 @@ export async function runWcbaDomainTask(db, task, requestId) {
     if (phaseIndex >= phases.length) {
       return { done:true, nextOffset:completedRounds, total:completedRounds, cursor:{ phases, phase_index:phaseIndex, completed_rounds:completedRounds }, requestCount, successCount, errorCount, snapshotCount };
     }
-    current = phases[phaseIndex];
-    if (!Array.isArray(current.rounds) || !current.rounds.length) {
-      const menus = await runCapture("schedule_menus", "schedule_menus_" + current.phase_id, pageFor("schedules", seasonId), {
-        competitionId:COMPETITION_ID, phaseId:current.phase_id
-      });
-      const menuPayload = menus.data?.data ?? menus.data;
-      const menuDiagnostics = inspectScheduleMenuPayload(menuPayload);
-      const roundRows = findArray(menuPayload, ["rounds"]);
-      current.rounds = roundRows.map(row => ({
-        round_id:String(row?.roundId ?? "").trim(),
-        round_name:String(row?.roundName ?? row?.name ?? "").trim()
-      })).filter(row => row.round_id);
-      current.round_index = 0;
-      await writeScheduleMenuParseLog(db, task, requestId, current, menus, menuDiagnostics, current.rounds)
-        .catch(() => {});
-      if (!current.rounds.length) {
-        throw new Error("官方赛段 " + current.phase_name + "（" + current.phase_id + "）没有解析出可用 roundId；轮次菜单快照 ID=" + String(menus.snapshotId ?? "未知") + "；请查看 schedule_menus_parse 日志的 responseDiagnostics");
+    // Process several official rounds per HTTP invocation. The source-facing
+    // request limiter remains authoritative; batching only removes invocation/polling overhead.
+    const maxRoundsPerInvocation = 5;
+    let roundsProcessed = 0;
+    while (phaseIndex < phases.length && roundsProcessed < maxRoundsPerInvocation) {
+      current = phases[phaseIndex];
+      if (!Array.isArray(current.rounds) || !current.rounds.length) {
+        const menus = await runCapture("schedule_menus", "schedule_menus_" + current.phase_id, pageFor("schedules", seasonId), {
+          competitionId:COMPETITION_ID, phaseId:current.phase_id
+        });
+        const menuPayload = menus.data?.data ?? menus.data;
+        const menuDiagnostics = inspectScheduleMenuPayload(menuPayload);
+        const roundRows = findArray(menuPayload, ["rounds"]);
+        current.rounds = roundRows.map(row => ({
+          round_id:String(row?.roundId ?? "").trim(),
+          round_name:String(row?.roundName ?? row?.name ?? "").trim()
+        })).filter(row => row.round_id);
+        current.round_index = 0;
+        await writeScheduleMenuParseLog(db, task, requestId, current, menus, menuDiagnostics, current.rounds)
+          .catch(() => {});
+        if (!current.rounds.length) {
+          throw new Error("官方赛段 " + current.phase_name + "（" + current.phase_id + "）没有解析出可用 roundId；轮次菜单快照 ID=" + String(menus.snapshotId ?? "未知") + "；请查看 schedule_menus_parse 日志的 responseDiagnostics");
+        }
       }
-    }
 
-    const roundIndex = Math.max(0, Number(current.round_index || 0));
-    if (roundIndex < current.rounds.length) {
+      const roundIndex = Math.max(0, Number(current.round_index || 0));
+      if (roundIndex >= current.rounds.length) {
+        phaseIndex++;
+        continue;
+      }
       const round = current.rounds[roundIndex];
       await runCapture("schedules", "schedule_" + current.phase_id + "_round_" + round.round_id, pageFor("schedules", seasonId), {
         competitionId:COMPETITION_ID, phaseId:current.phase_id, roundId:round.round_id, teamId:""
       });
       current.round_index = roundIndex + 1;
       completedRounds++;
+      roundsProcessed++;
+      if (current.round_index >= current.rounds.length) phaseIndex++;
     }
-    if (current.round_index >= current.rounds.length) phaseIndex++;
     const done = phaseIndex >= phases.length;
     const totalRoundsKnown = phases.reduce((sum, item) => sum + (Array.isArray(item.rounds) ? item.rounds.length : 0), 0);
     return {
       done, nextOffset:completedRounds, total:Math.max(completedRounds, totalRoundsKnown),
       cursor:{ phases, phase_index:phaseIndex, completed_rounds:completedRounds },
-      phaseId:current.phase_id, requestCount, successCount, errorCount, snapshotCount
+      phaseId:phases[Math.min(phaseIndex, phases.length - 1)]?.phase_id || current?.phase_id || "",
+      requestCount, successCount, errorCount, snapshotCount
     };
   }
 
@@ -413,19 +423,44 @@ export async function runWcbaDomainTask(db, task, requestId) {
     if (!games.length) throw new Error("未找到本赛季赛程原始快照；请先完成赛程采集任务");
     const index = Number(task.next_offset || 0);
     if (index >= games.length) return { done:true, nextOffset:index, total:games.length, cursor:{ match_count:games.length }, requestCount, successCount, errorCount, snapshotCount };
-    const game = games[index];
-    const matchId = game.matchId ?? game.id, gameId = game.gameId;
-    if (matchId === undefined || gameId === undefined) throw new Error("赛程记录缺少官方 matchId/gameId，不能猜测");
-    const detailPage = "https://www.cba.net.cn/wcbascsgqdsj/index.jhtml?gameId=" + encodeURIComponent(gameId) +
-      "&matchId=" + encodeURIComponent(matchId) + "&seasonId=" + encodeURIComponent(seasonId) + "&competitionId=56";
-    const scores = await runCapture("match_scores", "match_scores_" + gameId, detailPage, { matchId:String(matchId), gameId:String(gameId) });
-    let team = null, process = null;
-    try { team = await runCapture("match_team_data", "match_team_data_" + gameId, detailPage, { gameId:String(gameId) }); } catch (e) { /* retain the score result and full failure log */ }
-    try { process = await runCapture("match_score_process", "match_score_process_" + gameId, detailPage, { gameId:String(gameId) }); } catch (e) { /* retain the score result and full failure log */ }
-    const matchPhaseId = String(game._wcbaPhaseId || task.phase_id || "");
-    const persisted = await persistWcbaMatchDetails(db, seasonDbId, matchPhaseId, game, scores.data, team?.data ?? null, process?.data ?? null);
-    const nextOffset = errorCount ? index : index + 1;
-    return { done:nextOffset >= games.length, nextOffset, total:games.length, cursor:{ match_count:games.length }, persisted, requestCount, successCount, errorCount, errorMessage:errorMessages.join("; "), snapshotCount, requestsPaused };
+    // A small bounded batch amortizes HTTP invocation and GitHub polling overhead.
+    // Every official request still passes through reserveWcbaRequestSlot().
+    const maxMatchesPerInvocation = 5;
+    let processedMatches = 0;
+    const persistedTotals = { matches:0, periodsWritten:0, teamStatsWritten:0, scoreProcessEvents:0, scoreEventsWritten:0 };
+    while (index + processedMatches < games.length && processedMatches < maxMatchesPerInvocation) {
+      const game = games[index + processedMatches];
+      const errorsBeforeMatch = errorCount;
+      const matchId = game.matchId ?? game.id, gameId = game.gameId;
+      if (matchId === undefined || gameId === undefined) throw new Error("赛程记录缺少官方 matchId/gameId，不能猜测");
+      const detailPage = "https://www.cba.net.cn/wcbascsgqdsj/index.jhtml?gameId=" + encodeURIComponent(gameId) +
+        "&matchId=" + encodeURIComponent(matchId) + "&seasonId=" + encodeURIComponent(seasonId) + "&competitionId=56";
+      const scores = await runCapture("match_scores", "match_scores_" + gameId, detailPage, { matchId:String(matchId), gameId:String(gameId) });
+      let team = null, process = null;
+      try { team = await runCapture("match_team_data", "match_team_data_" + gameId, detailPage, { gameId:String(gameId) }); } catch (e) { /* retain the score result and full failure log */ }
+      if (!requestsPaused) {
+        try { process = await runCapture("match_score_process", "match_score_process_" + gameId, detailPage, { gameId:String(gameId) }); } catch (e) { /* retain the score result and full failure log */ }
+      }
+      const matchPhaseId = String(game._wcbaPhaseId || task.phase_id || "");
+      const persisted = await persistWcbaMatchDetails(db, seasonDbId, matchPhaseId, game, scores.data, team?.data ?? null, process?.data ?? null);
+      if (errorCount === errorsBeforeMatch && !requestsPaused) {
+        processedMatches++;
+        persistedTotals.matches++;
+        persistedTotals.periodsWritten += Number(persisted.periodsWritten || 0);
+        persistedTotals.teamStatsWritten += Number(persisted.teamStatsWritten || 0);
+        persistedTotals.scoreProcessEvents += Number(persisted.scoreProcessEvents || 0);
+        persistedTotals.scoreEventsWritten += Number(persisted.scoreEventsWritten || 0);
+      } else {
+        break;
+      }
+    }
+    const nextOffset = index + processedMatches;
+    return {
+      done:nextOffset >= games.length, nextOffset, total:games.length,
+      cursor:{ match_count:games.length }, persisted:persistedTotals,
+      processedMatches, requestCount, successCount, errorCount,
+      errorMessage:errorMessages.join("; "), snapshotCount, requestsPaused
+    };
   }
 
   if (task.task_type === "team_profiles") {
