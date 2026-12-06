@@ -76,6 +76,6 @@ export function evaluateChinesePlayerName({ nameZh, originalLatin, nationality }
     if (raw && rawCompact === expected) return { suggested:raw, surnamePinyin, alignment:"ok", spacing:/\s/.test(raw)?"ok":"missing", review:"normal", note:"四字及以上姓名与汉字转写能够对应，保留采集格式" };
     return { suggested:raw || canonical, surnamePinyin, alignment:"pending", spacing:/\s/.test(raw)?"ok":"missing", review:"pending", note:raw?"四字及以上姓名与汉字转写无法对应，需人工核验":"四字及以上姓名缺少采集拼音，需人工核验" };
   }
-  const changed = compact(raw) !== compact(canonical) || !raw;
+  const changed = raw !== canonical;
   return { suggested:canonical, surnamePinyin, alignment:changed?"corrected":"ok", spacing:"ok", review:changed?"auto_corrected":"normal", note:!raw?"缺少采集拼音，已按汉字生成汉语拼音":changed?"大陆中国籍短姓名以汉字转写为准，已自动规范拼音":"拼音与汉字转写一致" };
 }
