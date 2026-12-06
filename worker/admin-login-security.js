@@ -83,7 +83,7 @@ export async function recordLoginRequest(db, ipHash, nowSeconds) {
         request_1_at = ?,
         updated_at = ?
     WHERE ip_hash = ? AND banned_until <= ?
-    RETURNING decision, banned_until, request_4_at
+    RETURNING decision, banned_until, request_4_at, request_5_at
   `;
   const values = [
     ...Array(5).fill(nowSeconds - 900),
@@ -99,7 +99,8 @@ export async function recordLoginRequest(db, ipHash, nowSeconds) {
   const row = result.results?.[0];
   if (row) {
     if (row.decision === "minute_limited") {
-      const retryAfter = Math.max(1, Number(row.request_4_at || nowSeconds) + 60 - nowSeconds);
+      const oldestRecent = [row.request_4_at, row.request_5_at].filter(value => Number.isFinite(Number(value)) && Number(value) > 0).map(Number).sort((a, b) => a - b)[0] || nowSeconds;
+      const retryAfter = Math.max(1, oldestRecent + 60 - nowSeconds);
       return { decision: row.decision, retryAfter };
     }
     if (row.decision === "banned") return { decision: row.decision, retryAfter: 7200 };
