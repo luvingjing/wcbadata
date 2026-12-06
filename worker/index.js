@@ -542,7 +542,7 @@ export default {async fetch(req,env){
     const b=await req.json(),id=Number(b.id),zh=str(b.name_zh,120),latinRaw=str(b.name_latin,120),latin=normalizeRomanizedName(latinRaw,!!zh&&latinRaw.split(/\s+/).length>=3),pos=normalizePosition(b.position),birthday=str(b.birthday,20)||null;
     if(!Number.isInteger(id)||!latin)return withCors(json({error:"球员 ID 和拼音/罗马字母姓名必填"},400),req,env);
     if(b.position&&!pos)return withCors(json({error:"位置格式无效；支持控球后卫、得分后卫、控卫/分卫、小前锋、大前锋、大/小前锋、中锋及对应官方代码"},400),req,env);
-    await env.DB.prepare("UPDATE players SET name=?,name_zh=?,name_latin=?,birthday=?,position=?,profile_status='complete',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(zh||latin,zh||null,latin,birthday,pos,id).run();
+    await env.DB.prepare("INSERT INTO player_name_alignment(player_id,original_name,manual_name,suggested_name,alignment_status,spacing_status,review_status,review_note,updated_at) VALUES(?,(SELECT name_latin FROM players WHERE id=?),?,?, 'manual','ok','manual','管理员通过球员资料编辑保存',CURRENT_TIMESTAMP) ON CONFLICT(player_id) DO UPDATE SET manual_name=excluded.manual_name,review_status='manual',alignment_status='manual',spacing_status='ok',review_note='管理员通过球员资料编辑保存',updated_at=CURRENT_TIMESTAMP").bind(id,id,latin,latin).run();await env.DB.prepare("UPDATE players SET name=?,name_zh=?,name_latin=?,birthday=?,position=?,profile_status='complete',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(zh||latin,zh||null,latin,birthday,pos,id).run();
     return withCors(json({ok:true}),req,env)
    }
    if(u.pathname==="/api/admin/matches"&&req.method==="GET"){
