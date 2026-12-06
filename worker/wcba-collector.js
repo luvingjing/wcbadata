@@ -131,14 +131,21 @@ const pickMatchDate = (value, fallback = null) => {
   if (!value || typeof value !== "object") return fallback;
   const keys = ["matchDateTime", "gameDateTime", "startDateTime", "matchStartTime", "startTime", "gameTime", "matchTime", "beginTime", "scheduleTime", "matchDate", "gameDate", "date"];
   const values = keys.map(key => value[key]).filter(v => v !== undefined && v !== null && String(v).trim() !== "");
-  return values.find(v => /[T ]\\d{1,2}:\\d{2}/.test(String(v))) ?? values[0] ?? fallback;
+  const isFullDateTime = v => /^\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}[T ]\\d{1,2}:\\d{2}(?::\\d{2})?/.test(String(v).trim());
+  const full = values.find(isFullDateTime);
+  if (full) return full;
+  if (isFullDateTime(fallback)) return fallback;
+  const date = values.find(v => /^\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}$/.test(String(v).trim())) ?? fallback;
+  const time = values.find(v => /^\\d{1,2}:\\d{2}(?::\\d{2})?$/.test(String(v).trim()));
+  if (date && time) return String(date).trim().slice(0, 10) + " " + String(time).trim();
+  return date ?? values[0] ?? fallback;
 };
 const extractScheduleGames = (payload) => {
   const groups = findArray(payload, ["list","rows","records","matches","matchList","data"]);
   if (!groups.length) return [];
   return groups.flatMap(group =>
     group && typeof group === "object" && Array.isArray(group.games)
-      ? group.games.map(game => ({ ...game, _scheduleDate: group.date ?? null }))
+      ? group.games.map(game => ({ ...game, _scheduleDate: pickMatchDate(group, group.date ?? group.matchDate ?? group.gameDate ?? null) }))
       : [group]
   );
 };
