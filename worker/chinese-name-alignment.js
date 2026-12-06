@@ -47,7 +47,7 @@ export function evaluateChinesePlayerName({ nameZh, originalLatin, nationality }
   const generated = mandarinSyllables(chars);
   const canonical = generated.length > 1 ? title(generated[0])+" "+formatGiven(generated.slice(1)) : title(generated[0]);
   if (hkTw && raw) {
-    const tokens = raw.split(/[\\s-]+/).filter(Boolean);
+    const tokens = raw.split(/[\s-]+/).filter(Boolean);
     const aliases = (dictionary.surnameRomanizationAliases?.[surnameChar] || [surnamePinyin]).map(compact);
     let firstMatch=false,lastMatch=false,surnameRaw="",givenRaw="";
     if(tokens.length>=2){
@@ -68,7 +68,7 @@ export function evaluateChinesePlayerName({ nameZh, originalLatin, nationality }
         givenRaw=firstMatch?whole.slice(alias.length):whole.slice(0,-alias.length);
       }
     }
-    if(firstMatch===lastMatch) return { suggested:raw, surnamePinyin, alignment:"pending", spacing:/\\s/.test(raw)?"ok":"missing", review:"pending", note:"无法可靠识别港澳台采集拼音中的姓氏位置，需人工核验" };
+    if(firstMatch===lastMatch) return { suggested:raw, surnamePinyin, alignment:"pending", spacing:/\s/.test(raw)?"ok":"missing", review:"pending", note:"无法可靠识别港澳台采集拼音中的姓氏位置，需人工核验" };
     let givenCanonical = "";
     const forward = matchCharacterSequence(givenRaw, chars.slice(1));
     if (forward) givenCanonical = formatGiven(forward);
