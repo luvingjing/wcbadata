@@ -55,6 +55,10 @@ const mediaKeyError=(table,record,existing={})=>{
 };
 
 const normName=v=>str(v,120).toLowerCase().replace(/[\s·•.\-']/g,"");
+const CHINESE_NATIONALITY_RE=/中国|china|chinese|香港|hong\\s*kong|澳门|澳門|macao|macau|台湾|臺灣|taiwan|中华台北|chinese\\s*taipei/i;
+const UNKNOWN_NATIONALITY_RE=/^(?:无国籍|无|未知|unknown|n\\/?a|not\\s*available|未记录|未填写|不详|不明)$/i;
+const classifyPlayerNationality=value=>{const n=str(value,100);if(!n||UNKNOWN_NATIONALITY_RE.test(n))return "unknown";return CHINESE_NATIONALITY_RE.test(n)?"chinese":"foreign"};
+
 
 const cookieValue=(req,name)=>{const raw=req.headers.get("Cookie")||"";for(const part of raw.split(";")){const i=part.indexOf("=");if(i>0&&part.slice(0,i).trim()===name)return decodeURIComponent(part.slice(i+1).trim())}return ""};
 const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
@@ -599,32 +603,66 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
     return withCors(json(result),req,env)
    }
    if(u.pathname==="/api/admin/players/name-alignment"&&req.method==="GET"){
-    const rows=await all(env.DB,"SELECT p.id,p.name,p.name_zh,p.name_latin,p.nationality,a.original_name,a.suggested_name,a.manual_name,a.surname_pinyin,a.alignment_status,a.spacing_status,a.review_status,a.review_note FROM players p JOIN player_external_ids e ON e.player_id=p.id AND e.source='wcba' LEFT JOIN player_name_alignment a ON a.player_id=p.id WHERE COALESCE(p.name_zh,'')<>'' AND (lower(COALESCE(p.nationality,'')) LIKE '%中国%' OR lower(COALESCE(p.nationality,'')) LIKE '%china%' OR lower(COALESCE(p.nationality,'')) LIKE '%chinese%' OR lower(COALESCE(p.nationality,'')) LIKE '%香港%' OR lower(COALESCE(p.nationality,'')) LIKE '%hong kong%' OR lower(COALESCE(p.nationality,'')) LIKE '%澳门%' OR lower(COALESCE(p.nationality,'')) LIKE '%澳門%' OR lower(COALESCE(p.nationality,'')) LIKE '%macao%' OR lower(COALESCE(p.nationality,'')) LIKE '%macau%' OR lower(COALESCE(p.nationality,'')) LIKE '%台湾%' OR lower(COALESCE(p.nationality,'')) LIKE '%臺灣%' OR lower(COALESCE(p.nationality,'')) LIKE '%taiwan%' OR lower(COALESCE(p.nationality,'')) LIKE '%中华台北%' OR lower(COALESCE(p.nationality,'')) LIKE '%chinese taipei%') GROUP BY p.id ORDER BY CASE WHEN COALESCE(a.review_status,'pending')='pending' THEN 0 ELSE 1 END,p.name LIMIT 1000");
+    const sourceRows=await all(env.DB,"SELECT p.id,p.name,p.name_zh,p.name_latin,p.nationality,a.original_name,a.suggested_name,a.manual_name,a.surname_pinyin,a.alignment_status,a.spacing_status,a.review_status,a.review_note FROM players p JOIN player_external_ids e ON e.player_id=p.id AND e.source='wcba' LEFT JOIN player_name_alignment a ON a.player_id=p.id WHERE p.identity_status='active' GROUP BY p.id ORDER BY p.name LIMIT 3000");
     let autoFixed=0,reviewQueued=0;
-    for(const p of rows.data){
-     if(p.manual_name)continue;
-     const result=evaluateChinesePlayerName({nameZh:p.name_zh,originalLatin:p.original_name??p.name_latin,nationality:p.nationality});
-     const suggested=result.suggested||p.original_name||p.name_latin||"";
-     await env.DB.prepare("INSERT INTO player_name_alignment(player_id,original_name,suggested_name,surname_pinyin,alignment_status,spacing_status,review_status,review_note,updated_at) VALUES(?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(player_id) DO UPDATE SET original_name=COALESCE(player_name_alignment.original_name,excluded.original_name),suggested_name=excluded.suggested_name,surname_pinyin=excluded.surname_pinyin,alignment_status=excluded.alignment_status,spacing_status=excluded.spacing_status,review_status=excluded.review_status,review_note=excluded.review_note,updated_at=CURRENT_TIMESTAMP")
-      .bind(p.id,p.original_name||p.name_latin||null,suggested,result.surnamePinyin||null,result.alignment,result.spacing,result.review,result.note).run();
-     if(result.review==="auto_corrected"&&suggested!==p.name_latin){
-      await env.DB.prepare("UPDATE players SET name_latin=?,name=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND NOT EXISTS(SELECT 1 FROM player_name_alignment x WHERE x.player_id=players.id AND x.manual_name IS NOT NULL)").bind(suggested,p.name_zh||suggested,p.id).run();
-      autoFixed++;
+    for(const p of sourceRows.data){
+     if(p.manual_name||p.review_status==="manual")continue;
+     const category=classifyPlayerNationality(p.nationality);
+     let result;
+     if(category==="unknown"){
+      result={suggested:p.name_latin||"",surnamePinyin:"",alignment:"pending",spacing:"unchecked",review:"pending",note:"国籍缺失或无法识别，必须先人工确认国籍；暂不执行姓名规则"};
+     }else if(category==="chinese"){
+      result=evaluateChinesePlayerName({nameZh:p.name_zh,originalLatin:p.original_name??p.name_latin,nationality:p.nationality});
+     }else{
+      const parsed=prepareForeignNameForTransliteration(p.name_latin||"");
+      const cleanup=prepareForeignChineseNameCleanup(p.name_latin,p.name_zh);
+      if(!p.name_zh||!String(p.name_zh).trim()){
+       result={suggested:"",surnamePinyin:"",alignment:"pending",spacing:"not_applicable",review:"pending",note:parsed.status==="ready"?"外籍球员缺少中文译名，需按英文原名首尾词人工填写":"英文姓名结构无法可靠识别，需人工核验后填写中文译名；"+parsed.reason};
+      }else if(cleanup.status!=="ready"){
+       result={suggested:"",surnamePinyin:"",alignment:"pending",spacing:"not_applicable",review:"pending",note:cleanup.reason+"；请人工核验中文译名"};
+      }else{
+       const valid=/^[\u3400-\u9fff]+·[\u3400-\u9fff]+$/u.test(cleanup.suggested);
+       result={suggested:cleanup.suggested,surnamePinyin:"",alignment:cleanup.suggested===p.name_zh&&valid?"ok":"corrected",spacing:"not_applicable",review:valid&&cleanup.suggested===p.name_zh?"normal":"auto_corrected",note:cleanup.reason};
+       if(parsed.status!=="ready"){result.review="pending";result.alignment="pending";result.note="英文姓名结构无法可靠识别，需人工核验；"+parsed.reason}
+       else if(result.review==="auto_corrected"){
+        await env.DB.prepare("UPDATE players SET name=?,name_zh=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND name_zh=?").bind(cleanup.suggested,cleanup.suggested,p.id,p.name_zh).run();
+        autoFixed++;
+       }
+      }
      }
+     await env.DB.prepare("INSERT INTO player_name_alignment(player_id,original_name,suggested_name,surname_pinyin,alignment_status,spacing_status,review_status,review_note,updated_at) VALUES(?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(player_id) DO UPDATE SET original_name=COALESCE(player_name_alignment.original_name,excluded.original_name),suggested_name=excluded.suggested_name,surname_pinyin=excluded.surname_pinyin,alignment_status=excluded.alignment_status,spacing_status=excluded.spacing_status,review_status=excluded.review_status,review_note=excluded.review_note,updated_at=CURRENT_TIMESTAMP")
+      .bind(p.id,p.original_name||p.name_latin||null,result.suggested||null,result.surnamePinyin||null,result.alignment,result.spacing,result.review,result.note).run();
      if(result.review==="pending")reviewQueued++;
     }
-    const refreshed=await all(env.DB,"SELECT p.id,p.name,p.name_zh,p.name_latin,p.nationality,a.original_name,a.suggested_name,a.manual_name,a.surname_pinyin,a.alignment_status,a.spacing_status,a.review_status,a.review_note FROM player_name_alignment a JOIN players p ON p.id=a.player_id JOIN player_external_ids e ON e.player_id=p.id AND e.source='wcba' ORDER BY CASE a.review_status WHEN 'pending' THEN 0 WHEN 'auto_corrected' THEN 1 WHEN 'manual' THEN 2 ELSE 3 END,p.name LIMIT 1000");
-    return withCors(json({data:refreshed.data,scanned:rows.count,autoFixed,reviewQueued}),req,env)
+    const refreshed=await all(env.DB,"SELECT p.id,p.name,p.name_zh,p.name_latin,p.nationality,a.original_name,a.suggested_name,a.manual_name,a.surname_pinyin,a.alignment_status,a.spacing_status,a.review_status,a.review_note FROM player_name_alignment a JOIN players p ON p.id=a.player_id JOIN player_external_ids e ON e.player_id=p.id AND e.source='wcba' WHERE p.identity_status='active' ORDER BY CASE a.review_status WHEN 'pending' THEN 0 WHEN 'auto_corrected' THEN 1 WHEN 'manual' THEN 2 ELSE 3 END,p.name LIMIT 3000");
+    const data=refreshed.data.map(p=>({...p,player_type:classifyPlayerNationality(p.nationality)}));
+    return withCors(json({data,scanned:sourceRows.count,autoFixed,reviewQueued}),req,env)
    }
    if(u.pathname==="/api/admin/players/name-alignment/save"&&req.method==="POST"){
-    const b=await req.json().catch(()=>({})),id=Number(b.id),latin=str(b.name_latin,120);
-    if(!Number.isSafeInteger(id)||id<=0||!latin||!/[A-Za-z]/.test(latin)||! /\s/.test(latin))return withCors(json({error:"球员 ID 和带有姓/名空格的有效拼音必填"} ,400),req,env);
-    const player=await first(env.DB,"SELECT id,name_zh FROM players WHERE id=? AND EXISTS(SELECT 1 FROM player_external_ids e WHERE e.player_id=players.id AND e.source='wcba')",[id]);
+    const b=await req.json().catch(()=>({})),id=Number(b.id);
+    if(!Number.isSafeInteger(id)||id<=0)return withCors(json({error:"球员 ID 无效"},400),req,env);
+    const player=await first(env.DB,"SELECT p.id,p.name_zh,p.name_latin,p.nationality FROM players p WHERE p.id=? AND EXISTS(SELECT 1 FROM player_external_ids e WHERE e.player_id=p.id AND e.source='wcba')",[id]);
     if(!player)return withCors(json({error:"球员不存在或不属于 WCBA"},404),req,env);
-    await env.DB.prepare("INSERT INTO player_name_alignment(player_id,original_name,manual_name,suggested_name,alignment_status,spacing_status,review_status,review_note,updated_at) VALUES(?,(SELECT name_latin FROM players WHERE id=?),?,?, 'manual','ok','manual','管理员人工核验',CURRENT_TIMESTAMP) ON CONFLICT(player_id) DO UPDATE SET manual_name=excluded.manual_name,review_status='manual',alignment_status='manual',spacing_status='ok',review_note='管理员人工核验',updated_at=CURRENT_TIMESTAMP")
-      .bind(id,id,latin,latin).run();
-    await env.DB.prepare("UPDATE players SET name_latin=?,name=?,profile_status='complete',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(latin,player.name_zh||latin,id).run();
-    return withCors(json({ok:true,manual_name:latin}),req,env)
+    const category=classifyPlayerNationality(player.nationality);
+    if(category==="unknown"){
+     const nationality=str(b.nationality,100);
+     if(!nationality||classifyPlayerNationality(nationality)==="unknown")return withCors(json({error:"请先填写可识别的国籍"},400),req,env);
+     await env.DB.prepare("UPDATE players SET nationality=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(nationality,id).run();
+     await env.DB.prepare("INSERT INTO player_name_alignment(player_id,original_name,suggested_name,alignment_status,spacing_status,review_status,review_note,updated_at) VALUES(?,?,?,'pending','unchecked','pending','管理员补充了国籍，等待按对应国籍规则重新检测',CURRENT_TIMESTAMP) ON CONFLICT(player_id) DO UPDATE SET review_status='pending',review_note='管理员补充了国籍，等待按对应国籍规则重新检测',updated_at=CURRENT_TIMESTAMP").bind(id,player.name_latin||null,player.name_latin||null).run();
+     return withCors(json({ok:true,nationalityUpdated:true}),req,env)
+    }
+    if(category==="chinese"){
+     const latin=str(b.name_latin,120);
+     if(!latin||!/[A-Za-z]/.test(latin)||! /\s/.test(latin))return withCors(json({error:"请填写姓在前、姓与名之间有空格的有效拼音姓名"},400),req,env);
+     await env.DB.prepare("INSERT INTO player_name_alignment(player_id,original_name,manual_name,suggested_name,alignment_status,spacing_status,review_status,review_note,updated_at) VALUES(?,(SELECT name_latin FROM players WHERE id=?),?,?, 'manual','ok','manual','管理员人工核验',CURRENT_TIMESTAMP) ON CONFLICT(player_id) DO UPDATE SET manual_name=excluded.manual_name,review_status='manual',alignment_status='manual',spacing_status='ok',review_note='管理员人工核验',updated_at=CURRENT_TIMESTAMP").bind(id,id,latin,latin).run();
+     await env.DB.prepare("UPDATE players SET name_latin=?,name=?,profile_status='complete',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(latin,player.name_zh||latin,id).run();
+     return withCors(json({ok:true,manual_name:latin}),req,env)
+    }
+    const zh=str(b.name_zh,120);
+    if(!zh||! /^[\u3400-\u9fff]+·[\u3400-\u9fff]+$/u.test(zh))return withCors(json({error:"外国球员中文译名必须由两个汉字部分组成，并使用一个居中点（·）连接"},400),req,env);
+    await env.DB.prepare("UPDATE players SET name=?,name_zh=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(zh,zh,id).run();
+    await env.DB.prepare("INSERT INTO player_name_alignment(player_id,original_name,suggested_name,alignment_status,spacing_status,review_status,review_note,updated_at) VALUES(?,?,?,'manual','not_applicable','manual','管理员人工核验外国球员中文译名',CURRENT_TIMESTAMP) ON CONFLICT(player_id) DO UPDATE SET suggested_name=excluded.suggested_name,alignment_status='manual',spacing_status='not_applicable',review_status='manual',review_note='管理员人工核验外国球员中文译名',updated_at=CURRENT_TIMESTAMP").bind(id,player.name_latin||null,zh).run();
+    return withCors(json({ok:true,name_zh:zh}),req,env)
    }
    if(u.pathname==="/api/admin/players/normalize-names"&&req.method==="POST"){
     const rows=await all(env.DB,"SELECT p.id,p.name,p.name_zh,p.name_latin,p.nationality FROM players p WHERE EXISTS(SELECT 1 FROM player_external_ids e WHERE e.player_id=p.id AND e.source='wcba') AND (COALESCE(p.name_latin,'')<>'' OR COALESCE(p.name_zh,'')<>'') AND NOT EXISTS(SELECT 1 FROM player_name_alignment a WHERE a.player_id=p.id AND a.manual_name IS NOT NULL)");
