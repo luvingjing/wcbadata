@@ -35,12 +35,8 @@ export function prepareForeignNameForTransliteration(value) {
 export function normalizeForeignChineseName(value, latinName = "") {
   const raw = String(value ?? "").normalize("NFKC").trim();
   if (!raw || !/[\u3400-\u9fff]/.test(raw)) return raw;
-  const cleanup = latinName ? prepareForeignChineseNameCleanup(latinName, raw) : null;
-  if (cleanup?.status === "ready") return cleanup.suggested;
-  return raw
-    .replace(/[\s\u00b7\u0387\u2022\u2027\u30fb\u3001\/／\\|｜_＿—–-]+/gu, "·")
-    .replace(/·+/gu, "·")
-    .replace(/^·|·$/gu, "");
+  const cleanup = prepareForeignChineseNameCleanup(latinName, raw);
+  return cleanup.status === "ready" ? cleanup.suggested : raw;
 }
 
 export function normalizeRomanizedName(value, isChineseName = false) {
@@ -68,10 +64,9 @@ export function normalizeRomanizedName(value, isChineseName = false) {
 // Only split on separators already present in the Chinese name; never guess boundaries
 // inside an unseparated Chinese string.
 export function prepareForeignChineseNameCleanup(latinName, chineseName) {
-  const parsed = prepareForeignNameForTransliteration(latinName);
   const original = String(chineseName ?? "").normalize("NFKC").trim();
-  if (parsed.status !== "ready" || !/[\u3400-\u9fff]/u.test(original)) {
-    return { status: "review", original, suggested: "", reason: parsed.reason || "中文译名为空或不含汉字" };
+  if (!/[\u3400-\u9fff]/u.test(original)) {
+    return { status: "review", original, suggested: "", reason: "中文译名为空或不含汉字" };
   }
   const parts = original.split(/[\s\u00b7\u0387\u2022\u2027\u30fb\u3001.。/／\\\\|｜_＿—–-]+/u).filter(Boolean);
   if (parts.length < 2) {
