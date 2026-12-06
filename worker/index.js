@@ -609,7 +609,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
      let surname="",suggested="",alignment="pending",spacing="ok",review="pending",note="";
      const isCompound=compound.some(x=>zh.startsWith(x));
      if(hkTw){alignment="not_applicable";spacing=/\s/.test(raw)?"ok":"missing";review=spacing==="ok"?"not_required":"pending";note=spacing==="ok"?"港澳台姓名保留官方采集拼音":"官方拼音缺少姓与名的空格，待核验；不自动推断官方拼写"}
-     else if(isCompound){surname=zh.slice(0,2);spacing=/\\s/.test(raw)?"ok":"missing";note="复姓需要人工核验，暂不自动调整"}
+     else if(isCompound){surname=zh.slice(0,2);spacing=/\s/.test(raw)?"ok":"missing";note="复姓需要人工核验，暂不自动调整"}
      else{
       const surnameZh=Array.from(zh)[0]||"";
       surname=pinyin(surnameZh,{toneType:"none"}).replace(/\s+/g,"").toLowerCase();
