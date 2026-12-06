@@ -65,3 +65,12 @@
 /* Match center schedule list */
 .schedule-table-wrap{padding:0 12px 12px}.schedule-table{min-width:760px}.schedule-table th{padding:13px 12px}.schedule-table td{padding:16px 12px;vertical-align:middle}.schedule-game:hover{background:#ffffff05}.schedule-date{font-variant-numeric:tabular-nums;color:#dce5f2;min-width:142px}.schedule-group{display:inline-block;min-width:42px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;text-align:center;color:var(--accent);font-size:11px}.schedule-matchup{display:flex;align-items:center;gap:16px;min-width:290px}.schedule-matchup .team-label{min-width:100px;font-weight:650;color:var(--text)}.schedule-matchup .team-label:last-child{justify-content:flex-start}.schedule-score{min-width:58px;text-align:center;color:var(--text);font-variant-numeric:tabular-nums}.schedule-game-link{color:inherit;text-decoration:none}.schedule-game-link:hover .schedule-matchup{color:var(--blue)}.schedule-status{display:inline-block;color:var(--muted);font-size:11px;white-space:nowrap}.schedule-status.is-live{color:#f0b85b}.schedule-table td:nth-child(5),.schedule-table td:nth-child(6){color:var(--muted);font-size:11px}
 @media(max-width:760px){.schedule-table-wrap{padding:0 8px 8px}.schedule-table td{padding:13px 9px}.schedule-matchup{gap:9px}.schedule-matchup .team-label{min-width:82px}}
+
+/* Data portal analytics refinements */
+.hero-tags{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.hero-tags span{display:inline-flex;align-items:center;border:1px solid var(--line);background:#142238;color:#b9c8dc;border-radius:999px;padding:6px 11px;font-size:11px;letter-spacing:.02em}
+.metric-hint{display:block;color:var(--muted);font-size:10px;font-weight:500;margin-top:3px}
+#groupStandings .table-scroll table,#singleStandings .table-scroll table{min-width:980px}
+#groupStandings th,#singleStandings th{white-space:nowrap}
+#groupStandings td,#singleStandings td{font-variant-numeric:tabular-nums}
+@media(max-width:700px){.hero-tags{margin-top:13px}.hero-tags span{padding:5px 9px}}
