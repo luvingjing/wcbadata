@@ -1,7 +1,7 @@
 const API_BASE_URL="";
 const $=id=>document.getElementById(id);
 const api=async path=>{const r=await fetch(API_BASE_URL+path,{headers:{Accept:"application/json"}});if(!r.ok)throw new Error("API "+r.status);return r.json()};
-const formatBeijingTimestamp=v=>{if(!v)return"";const raw=String(v).trim(),d=new Date(/(?:Z|[+-]\\d{2}:?\\d{2})$/i.test(raw)?raw:raw.replace(" ","T")+"Z");if(Number.isNaN(d.getTime()))return raw;return new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}).format(d)};
+const formatBeijingTimestamp=v=>{if(!v)return"";const raw=String(v).trim(),d=new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)?raw:raw.replace(" ","T")+"Z");if(Number.isNaN(d.getTime()))return raw;return new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}).format(d)};
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let currentSeason="";
 function teamLabel(name,logo){const src=logo?"/"+encodeURI(logo):"";return '<span class="team-label">'+(src?'<img src="'+esc(src)+'" alt="" onerror="this.remove()">':"")+esc(name||"待定")+"</span>"}
