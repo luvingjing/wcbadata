@@ -662,7 +662,7 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
     // Existing profile and stat completeness is checked from the batch-level maps.
     const existingPlayer = playerByExternalId.get(playerId) || null;
     const existingSeasonMembership = existingPlayer?.hasSeasonMembership ? true : null;
-    const playerContext = existingPlayer ? { seasonId:seasonRow.id, playerId:existingPlayer.id, teamId:existingPlayer.teamId } : null;
+    let playerContext = existingPlayer ? { seasonId:seasonRow.id, playerId:existingPlayer.id, teamId:existingPlayer.teamId } : null;
     const sourcePage = "https://www.cba.net.cn/wcbaqyzhsj/index.jhtml?competitionId=56&seasonId=" + encodeURIComponent(seasonId) + "&playerId=" + encodeURIComponent(playerId);
     const requests = [];
     if (collectionMode !== "player_statistics") {
@@ -709,7 +709,7 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
           reused++;
           if (req.key === "player_header") {
             profilesCompleted++;
-            try { await upsertWcbaPlayerProfile(db, JSON.parse(prior.raw_json), seasonId, seasonName); profilesUpserted++; }
+            try { const profile = await upsertWcbaPlayerProfile(db, JSON.parse(prior.raw_json), seasonId, seasonName); playerContext = { seasonId:seasonRow.id, playerId:profile.playerId, teamId:null }; const membership = await db.prepare("SELECT team_id FROM player_team_seasons WHERE season_id=? AND player_id=?").bind(seasonRow.id,profile.playerId).first(); playerContext.teamId = membership?.team_id ?? null; profilesUpserted++; }
             catch (e) { errors++; results.push({label:req.label,key:req.key,ok:false,reused:true,snapshotId:prior.id,error:"正式入库失败："+String(e?.message||e).slice(0,200)}); continue; }
           } else {
             const savedPayload = JSON.parse(prior.raw_json);
@@ -742,7 +742,7 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
         if (!result.ok) errors++;
         else if (req.key === "player_header") {
           profilesCompleted++;
-          try { await upsertWcbaPlayerProfile(db, result.data, seasonId, seasonName); profilesUpserted++; }
+          try { const profile = await upsertWcbaPlayerProfile(db, result.data, seasonId, seasonName); playerContext = { seasonId:seasonRow.id, playerId:profile.playerId, teamId:null }; const membership = await db.prepare("SELECT team_id FROM player_team_seasons WHERE season_id=? AND player_id=?").bind(seasonRow.id,profile.playerId).first(); playerContext.teamId = membership?.team_id ?? null; profilesUpserted++; }
           catch (e) { errors++; results.push({label:req.label,key:req.key,ok:false,httpStatus:result.httpStatus,snapshotId,recordsDetected:count,error:"正式入库失败："+String(e?.message||e).slice(0,200)}); continue; }
         } else {
           const persisted = await upsertWcbaPlayerSeasonStats(db, playerId, result.data, verifiedPhaseId, req.params.dataType, req.params.countType, playerContext);
