@@ -2,8 +2,8 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101827">
-<meta name="description" content="WCBA 数据门户：赛程赛果、球队与球员排行榜、球队和球员档案。">
-<title>WCBA 数据门户 · WCBA Stats</title><link rel="stylesheet" href="/assets/style.css">
+<meta name="description" content="WCBA DATA 专业女篮数据门户，聚合实时比赛中心、赛程赛果、球队排名与球员数据。">
+<title>WCBA DATA · 中国女子篮球数据门户</title><link rel="stylesheet" href="/assets/style.css">
 </head>
 <body>
 <header class="topbar">
@@ -14,37 +14,54 @@
   </nav>
   <div class="header-tools"><label class="global-search"><span>⌕</span><input id="globalSearch" type="search" placeholder="搜索球队或球员" aria-label="搜索球队或球员"></label><select id="seasonSelect" aria-label="选择赛季"><option value="">选择赛季</option></select><a class="admin-link" href="/admin.html">管理</a></div>
 </header>
-<main>
-  <section class="hero hero-home" id="overview">
-    <div><p class="eyebrow">WOMEN'S CHINESE BASKETBALL ASSOCIATION</p><h1>WCBA <span>数据门户</span></h1><p class="sub">从每一场比赛，到每一位球员。探索中国女子篮球联赛数据。</p></div>
-    <div class="hero-side"><span><i class="live-dot"></i> <b id="dataStatus">正在连接数据</b></span><small id="updatedAt">数据更新时间待确认</small></div>
+<main class="home-main">
+  <section class="home-intro" id="overview">
+    <div><p class="eyebrow">WOMEN'S CHINESE BASKETBALL ASSOCIATION</p><h1>每一场比赛，<span>都有数据</span></h1><p class="sub">WCBA 赛场动态、比赛结果与球员表现，一站掌握。</p></div>
+    <div class="home-status"><span><i class="live-dot"></i><b id="dataStatus">正在连接数据</b></span><small id="updatedAt">数据更新时间待确认</small></div>
   </section>
-  <section class="metrics">
-    <article><span>比赛场次</span><strong id="matchCount">—</strong><small>当前赛季</small></article>
+
+  <section class="home-match-center" aria-labelledby="matchCenterTitle">
+    <div class="match-center-heading">
+      <div><p class="eyebrow">MATCH CENTER</p><h2 id="matchCenterTitle">比赛中心</h2><p>从正在进行的比赛，到最新赛果与接下来的赛程。</p></div>
+      <a class="match-all-link" href="/schedule.html">完整赛程与赛果 <span>↗</span></a>
+    </div>
+    <div class="match-center-layout">
+      <div class="match-feature" id="featuredMatch"><div class="match-loading">正在加载比赛数据…</div></div>
+      <div class="match-feed">
+        <div class="match-feed-tabs" aria-label="比赛分类"><span class="active">近期比赛</span><span>赛季赛程</span></div>
+        <div id="matchFeed"><div class="match-loading">正在整理比赛列表…</div></div>
+        <a class="match-feed-more" href="/schedule.html">查看全部比赛 <span>→</span></a>
+      </div>
+    </div>
+  </section>
+
+  <section class="home-metrics" aria-label="赛季数据概览">
+    <article><span>本赛季比赛</span><strong id="matchCount">—</strong><small>已收录比赛</small></article>
     <article><span>参赛球队</span><strong id="teamCount">—</strong><small>当前赛季</small></article>
     <article><span>球员档案</span><strong id="playerCount">—</strong><small>已收录球员</small></article>
-    <article><span>数据覆盖</span><strong id="dataCoverage" class="status-text">—</strong><small>采集状态</small></article>
+    <article><span>数据覆盖</span><strong id="dataCoverage" class="status-text">—</strong><small>采集任务状态</small></article>
   </section>
-  <section class="portal-grid">
-    <section class="panel span-two">
-      <div class="panel-head"><div><p class="eyebrow">MATCH CENTER</p><h2>赛程与最新赛果</h2></div><a class="text-link" href="/schedule.html">全部比赛 →</a></div>
-      <div class="table-scroll"><table><thead><tr><th>日期</th><th>主队</th><th>比分</th><th>客队</th><th>状态</th></tr></thead><tbody id="scheduleBody"><tr><td colspan="5" class="empty">正在读取比赛数据…</td></tr></tbody></table></div>
+
+  <section class="home-insights">
+    <section class="panel home-standings">
+      <div class="panel-head"><div><p class="eyebrow">LEAGUE TABLE</p><h2>联赛排名</h2></div><a class="text-link" href="/standings.html">完整积分榜 ↗</a></div>
+      <div class="home-table-scroll"><table><thead><tr><th>排名</th><th>球队</th><th>胜-负</th><th>胜率</th><th>净胜分</th></tr></thead><tbody id="standingsList"><tr><td colspan="5" class="empty">正在读取球队排名…</td></tr></tbody></table></div>
     </section>
-    <section class="panel">
-      <div class="panel-head"><div><p class="eyebrow">LEAGUE TABLE</p><h2>球队排行榜</h2></div><a class="text-link" href="/standings.html">完整榜单 →</a></div>
-      <div id="standingsList" class="ranking-preview"><div class="empty-block">正在读取球队排名…</div></div>
-    </section>
-    <section class="panel">
-      <div class="panel-head"><div><p class="eyebrow">PLAYER LEADERS</p><h2>得分榜</h2></div><a class="text-link" href="/rankings.html">更多数据 →</a></div>
-      <div id="playerLeaders" class="ranking-preview"><div class="empty-block">正在读取球员榜单…</div></div>
+    <section class="panel home-leaders">
+      <div class="panel-head"><div><p class="eyebrow">PLAYER LEADERS</p><h2>得分领跑者</h2></div><a class="text-link" href="/rankings.html">全部球员榜 ↗</a></div>
+      <div id="playerLeaders" class="leader-list"><div class="empty-block">正在读取球员榜单…</div></div>
     </section>
   </section>
-  <section class="portal-shortcuts">
-    <a href="/teams.html"><span>01</span><b>球队资料库</b><small>球队阵容与赛季战绩</small></a>
-    <a href="/players.html"><span>02</span><b>球员资料库</b><small>个人资料与职业数据</small></a>
-    <a href="/data.html"><span>03</span><b>数据中心</b><small>历史数据与统计说明</small></a>
+
+  <section class="home-discover">
+    <div class="discover-heading"><div><p class="eyebrow">EXPLORE WCBA DATA</p><h2>探索联赛数据</h2></div><span>从球队到球员，深入了解赛场表现</span></div>
+    <div class="portal-shortcuts">
+      <a href="/teams.html"><span>01 / TEAMS</span><b>球队资料库</b><small>阵容、战绩与球队档案</small><i>↗</i></a>
+      <a href="/players.html"><span>02 / PLAYERS</span><b>球员资料库</b><small>球员信息与个人赛季数据</small><i>↗</i></a>
+      <a href="/data.html"><span>03 / DATA LAB</span><b>数据中心</b><small>历史数据、统计指标与数据说明</small><i>↗</i></a>
+    </div>
   </section>
   <footer><span>WCBA DATA · 女篮数据门户</span><span>数据来源与统计口径见 <a href="/data.html">数据中心</a> · <a href="https://www.cba.net.cn/" target="_blank" rel="noreferrer">中国篮协官网 ↗</a></span></footer>
 </main>
-<script src="/assets/app.js?v=20261206-data-connect-v2" defer></script>
+<script src="/assets/app.js?v=20261206-match-center-v1" defer></script>
 </body></html>
