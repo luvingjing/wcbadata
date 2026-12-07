@@ -411,8 +411,14 @@ export async function persistWcbaMatchDetails(db, seasonId, phaseId, game, score
     ).bind(match.id,teamId,JSON.stringify(stats)));
     teamStatsWritten++;
   }
-  const scoreProcess = processPayload?.status === 0 && Array.isArray(processPayload.data) ? processPayload.data : [];
+  const hasFreshScoreProcess = processPayload?.status === 0 && Array.isArray(processPayload.data);
+  const scoreProcess = hasFreshScoreProcess ? processPayload.data : [];
   let scoreEventsWritten = 0;
+  // Replace the event stream only after a valid official response. This also
+  // removes stale tail events when the corrected feed contains fewer events.
+  if (hasFreshScoreProcess) statements.push(
+    db.prepare("DELETE FROM match_score_events WHERE match_id=?").bind(match.id)
+  );
   for (let i = 0; i < scoreProcess.length; i++) {
     const event = scoreProcess[i];
     const leadScoreRaw = event?.leadScore;
@@ -732,12 +738,8 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
         const countTypes = dataType === "1" ? ["0","1","2"] : ["1"];
         for (const countType of countTypes) {
           const sourceCountType = dataType + ":" + countType;
-          const saved = existingPlayer && statsAlreadySaved.has(playerId + "|" + sourceCountType);
-          if (saved) {
-            statisticsCompleted++;
-            results.push({label:"player_stats_"+playerId+"_d"+dataType+"_c"+countType,key:"player_statistics",ok:true,skipped:true,reason:"该项统计已正式入库"});
-            continue;
-          }
+          // Season statistics can change after every game. Existing rows are
+          // updated from a fresh official response on each new statistics task.
           requests.push({
             key:"player_statistics",params:{seasonId,phaseId:verifiedPhaseId,playerId,dataType,countType},
             label:"player_stats_"+playerId+"_d"+dataType+"_c"+countType
@@ -755,7 +757,7 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
         const endpointUpperBound = endpointPrefix + "\uffff";
         const prior = await db.prepare("SELECT id,parse_status,raw_json FROM raw_api_snapshots WHERE endpoint COLLATE NOCASE >= ? AND endpoint COLLATE NOCASE < ? AND request_params=? ORDER BY id DESC LIMIT 1")
           .bind(endpointPrefix, endpointUpperBound, requestJson).first();
-        if (prior?.parse_status === "captured") {
+        if (prior?.parse_status === "captured" && req.key !== "player_statistics") {
           reused++;
           if (req.key === "player_header") {
             profilesCompleted++;
