@@ -1,0 +1,1 @@
+(()=>{const ua=navigator.userAgent||"";const hint=navigator.userAgentData?.mobile;const mobile=typeof hint==="boolean"?hint:/Android|iPhone|iPod|Mobile|Windows Phone|BlackBerry/i.test(ua);document.documentElement.dataset.deviceMode=mobile?"mobile":"desktop";document.documentElement.dataset.deviceClass=mobile?"handheld":"full";})();
