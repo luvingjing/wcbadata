@@ -12,22 +12,29 @@
   </style>
 <link rel="stylesheet" href="/assets/wkbl-inspired.css?v=20261207-v1"><script src="/assets/device-mode.js?v=20261207-v1" defer></script></head>
 <body>
-  <header class="topbar"><a class="brand" href="/"><span class="brand-mark">W</span><span>WCBA<span class="muted">DATA</span></span></a><button class="nav-toggle" id="navToggle" aria-label="打开导航" aria-expanded="false">☰</button><nav id="mainNav"><a href="/">首页</a><a href="/schedule.html">赛程赛果</a><a href="/standings.html">球队排行榜</a><a href="/rankings.html">球员排行榜</a><a href="/teams.html">球队</a><a class="active" href="/players.html">球员</a><a href="/national-team.html">中国女篮</a><a href="/data.html">数据中心</a></nav><div class="header-tools"><label class="global-search"><span>⌕</span><input id="globalSearch" type="search" placeholder="搜索球队或球员" aria-label="搜索球队或球员"></label><select id="seasonSelect" aria-label="选择赛季"><option value="">选择赛季</option></select><a class="admin-link" href="/admin.html">管理</a></div></header>
+  <header class="topbar"><a class="brand" href="/"><span class="brand-mark">W</span><span>WCBA<span class="muted">DATA</span></span></a><button class="nav-toggle" id="navToggle" aria-label="打开导航" aria-expanded="false">☰</button><nav id="mainNav"><a href="/">首页</a><a href="/schedule.html">赛程赛果</a><a href="/teams.html">球队</a><a href="/players.html">球员</a><a href="/data.html">数据中心</a></nav><div class="header-tools"><label class="global-search"><span>⌕</span><input id="globalSearch" type="search" placeholder="搜索球队或球员" aria-label="搜索球队或球员"></label><select id="seasonSelect" aria-label="选择赛季"><option value="">选择赛季</option></select><a class="admin-link" href="/admin.html">管理</a></div></header>
   <main>
-    <section class="directory-hero">
-      <p class="eyebrow">PLAYER DIRECTORY</p>
-      <h1>WCBA 球员名录</h1>
-      <p>按赛季浏览球员档案，支持中文名和英文名搜索。</p>
-    </section>
-    <section class="panel">
-      <div class="directory-tools">
-        <div><strong>球员列表</strong><div class="directory-meta" id="directoryCount">正在读取球员数据…</div></div>
-        <label class="search"><span>⌕</span><input id="playerSearch" type="search" placeholder="搜索球员姓名 / 英文名 / 球队" autocomplete="off"></label><div class="directory-filters"><label>球队<select id="teamFilter"><option value="">全部球队</option></select></label><label>位置<select id="positionFilter"><option value="">全部位置</option><option value="PG">控球后卫</option><option value="SG">得分后卫</option><option value="SF">小前锋</option><option value="PF">大前锋</option><option value="CENTER">中锋</option></select></label><label>排序<select id="playerSort"><option value="default">默认</option><option value="age_asc">年龄：从小到大</option><option value="age_desc">年龄：从大到小</option><option value="height_desc">身高：从高到低</option><option value="height_asc">身高：从低到高</option><option value="weight_desc">体重：从重到轻</option><option value="weight_asc">体重：从轻到重</option></select></label></div>
-      </div>
-      <div id="playerList" class="directory-grid"><div class="directory-state">正在加载…</div></div>
-    </section>
-    <footer><span>WCBA STATS</span><span>球员资料以已入库的官方来源数据为准 · <a href="https://www.cba.net.cn/" target="_blank" rel="noreferrer">WCBA 官方网站 ↗</a></span></footer>
-  </main>
+<section class="page-hero"><p class="eyebrow">WCBA PLAYERS</p><h1>球员</h1><p>球员名录、个人档案、赛季表现与各项数据排名统一在这里查看。</p></section>
+<section id="playerDetailView" hidden>
+ <p class="back-link-wrap"><a class="back-link" href="/players.html">← 返回球员名录</a></p>
+ <section class="profile-hero"><div id="profileContent" class="profile-state">正在读取球员档案…</div></section>
+ <section class="panel" id="seasonStatsPanel" hidden><div class="panel-head"><div><p class="eyebrow">SEASON PERFORMANCE</p><h2>赛季表现与统计明细</h2><p class="section-caption">根据已入库赛季统计展示；不同统计口径分开展示</p></div></div><div id="seasonStats"></div></section>
+</section>
+<div id="playerDirectoryView">
+ <section class="panel">
+  <div class="directory-tools"><div><strong>球员名录</strong><div class="directory-meta" id="directoryCount">正在读取球员数据…</div></div>
+  <label class="search"><span>⌕</span><input id="playerSearch" type="search" placeholder="按姓名、英文名或球队筛选" autocomplete="off"></label>
+  <div class="directory-filters"><label>球队<select id="teamFilter"><option value="">全部球队</option></select></label><label>位置<select id="positionFilter"><option value="">全部位置</option><option value="PG">控球后卫</option><option value="SG">得分后卫</option><option value="SF">小前锋</option><option value="PF">大前锋</option><option value="CENTER">中锋</option></select></label><label>排序<select id="playerSort"><option value="default">默认</option><option value="age_asc">年龄：从小到大</option><option value="age_desc">年龄：从大到小</option><option value="height_desc">身高：从高到低</option><option value="height_asc">身高：从低到高</option><option value="weight_desc">体重：从重到轻</option><option value="weight_asc">体重：从轻到重</option></select></label></div>
+  </div>
+  <div id="playerList" class="directory-grid"><div class="directory-state">正在加载…</div></div>
+ </section>
+ <section class="panel"><div class="panel-head"><div><p class="eyebrow">PLAYER LEADERS</p><h2>球员排行榜</h2></div><span class="pill">官方统计</span></div>
+  <div class="page-tools"><label>统计指标 <select id="categoryFilter"><optgroup label="基础数据"><option value="pts">得分</option><option value="reb">篮板</option><option value="ast">助攻</option><option value="stl">抢断</option><option value="blk">盖帽</option><option value="tov">失误</option><option value="min">出场时间</option><option value="games">出场场次</option></optgroup><optgroup label="投篮数据"><option value="fgm">投篮命中</option><option value="fga">投篮出手</option><option value="fgp">投篮命中率</option><option value="tpm">三分命中</option><option value="tpa">三分出手</option><option value="tpp">三分命中率</option><option value="ftm">罚球命中</option><option value="fta">罚球出手</option><option value="ftp">罚球命中率</option></optgroup><optgroup label="综合表现"><option value="dd2">两双</option><option value="td3">三双</option></optgroup></select></label><label>赛段 <select id="phaseFilter"><option value="">全部赛段</option></select></label></div>
+  <div class="table-scroll"><table><thead><tr><th>排名</th><th>球员</th><th>球队</th><th>统计值</th></tr></thead><tbody id="rankingRows"><tr><td colspan="4" class="empty">正在加载…</td></tr></tbody></table></div>
+ </section>
+</div>
+<footer><span>WCBA DATA · 女篮数据门户</span><span>球员档案和排行榜仅展示项目已入库的数据</span></footer>
+</main>
   <script src="/assets/players.js?v=20261206-data-connect-v2" defer></script>
-</body>
+<script src="/assets/players.js?v=20261207-ia-v1" defer></script><script src="/assets/global-search.js?v=20261207-ia-v1" defer></script></body>
 </html>
