@@ -91,6 +91,6 @@
 | 日期 | 事项 | 文件/迁移 | GitHub Commit | CI/测试 | Cloudflare 部署 | 线上 API/D1 核验 |
 |---|---|---|---|---|---|---|
 | 2026-12-07 | 首轮外站研究与项目架构审计文档 | docs/WCBA_DATA_ARCHITECTURE.md、docs/WCBA_DEVELOPMENT_ROADMAP.md、docs/wcba-project-status.html、admin.html | 773a7419a0ae90b6ce067da387808aefa1ff5fcd | CI run 504 success | 待线上核验 | 待线上核验 |
-| 2026-12-07 | 接入官方 playerdata/playermaxitem | worker/wcba-source.js、worker/wcba-collector.js、worker/wcba-domain-collector.js | 9edd7cc + ef7bee1 + 83cbedb + 0c9749e | 待执行 | 待线上核验 | 待线上核验 |
+| 2026-12-07 | 接入官方 playerdata/playermaxitem | worker/wcba-source.js、worker/wcba-collector.js、worker/wcba-domain-collector.js | 9edd7cc + ef7bee1 + 83cbedb + 0c9749e | CI run 505–508 success（语法检查） | 待线上核验 | 待线上核验 |
 
 **状态更新规则：** 代码提交不能自动将 Cloudflare 部署或线上核验标记为完成；任务 completed 不能自动将该赛季的数据完整性标记为完成。
