@@ -78,42 +78,9 @@ WCBA DATA 是一个面向球迷的中国女子篮球联赛数据整理与浏览�
 
 项目采取逐步核实、逐步完善的方式推进。对于尚未验证的数据接口、尚未完成的采集链路或覆盖不完整的历史赛季，不会提前宣称已经实现。
 
-## 项目开发资料
-
-以下文档记录项目的数据模型、开发状态和官方接口信息，方便后续维护及平台迁移：
-
-- [数据架构与开发规范](docs/WCBA_DATA_ARCHITECTURE.md)
-- [开发进度与整改计划](docs/WCBA_DEVELOPMENT_ROADMAP.md)
-- [项目数据情况与赛季维护清单](docs/wcba-project-status.html)
-- [WCBA 官方接口调用清单](docs/wcba-api-catalog.html)
-
 ## 技术架构
 
-项目采用 Cloudflare Pages、Pages Functions 和 Cloudflare D1 构建：
-
-- **前端**：原生 HTML、CSS 和 JavaScript，由 Cloudflare Pages 托管。
-- **后端 API**：Cloudflare Pages Functions，入口为 `functions/api/[[path]].js`。
-- **共享业务逻辑**：`worker/index.js` 及 `worker/` 下的数据源和采集模块；这些文件作为项目代码的一部分，不代表另有独立常驻 Worker。
-- **数据库**：Cloudflare D1，项目绑定名为 `DB`，数据库为 `wcba-db`。
-- **自动化维护**：GitHub Actions 与后台采集工具协同完成数据检查和采集任务。
-
-## 主要目录
-
-- `index.html`、`schedule.html`、`standings.html`、`rankings.html`、`teams.html`、`team.html`、`players.html`、`player.html`、`match.html`、`data.html`：公开数据页面。
-- `admin.html`、`assets/admin.js`：管理后台。
-- `assets/app.js`、`assets/portal.js`：前台页面交互逻辑。
-- `functions/api/`：Pages Functions API 路由。
-- `worker/`：共享 API 逻辑、官方数据源适配器和数据采集模块。
-- `migrations/`：D1 数据库结构迁移文件。
-- `docs/`：项目架构、开发路线图、数据状态和接口清单。
-
-## 相关链接
-
-- 在线平台：https://wcbadata.pages.dev/
-- 赛程赛果：https://wcbadata.pages.dev/schedule.html
-- 数据中心：https://wcbadata.pages.dev/data.html
-- 管理后台：https://wcbadata.pages.dev/admin
-- 中国篮球协会官网：https://www.cba.net.cn/
+项目采用 Cloudflare Pages、Pages Functions、Cloudflare D1 和 GitHub Actions 构建，负责网站展示、数据服务、数据存储及自动化维护。
 
 ---
 
