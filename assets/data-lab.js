@@ -35,7 +35,7 @@ async function loadHistorical(){
  const collected=[];
  for(const s of seasons){
   try{const rows=await rankings(s.id,category,average);if(token!==historyToken)return;
-   for(const x of rows){if(x.value!==null&&x.value!==undefined&&Number.isFinite(Number(x.value)))collected.push({...x,seasonId:String(s.id),seasonName:s.name})}
+   for(const x of rows){const expected=average?"1:1":"1:0";if(x.source_count_type&&x.source_count_type!==expected)continue;if(x.value!==null&&x.value!==undefined&&Number.isFinite(Number(x.value)))collected.push({...x,seasonId:String(s.id),seasonName:s.name})}
   }catch{}
  }
  if(token!==historyToken)return;
@@ -44,7 +44,7 @@ async function loadHistorical(){
 async function loadSeasonLeaders(){
  const category=metric(),average=count()==="average";
  try{
-  const rows=await rankings(activeSeason,category,average);
+  const rows=(await rankings(activeSeason,category,average)).filter(x=>!x.source_count_type||x.source_count_type===(average?"1:1":"1:0"));
   $("seasonRows").innerHTML=rows.slice(0,15).map(x=>'<tr><td>'+esc(x.rank??"—")+'</td><td><a href="'+playerHref(x)+'">'+esc(playerName(x))+'</a></td><td>'+esc(x.team||"—")+'</td><td><b>'+esc(fmt(x.value))+'</b></td></tr>').join("")||'<tr><td colspan="4" class="lab-state">该赛季没有此项目的已入库榜单。</td></tr>';
  }catch{$("seasonRows").innerHTML='<tr><td colspan="4" class="lab-state">赛季排行榜暂时无法读取。</td></tr>'}
 }
