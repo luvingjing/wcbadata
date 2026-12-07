@@ -1,4 +1,5 @@
 import { probeWcbaEndpoint } from "./wcba-source.js";
+import { wcbaGameDayDelta, wcbaHasRecentOrUndatedGame } from "./wcba-time.js";
 import { upsertWcbaHomeTeamStandings, persistWcbaMatchDetails } from "./wcba-collector.js";
 
 const COMPETITION_ID = "56";
@@ -33,7 +34,7 @@ const extractGames = payload => findArray(payload, ["list","rows","records","mat
     ? group.games.map(game => ({
         ...game,
         roundId:game.roundId ?? game.round_id ?? group.roundId ?? group.round_id ?? null,
-        _scheduleDate:game._scheduleDate ?? group.date ?? null
+        _scheduleDate:game._scheduleDate ?? group.date ?? group.matchDate ?? group.gameDate ?? group.scheduleDate ?? null
       }))
     : [group]
 );
@@ -480,6 +481,30 @@ export async function runWcbaDomainTask(db, task, requestId) {
       const errorsBeforeMatch = errorCount;
       const matchId = game.matchId ?? game.id, gameId = game.gameId;
       if (matchId === undefined || gameId === undefined) throw new Error("赛程记录缺少官方 matchId/gameId，不能猜测");
+      const gameDayDelta = wcbaGameDayDelta(game);
+      // WCBA schedule dates are Beijing calendar dates. Future fixtures are
+      // never queried; completed fixtures older than three Beijing dates are
+      // reused unless their relational detail data is still incomplete.
+      const existingMatch = await db.prepare("SELECT id FROM matches WHERE official_game_id=?").bind(String(gameId)).first();
+      let detailsComplete = false;
+      if (existingMatch?.id) {
+        const [periods, teamStats, events] = await Promise.all([
+          db.prepare("SELECT COUNT(*) AS n FROM match_period_scores WHERE match_id=?").bind(existingMatch.id).first(),
+          db.prepare("SELECT COUNT(*) AS n FROM team_match_stats WHERE match_id=?").bind(existingMatch.id).first(),
+          db.prepare("SELECT COUNT(*) AS n FROM match_score_events WHERE match_id=?").bind(existingMatch.id).first()
+        ]);
+        detailsComplete = Number(periods?.n || 0) > 0 && Number(teamStats?.n || 0) >= 2 && Number(events?.n || 0) > 0;
+      }
+      if (gameDayDelta !== null && gameDayDelta < 0) {
+        processedMatches++;
+        persistedTotals.matches++;
+        continue;
+      }
+      if (gameDayDelta !== null && gameDayDelta > 3 && detailsComplete) {
+        processedMatches++;
+        persistedTotals.matches++;
+        continue;
+      }
       const detailPage = "https://www.cba.net.cn/wcbascsgqdsj/index.jhtml?gameId=" + encodeURIComponent(gameId) +
         "&matchId=" + encodeURIComponent(matchId) + "&seasonId=" + encodeURIComponent(seasonId) + "&competitionId=56";
       const scores = await runCapture("match_scores", "match_scores_" + gameId, detailPage, { matchId:String(matchId), gameId:String(gameId) });
@@ -517,6 +542,10 @@ export async function runWcbaDomainTask(db, task, requestId) {
   }
 
   if (task.task_type === "team_statistics") {
+    const scheduledGames = await scheduleFixtures(db, seasonId);
+    if (scheduledGames.length && !wcbaHasRecentOrUndatedGame(scheduledGames)) {
+      return { done:true, nextOffset:1, total:1, cursor:{ skipped:true, reason:"赛程中没有今天至过去三天内的比赛；按北京时间复用已有球队统计" }, skipped:true, requestCount, successCount, errorCount, snapshotCount };
+    }
     const standings = await runCapture("team_rank_home", "team_standings", pageFor("team_rank_home", seasonId), {
       competitionId:COMPETITION_ID, seasonId
     });
