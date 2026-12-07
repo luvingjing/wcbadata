@@ -21,7 +21,7 @@ function renderStats(items){
   const obj=parseStats(item.stats_json),pairs=metricPairs(item),phase=String(item.phase_id||"").replace(/^phase:/,"").replace(/^round:/,"轮次 ");
   const type=dataNames[String(item.data_type??obj.dataType)]||"统计数据";
   const count=countLabel(item,obj);
-  const rows=pairs.map(([k,v])=>'<tr><th>'+esc(labels[k]||k.replace(/_/g," "))+'</th><td>'+esc(metricValue(v,k))+'</td></tr>').join("");
+  const rows=pairs.map(([k,v])=>'<tr><th>'+esc(labels[k]||labels[String(k).toLowerCase()]||k.replace(/_/g," "))+'</th><td>'+esc(metricValue(v,k))+'</td></tr>').join("");
   return '<section class="season-stat-card"><div class="season-stat-head"><div><strong>'+esc(item.season||"赛季")+'</strong><span>'+esc([item.team,phase].filter(Boolean).join(" · ")||"赛季统计")+'</span></div><div class="season-stat-tags"><i>'+esc(type)+'</i>'+(count?'<i>'+esc(count)+'</i>':"")+'</div></div>'+(rows?'<div class="stats-wrap"><table class="player-stat-table"><tbody>'+rows+'</tbody></table></div>':'<div class="profile-state">该赛段暂无可展示的统计字段。</div>')+'</section>';
  }).join("");
 }
