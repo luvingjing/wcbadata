@@ -33,7 +33,7 @@
 
 | 编号 | 工作项 | 状态 | 验收标准 |
 |---|---|---|---|
-| P0-01 | 调查 WCBA 数据中心“球员比赛统计”接口 | 进行中 | 取得官方页面脚本/请求 URL/参数/真实响应样本，确认是否逐场、字段范围、首发和出场时间 |
+| P0-01 | 调查 WCBA 数据中心“球员比赛统计”接口 | 页面源码已确认接口/参数/字段结构；真实 JSON 响应待核验 | 页面源码确认 playerdata 与 playermaxitem 均按 gameId 请求；核对实际响应、字段类型、未出场球员和线上采集结果 |
 | P0-02 | 调查球员高阶、球队比赛、球队高阶、TUD 接口 | 待开始 | 每类接口形成来源、参数、字段字典和可用性结论 |
 | P0-03 | 只读审计线上 D1 各赛季行数和覆盖率 | 待线上核验 | 输出按 season/phase 的球队、阵容、球员档案、比赛、比分、球队统计、球员统计覆盖表 |
 | P0-04 | 核对所有 21 个迁移在生产 D1 的实际应用状态 | 待线上核验 | 与 migration ledger/实际 schema 对照，不能仅依赖 /api/health |
@@ -50,7 +50,7 @@
 | P1-03 | 修复历史球员统计因“无近期比赛”被跳过 | 待开始 | 缺失统计可强制补采；完整历史数据才允许跳过 |
 | P1-04 | 修复历史球队排名因“无近期比赛”被跳过 | 待开始 | 先核验 standings 存在和完整度，再决定跳过 |
 | P1-05 | 建立 WCBA 官方统计字段字典 | 待开始 | 每个指标有定义、单位、selector、scope、可加总属性 |
-| P1-06 | 接入经验证的球员单场统计 | 暂缓（等待 P0-01） | 真实比赛样本通过字段和完整性校验后才入库 |
+| P1-06 | 接入球员单场统计采集 | 代码已接入，待 CI/线上验证 | playerdata 原始快照、player_match_stats 正式入库、双方球队/球员 ID 映射、历史回填和完整性检查均通过 |
 | P1-07 | 建设球队赛季技术统计标准化模型 | 待开始 | 区分排名、球队单场、球队赛季 totals/per game/advanced |
 | P1-08 | 统一统计 selector 和前端标签映射 | 待开始 | 页面标签与官方口径逐项对应，不使用含糊数字标签 |
 | P1-09 | 建立历史数据补采和修订机制 | 待开始 | 历史缺失可补齐，官方修订可追溯，原始快照保留 |
@@ -80,16 +80,17 @@
 
 ## F. 当前风险和执行顺序
 
-1. 先完成 P0-01：WCBA 官方数据中心的球员比赛统计等栏目，可能改变采集架构。
+1. 已依据用户提供的比赛页源码确认 playerdata/playermaxitem 两个接口，并完成代码接入；下一步先用 CI 和真实线上比赛验证响应映射及 D1 表结构。
 2. 并行完成 P0-03/P0-04：没有真实 D1 覆盖率，就不能判断历史赛季是否齐全。
-3. 完成统计字典与球员/球队关系设计，再决定迁移。
-4. 接口和数据模型确认后再实现球员单场统计与球队赛季统计。
-5. 最后扩展页面和排行榜。
+3. 以 player_match_stats 单场记录为基础，另行设计不覆盖官方 player_season_stats 的平台赛季汇总。
+4. 建立历史赛季按 gameId 补采能力，并检查官方数据修订后的幂等更新。
+5. 最后扩展比赛详情、球员赛季统计和排行榜页面。
 
 ## G. 每次开发提交的记录格式
 
 | 日期 | 事项 | 文件/迁移 | GitHub Commit | CI/测试 | Cloudflare 部署 | 线上 API/D1 核验 |
 |---|---|---|---|---|---|---|
-| 2026-12-07 | 首轮外站研究与项目架构审计文档 | docs/WCBA_DATA_ARCHITECTURE.md、docs/WCBA_DEVELOPMENT_ROADMAP.md、docs/wcba-project-status.html、admin.html | 待提交后填写 | 待执行 | 待执行 | 待执行 |
+| 2026-12-07 | 首轮外站研究与项目架构审计文档 | docs/WCBA_DATA_ARCHITECTURE.md、docs/WCBA_DEVELOPMENT_ROADMAP.md、docs/wcba-project-status.html、admin.html | 773a7419a0ae90b6ce067da387808aefa1ff5fcd | CI run 504 success | 待线上核验 | 待线上核验 |
+| 2026-12-07 | 接入官方 playerdata/playermaxitem | worker/wcba-source.js、worker/wcba-collector.js、worker/wcba-domain-collector.js | 9edd7cc + ef7bee1 + 83cbedb + 0c9749e | 待执行 | 待线上核验 | 待线上核验 |
 
 **状态更新规则：** 代码提交不能自动将 Cloudflare 部署或线上核验标记为完成；任务 completed 不能自动将该赛季的数据完整性标记为完成。
