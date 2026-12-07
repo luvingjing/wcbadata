@@ -251,7 +251,7 @@ async function driveSavedTask(task,options={}){
  let offset=Number(task.next_offset||0),total=Number(task.total_players||1),done=false,lastResult=null;
  if(!quiet){out.hidden=false;out.textContent="继续任务 #"+task.run_id+"，从 "+offset+"/"+total+" 恢复…";}
  while(!done){
-  let b;
+  let b;const previousOffset=offset;
   try{
    b=await api("/api/admin/wcba/tasks/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({run_id:task.run_id})});
    lastResult=b;offset=Number(b.nextOffset??offset);total=Number(b.total??total);done=Boolean(b.done);
@@ -260,7 +260,7 @@ async function driveSavedTask(task,options={}){
    if(typeof options.onProgress==="function")options.onProgress(line);
    task.next_offset=offset;
    if(b.status==="paused"||b.status==="failed"||b.status==="cancelled"||b.ok===false)done=true;
-   else if(!done&&offset===Number(task.next_offset_before??task.next_offset??0)&&!b.requestCount){
+   else if(!done&&offset===previousOffset&&!b.requestCount){
     const stalled=line+"；任务没有推进进度，已停止自动循环，请检查日志。";
     if(!quiet)out.textContent=stalled;
     if(typeof options.onProgress==="function")options.onProgress(stalled);
