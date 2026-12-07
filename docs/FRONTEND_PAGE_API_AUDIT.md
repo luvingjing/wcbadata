@@ -21,7 +21,7 @@ The header search is global and appears in the top navigation on public pages. I
 | Schedule & Results | Schedule list; selecting a game opens its box score in the same page, including period scores, team comparison and player game stats | `/api/seasons`, `/api/schedule`, `/api/teams`, `/api/matches/:id` |
 | Teams | Team directory, team rankings, team profile, season records and roster | `/api/seasons`, `/api/teams`, `/api/teams/:id`, `/api/phases`, `/api/standings` |
 | Players | Player directory, player rankings, player profile and season statistics | `/api/seasons`, `/api/teams`, `/api/players`, `/api/players/:officialPlayerId`, `/api/phases`, `/api/rankings` |
-| Data Center | Cross-season single-season records and leaderboards (total and per-game); derived player efficiency, eFG% and TS% when required source fields are present | `/api/seasons`, `/api/rankings`, `/api/players/:officialPlayerId` |
+| Data Center | Cross-season single-season records and leaderboards (total and per-game); derived player efficiency, eFG% and TS% when required source fields are present | `/api/seasons`, `/api/rankings`, `/api/players/:officialPlayerId`, `/api/tud-rankings` |
 | China Women's National Team | Separate planned archive for senior and youth national teams; WCBA club records are never repurposed as national-team data | No verified national-team API endpoint; planned static archive only |
 
 Legacy URLs remain as redirects for compatibility:
@@ -47,4 +47,4 @@ Desktop and mobile share the same WKBL-inspired visual language. Mobile reorgani
 
 ### T/U/D foul metrics
 
-犯规统计作为球队/球员比赛技术统计中的普通指标展示，不建立独立页面或数据表。前台简称统一为“技犯”“恶犯”“夺权”，并在赛程赛果、球员档案/排行榜和数据中心解释其英文术语：Technical Foul、Unsportsmanlike Foul、Disqualifying Foul。特殊犯规合计仅在三项来源值均存在时计算，缺失值不按 0 处理。API 读取现有 JSON 统计，不新增数据库列或改变响应结构。
+犯规统计作为球队/球员比赛技术统计中的普通指标展示，不建立独立页面或数据表。前台简称统一为“技犯”“恶犯”“夺权”，并在赛程赛果、球员档案/排行榜和数据中心解释其英文术语：Technical Foul、Unsportsmanlike Foul、Disqualifying Foul。特殊犯规合计优先使用 CBA 官方 `sumValues`。球员 TUD 榜单直接读取官方 `/datahub/cbamatch/dc/playertudpage`，通过服务端 `/api/tud-rankings` 逐页拉取；球队 TUD 按球员记录中的官方 `teamId` 汇总全部分页。该专用 TUD 接口是经用户确认的官方来源，不新增数据库表或列。
