@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const labels={pts:"得分",points:"得分",reb:"篮板",rebounds:"篮板",oreb:"进攻篮板",offensive_rebounds:"进攻篮板",dreb:"防守篮板",defensive_rebounds:"防守篮板",ast:"助攻",assists:"助攻",stl:"抢断",steals:"抢断",blk:"盖帽",blocks:"盖帽",tov:"失误",turnovers:"失误",pf:"犯规",fouls:"犯规",fgm:"投篮命中",fga:"投篮出手",fgp:"投篮命中率",tpm:"三分命中",tpa:"三分出手",tpp:"三分命中率",ftm:"罚球命中",fta:"罚球出手",ftp:"罚球命中率",min:"出场时间",minutes:"出场时间",games:"出场场次",gp:"出场场次",dd2:"两双",td3:"三双",eff:"效率值",efficiency:"效率值"};
+const labels={pts:"得分",points:"得分",reb:"篮板",rebounds:"篮板",oreb:"进攻篮板",offensive_rebounds:"进攻篮板",dreb:"防守篮板",defensive_rebounds:"防守篮板",ast:"助攻",assists:"助攻",stl:"抢断",steals:"抢断",blk:"盖帽",blocks:"盖帽",tov:"失误",turnovers:"失误",pf:"犯规",fouls:"犯规",t:"技术犯规（T）",technical_foul:"技术犯规（T）",technical_fouls:"技术犯规（T）",u:"违反体育道德犯规（U）",unsportsmanlike_foul:"违反体育道德犯规（U）",unsportsmanlike_fouls:"违反体育道德犯规（U）",d:"取消比赛资格犯规（D）",disqualifying_foul:"取消比赛资格犯规（D）",disqualifying_fouls:"取消比赛资格犯规（D）",tud:"TUD犯规合计",fgm:"投篮命中",fga:"投篮出手",fgp:"投篮命中率",tpm:"三分命中",tpa:"三分出手",tpp:"三分命中率",ftm:"罚球命中",fta:"罚球出手",ftp:"罚球命中率",min:"出场时间",minutes:"出场时间",games:"出场场次",gp:"出场场次",dd2:"两双",td3:"三双",eff:"效率值",efficiency:"效率值"};
 const parseStats=raw=>{try{return typeof raw==="string"?JSON.parse(raw):(raw||{})}catch{return {}}};
 const countNames={"1":"总量","2":"场均","3":"其他"};
 const dataNames={"1":"基础统计","2":"高级统计"};
