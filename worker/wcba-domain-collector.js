@@ -513,7 +513,12 @@ export async function runWcbaDomainTask(db, task, requestId) {
         try { playerData = await runCapture("match_player_data", "match_player_data_" + gameId, detailPage, { gameId:String(gameId) }); } catch (e) { /* retain playerdata failure in collection logs */ }
       }
       if (!requestsPaused) {
-        try { playerMaxItem = await runCapture("match_player_max_item", "match_player_max_item_" + gameId, detailPage, { gameId:String(gameId) }); } catch (e) { /* supplemental leaders; failure remains visible in logs */ }
+        try { playerMaxItem = await runCapture("match_player_max_item", "match_player_max_item_" + gameId, detailPage, { gameId:String(gameId) }); }
+        catch (e) {
+          // This endpoint is supplementary. Keep its failed request log, but do not
+          // block persistence of the full player box score or the match cursor.
+          if (errorCount > errorsBeforeMatch) { errorCount--; errorMessages.pop(); }
+        }
       }
       if (!requestsPaused) {
         try { process = await runCapture("match_score_process", "match_score_process_" + gameId, detailPage, { gameId:String(gameId) }); } catch (e) { /* retain the score result and full failure log */ }
