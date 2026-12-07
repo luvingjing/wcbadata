@@ -21,6 +21,7 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --input-type=module --check < worker/index.js
+          node --input-type=module --check < worker/wcba-source.js
           node --input-type=module --check < worker/admin-login-security.js
           node --input-type=module --check < worker/wcba-collector.js
           node --input-type=module --check < worker/wcba-domain-collector.js
@@ -51,6 +52,27 @@ jobs:
           tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           assert {"admin_login_ip_state", "admin_login_events"} <= tables
           print("0019 admin login security migration SQL parsed and tables created")
+          PY
+
+      - name: Validate WCBA snapshot lookup migration SQL
+        run: |
+          python3 - <<'PY'
+          import sqlite3
+          from pathlib import Path
+          db = sqlite3.connect(":memory:")
+          db.executescript("""
+          CREATE TABLE raw_api_snapshots (
+            id INTEGER PRIMARY KEY,
+            endpoint TEXT NOT NULL,
+            request_params TEXT NOT NULL,
+            parse_status TEXT,
+            response_sha256 TEXT
+          );
+          """)
+          db.executescript(Path("migrations/0021_wcba_snapshot_lookup_indexes.sql").read_text())
+          indexes = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+          assert {"idx_raw_snapshots_endpoint_params_status_id", "idx_raw_snapshots_endpoint_params_hash"} <= indexes
+          print("0021 snapshot lookup indexes created")
           PY
 
       - name: Validate player name alignment migration SQL
