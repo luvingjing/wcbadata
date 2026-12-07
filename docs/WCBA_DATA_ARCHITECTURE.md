@@ -109,7 +109,7 @@ WCBA Stats 不应只是一套赛程、比分和排行榜页面，而应逐步成
 
 **接口证据来自用户提供的 WCBA 比赛详情页 MHT 源码。** 页面 JavaScript 对两个接口均使用 `$.getJSON`，请求参数为 `gameId`；球员数据接口成功时将 `res.data` 赋给 `tableData`，并分别绑定 `tableData[0].teamPlayerData` 与 `tableData[1].teamPlayerData`。因此，官方页面使用的是双方球队分组下的球员记录，而不是仅有球队合计。源码页面还列出了 playerId、playerName、number、minutes、points、shot、twoPoints、threePoints、foulShot、offensiveRebound、defensiveRebound、rebound、assists、turnover、steals、dnk、blocks、fouls、positiveNegativeValue 等字段。
 
-当前代码已登记两个接口，并已将球员数据采集接入比赛详情任务：原始响应由 `raw_api_snapshots` 留存；解析后尝试按官方 playerId/teamId 映射内部球员和球队，再写入 `player_match_stats.stats_json`。单场最高数据接口目前作为原始快照保存，尚未建立独立标准化表。正式生产数据量、接口实际响应结构、表结构兼容性及线上运行结果仍待 CI 和线上核验；不得将代码提交等同于已经采集到数据。
+当前代码已登记两个接口，并已将球员数据采集接入比赛详情任务：原始响应由 `raw_api_snapshots` 留存；解析后尝试按官方 playerId/teamId 映射内部球员和球队，再写入 `player_match_stats.stats_json`。单场最高数据接口目前作为原始快照保存，尚未建立独立标准化表。相关 GitHub Actions CI 已通过 JavaScript 语法检查；正式生产数据量、接口实际响应结构、D1 表结构兼容性及线上运行结果仍待核验；不得将代码提交等同于已经采集到数据。
 
 ### 3.7 球员赛季统计
 
