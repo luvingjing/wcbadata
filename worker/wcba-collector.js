@@ -451,6 +451,85 @@ export async function persistWcbaMatchDetails(db, seasonId, phaseId, game, score
   return { matchId:match.id, periodsWritten:Math.max(homePeriods.length,awayPeriods.length), teamStatsWritten, scoreProcessEvents:scoreProcess.length, scoreEventsWritten };
 }
 
+
+// Persist the two-team player box score returned by the official match page.
+// The page source binds res.data[0/1].teamPlayerData to the two team tables.
+// Keep every official row intact in stats_json; only resolve stable internal IDs.
+export async function persistWcbaPlayerMatchStats(db, matchId, payload) {
+  if (payload?.status !== 0 || !Array.isArray(payload?.data) || payload.data.length < 2) {
+    throw new Error("playerdata 缺少双方球队数据数组");
+  }
+  const groups = payload.data.filter(group => group && typeof group === "object" && Array.isArray(group.teamPlayerData));
+  if (groups.length < 2) throw new Error("playerdata 未返回双方 teamPlayerData 数组");
+  const players = [];
+  const officialTeamIds = [];
+  for (const group of groups) {
+    const officialTeamId = group.teamId ?? group.officialTeamId ?? null;
+    if (officialTeamId === null || officialTeamId === "") throw new Error("playerdata 球队分组缺少 teamId");
+    officialTeamIds.push(String(officialTeamId));
+    for (const row of group.teamPlayerData) {
+      if (!row || typeof row !== "object") continue;
+      const officialPlayerId = row.playerId ?? row.officialPlayerId ?? null;
+      if (officialPlayerId === null || officialPlayerId === "") throw new Error("playerdata 球员记录缺少 playerId");
+      players.push({ officialPlayerId:String(officialPlayerId), officialTeamId:String(officialTeamId), row });
+    }
+  }
+  if (!players.length) throw new Error("playerdata 双方球队均没有可入库的球员记录");
+  const uniquePlayerIds = [...new Set(players.map(row => row.officialPlayerId))];
+  const uniqueTeamIds = [...new Set(officialTeamIds)];
+  const playerRows = await db.prepare(
+    "SELECT p.id,e.external_id FROM players p JOIN player_external_ids e ON e.player_id=p.id WHERE e.source='wcba' AND e.external_id IN (" + uniquePlayerIds.map(() => "?").join(",") + ")"
+  ).bind(...uniquePlayerIds).all();
+  const playerIdByOfficial = new Map((playerRows.results || []).map(row => [String(row.external_id), Number(row.id)]));
+  const teamRows = await db.prepare(
+    "SELECT id,official_team_id FROM teams WHERE official_team_id IN (" + uniqueTeamIds.map(() => "?").join(",") + ")"
+  ).bind(...uniqueTeamIds).all();
+  const teamIdByOfficial = new Map((teamRows.results || []).map(row => [String(row.official_team_id), Number(row.id)]));
+  const unresolvedPlayers = uniquePlayerIds.filter(id => !playerIdByOfficial.has(id));
+  const unresolvedTeams = uniqueTeamIds.filter(id => !teamIdByOfficial.has(id));
+  if (unresolvedPlayers.length || unresolvedTeams.length) {
+    throw new Error("playerdata 外键尚未映射；未写入部分数据。缺失球员=" + unresolvedPlayers.slice(0,20).join(",") + "；缺失球队=" + unresolvedTeams.join(","));
+  }
+  const tableInfo = await db.prepare("PRAGMA table_info(player_match_stats)").all();
+  const schema = tableInfo.results || [];
+  if (!schema.length) throw new Error("player_match_stats 表不存在或无法读取结构");
+  const columns = new Set(schema.map(column => String(column.name)));
+  if (!columns.has("match_id") || !columns.has("player_id") || !columns.has("team_id") || !columns.has("stats_json")) {
+    throw new Error("player_match_stats 缺少 match_id/player_id/team_id/stats_json 核心字段，拒绝猜测写入");
+  }
+  const insertStatements = [];
+  const seen = new Set();
+  for (const item of players) {
+    const playerId = playerIdByOfficial.get(item.officialPlayerId);
+    const teamId = teamIdByOfficial.get(item.officialTeamId);
+    if (seen.has(String(playerId))) throw new Error("playerdata 同一比赛重复出现球员 ID：" + item.officialPlayerId);
+    seen.add(String(playerId));
+    const values = {
+      match_id:matchId, player_id:playerId, team_id:teamId,
+      official_player_id:item.officialPlayerId, player_external_id:item.officialPlayerId,
+      stats_json:JSON.stringify(item.row), raw_json:JSON.stringify(item.row),
+      minutes:item.row.minutes ?? null, points:item.row.points ?? null,
+      jersey_number:item.row.number ?? null, player_name:item.row.playerName ?? item.row.name ?? null
+    };
+    const selected = schema.filter(column => values[column.name] !== undefined);
+    const missingRequired = schema.filter(column =>
+      Number(column.notnull) === 1 && Number(column.pk) !== 1 &&
+      (column.dflt_value === null || column.dflt_value === undefined) &&
+      values[column.name] === undefined
+    );
+    if (missingRequired.length) throw new Error("player_match_stats 存在未映射必填字段：" + missingRequired.map(column => column.name).join(","));
+    const names = selected.map(column => column.name);
+    insertStatements.push(db.prepare(
+      "INSERT OR REPLACE INTO player_match_stats(" + names.join(",") + ") VALUES(" + names.map(() => "?").join(",") + ")"
+    ).bind(...names.map(name => values[name])));
+  }
+  await db.batch([
+    db.prepare("DELETE FROM player_match_stats WHERE match_id=?").bind(matchId),
+    ...insertStatements
+  ]);
+  return { rowsWritten:players.length, teams:groups.length, officialPlayerIds:uniquePlayerIds.length };
+}
+
 export async function collectWcbaSeason(db, { seasonId = SEASON_ID, seasonName = "2026-2027", requestId = "" } = {}) {
   seasonId = String(seasonId);
   const season = {name:seasonName,competition_id:COMPETITION_ID,official_season_id:seasonId};
