@@ -258,3 +258,8 @@
 .home-discover .portal-shortcuts a{border-radius:10px;background:#111d2e}
 @media(max-width:900px){.match-center-layout{grid-template-columns:1fr}.match-feed{padding:0;border-left:0}.home-insights{grid-template-columns:1fr}}
 @media(max-width:620px){.home-main{padding-left:14px;padding-right:14px}.home-intro{padding-top:27px;margin-bottom:15px}.home-intro h1{font-size:34px}.home-match-center{padding:14px}.match-center-layout{gap:13px}.match-feed-tabs{padding-bottom:8px}.home-metrics{gap:8px}.home-insights{gap:12px}}
+
+.leader-tabs{display:flex;gap:5px;padding:0 19px 11px;border-bottom:1px solid var(--line);overflow-x:auto}
+.leader-tabs button{flex:0 0 auto;padding:6px 11px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--muted);font:inherit;font-size:11px;cursor:pointer}
+.leader-tabs button:hover{color:var(--text);background:#ffffff08}
+.leader-tabs button.active{color:var(--accent);border-color:#c9f36a35;background:#c9f36a0d;font-weight:700}
