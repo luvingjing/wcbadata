@@ -118,7 +118,7 @@ copySeasonSyncLog.onclick=async()=>{
   button.textContent=copied?"已复制":"复制失败";
  }finally{button.disabled=false;setTimeout(()=>{button.textContent="复制同步日志"},1800)}
 };
-const loadCollectLogs=async(runId=0)=>{const rows=[];for(let offset=0;;offset+=1000){const d=await api("/api/admin/wcba/logs?limit=1000&offset="+offset+(Number(runId)>0?"&run_id="+encodeURIComponent(Number(runId)):""));const page=d.data||[];rows.push(...page);if(page.length<1000)break}const root=$("collectLogHistory"),updatedAt=formatBeijingTimestamp(new Date().toISOString());root.className="log-list";root.setAttribute("data-updated-at",updatedAt);$("collectLogUpdatedAt").textContent="最近刷新："+updatedAt+"（北京时间）";root.innerHTML=rows.length?rows.slice(-30).reverse().map(x=>'<div class="log-row"><div><b>#'+esc(x.id)+" · "+esc(x.label)+"</b><small>"+esc(x.outcome)+" · "+esc(x.endpoint_key)+" · "+esc(formatBeijingTimestamp(x.created_at))+"</small></div><time>"+esc(x.http_status||"—")+"</time></div>").join(""):'<div class="empty-block">暂无已保存的 WCBA 采集日志。</div>';return rows};
+const loadCollectLogs=async(runId=0,recentOnly=false)=>{const rows=[];if(recentOnly){const d=await api("/api/admin/wcba/logs?limit=30&latest=1"+(Number(runId)>0?"&run_id="+encodeURIComponent(Number(runId)):""));rows.push(...(d.data||[]))}else{for(let offset=0;;offset+=1000){const d=await api("/api/admin/wcba/logs?limit=1000&offset="+offset+(Number(runId)>0?"&run_id="+encodeURIComponent(Number(runId)):""));const page=d.data||[];rows.push(...page);if(page.length<1000)break}}const root=$("collectLogHistory"),updatedAt=formatBeijingTimestamp(new Date().toISOString()),displayRows=recentOnly?rows:rows.slice(-30).reverse();root.className="log-list";root.setAttribute("data-updated-at",updatedAt);$("collectLogUpdatedAt").textContent="最近刷新："+updatedAt+"（北京时间）";root.innerHTML=rows.length?displayRows.map(x=>'<div class="log-row"><div><b>#'+esc(x.id)+" · "+esc(x.label)+"</b><small>"+esc(x.outcome)+" · "+esc(x.endpoint_key)+" · "+esc(formatBeijingTimestamp(x.created_at))+"</small></div><time>"+esc(x.http_status||"—")+"</time></div>").join(""):'<div class="empty-block">暂无已保存的 WCBA 采集日志。</div>';return rows};
 const loadMonitorHistory=async()=>{const d=await api("/api/admin/wcba/monitor/history");const root=$("monitorHistory"),rows=d.data||[];root.className=rows.length?"log-list":"empty-block";root.innerHTML=rows.length?rows.map(x=>{const c=x.changes||{};const flags=[c.seasonMode==="active"?"赛季进行中":c.seasonMode==="quiet"?"休赛期低频监测":c.seasonMode==="unknown"?"赛季状态待确认":"",c.playerIdsChanged?"球员名单变化":"",c.phaseChanged?"赛段变化":"",c.scheduleChanged?"赛程相关数据变化":"",c.skipped?"本轮跳过官方请求":""].filter(Boolean).join("、")||"未发现结构性变化";return '<article class="log-row"><div><b>监测 #'+esc(x.id)+' · '+esc(x.season_name)+' · '+esc(x.status)+'</b><small>'+esc(formatBeijingTimestamp(x.started_at))+' · 发现任务 #'+esc(x.discovered_run_id||"—")+' · '+esc(flags)+' · 创建采集任务 '+esc(x.tasks_created||0)+' 个'+(x.error_message?" · "+esc(x.error_message):"")+'</small></div><time>'+esc(x.finished_at?formatBeijingTimestamp(x.finished_at):"进行中")+'</time></article>'}).join(""):'暂无监测记录。';return rows};
 $("refreshMonitorHistory").onclick=()=>loadMonitorHistory().catch(e=>msg("collectionActionStatus","读取监测记录失败："+e.message,"error"));
  const collectionTaskTypeNames={season_discovery:"赛季发现",season_full:"完整赛季采集",player_profiles:"球员资料",player_statistics:"球员统计",team_profiles:"球队资料",season_phase:"赛季与赛段",schedules:"赛程",matches:"比赛数据",team_statistics:"球队统计"};
@@ -196,7 +196,7 @@ const refreshCollectionWorkspace=async()=>{
  collectionRefreshInFlight=true;
  try{
   await loadCollectionTasks();
-  if($("collectHistoryPanel")?.open)await loadCollectLogs();
+  if($("collectHistoryPanel")?.open)await loadCollectLogs(0,true);
  }catch(error){console.warn("自动刷新采集状态失败",error)}
  finally{collectionRefreshInFlight=false}
 };
@@ -310,7 +310,7 @@ async function driveSavedTask(task,options={}){
    }
   }finally{
    await Promise.all([
-    loadCollectLogs().catch(error=>console.warn("刷新本任务实时采集日志失败",error)),
+    loadCollectLogs(0,true).catch(error=>console.warn("刷新本任务实时采集日志失败",error)),
     loadCollectionTasks().catch(error=>console.warn("刷新任务状态失败",error))
    ]);
   }
@@ -328,7 +328,7 @@ async function runTaskPool(tasks,concurrency,onProgress){
    }catch(error){
     onProgress("任务 #"+task.run_id+"（"+task.task_type+"）启动/执行异常："+(error.message||String(error)));
     await Promise.all([
-     loadCollectLogs().catch(logError=>console.warn("刷新失败任务日志失败",logError)),
+     loadCollectLogs(0,true).catch(logError=>console.warn("刷新失败任务日志失败",logError)),
      loadCollectionTasks().catch(statusError=>console.warn("刷新失败任务状态失败",statusError))
     ]);
    }
