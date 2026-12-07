@@ -152,23 +152,10 @@ async function capture(db, task, requestId, key, label, page, params) {
       stopped.code = "WCBA_CANCELLED";
       throw stopped;
     }
-    // A match may need to be retried when one of its three official endpoints
-    // fails. Reuse each already-captured successful response instead of
-    // requesting it again; this preserves the global source rate limiter.
-    const endpointPart = ({match_scores:"matchinfoscores",match_team_data:"teamdata",match_score_process:"scoreprocess"})[key];
-    if (endpointPart) {
-      const endpointPrefix = "https://www.cba.net.cn/datahub/cbamatch/games/" + endpointPart;
-      const cached = await db.prepare("SELECT id,endpoint,raw_json FROM raw_api_snapshots WHERE endpoint COLLATE NOCASE >= ? AND endpoint COLLATE NOCASE < ? AND request_params=? AND parse_status='captured' ORDER BY id DESC LIMIT 1")
-        .bind(endpointPrefix, endpointPrefix + "\uffff", JSON.stringify(params || {})).first();
-      if (cached?.raw_json) {
-        const data = JSON.parse(cached.raw_json);
-        if (data && (data.status === undefined || data.status === 0)) {
-          result = {ok:true,httpStatus:200,jsonValid:true,data,rawBody:cached.raw_json,endpointKey:key,endpoint:cached.endpoint,attemptCount:0,reused:true};
-          await writeLog(db, task, requestId, key, label, params, result, cached.id, startedAt);
-          return {...result,snapshotId:cached.id,responseSha256:await sha256(cached.raw_json)};
-        }
-      }
-    }
+    // Match details are mutable during and after a game (score corrections,
+    // delayed play-by-play events, and final box-score adjustments). Always
+    // refresh these three endpoints on a newly started collection task.
+    // Identical payloads remain deduplicated by response hash below.
     result = await probeWcbaEndpoint({ key, params, sourcePage:page, db });
     const raw = result.jsonValid ? JSON.stringify(result.data) : JSON.stringify({ nonJsonResponse:result.rawBody.slice(0,100000) });
     if (raw.length > 900000) throw new Error("响应超过 D1 单条安全存储限制，未保存");
