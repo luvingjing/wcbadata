@@ -259,7 +259,15 @@ async function driveSavedTask(task,options={}){
    if(!quiet)out.textContent=line;
    if(typeof options.onProgress==="function")options.onProgress(line);
    task.next_offset=offset;
-   if(b.status==="paused"||b.status==="failed"||b.status==="cancelled"||b.ok===false)done=true;
+   if(b.status==="paused"&&(b.requestsPaused===true||Number(b.retryAfterSeconds)>0)){
+    const waitSeconds=Math.max(1,Math.min(3600,Number(b.retryAfterSeconds)||30));
+    const pauseLine=line+"；官方接口保护暂停，约 "+Math.ceil(waitSeconds/60)+" 分钟后自动恢复。";
+    if(!quiet)out.textContent=pauseLine;
+    if(typeof options.onProgress==="function")options.onProgress(pauseLine);
+    await new Promise(resolve=>setTimeout(resolve,waitSeconds*1000));
+    await api("/api/admin/tasks/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({run_id:task.run_id,action:"resume"})});
+    done=false;
+   }else if(b.status==="paused"||b.status==="failed"||b.status==="cancelled"||b.ok===false)done=true;
    else if(!done&&offset===previousOffset&&!b.requestCount){
     const stalled=line+"；任务没有推进进度，已停止自动循环，请检查日志。";
     if(!quiet)out.textContent=stalled;
