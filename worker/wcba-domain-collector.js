@@ -497,12 +497,10 @@ export async function runWcbaDomainTask(db, task, requestId) {
       }
       if (gameDayDelta !== null && gameDayDelta < 0) {
         processedMatches++;
-        persistedTotals.matches++;
         continue;
       }
       if (gameDayDelta !== null && gameDayDelta > 3 && detailsComplete) {
         processedMatches++;
-        persistedTotals.matches++;
         continue;
       }
       const detailPage = "https://www.cba.net.cn/wcbascsgqdsj/index.jhtml?gameId=" + encodeURIComponent(gameId) +
