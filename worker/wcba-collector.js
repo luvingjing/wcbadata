@@ -1,6 +1,7 @@
 import { normalizeRomanizedName, normalizeForeignChineseName } from "./name-normalizer.js";
 import { normalizePosition } from "./position-normalizer.js";
 import { probeWcbaEndpoint } from "./wcba-source.js";
+import { wcbaHasRecentOrUndatedGame } from "./wcba-time.js";
 
 const SEASON_ID = "2286";
 const COMPETITION_ID = "56";
@@ -157,6 +158,23 @@ const extractScheduleGames = (payload) => {
       : [group]
   );
 };
+
+async function hasRecentPlayerStatsWindow(db, seasonId, phaseId) {
+  const endpointPrefix = "https://www.cba.net.cn/datahub/cbamatch/games/matchschedules?competitionId=56";
+  const rows = await db.prepare(
+    "SELECT raw_json,request_params FROM raw_api_snapshots WHERE endpoint COLLATE NOCASE >= ? AND endpoint COLLATE NOCASE < ? AND instr(endpoint, ?) > 0 ORDER BY id DESC"
+  ).bind(endpointPrefix, endpointPrefix + "\\uffff", "seasonId=" + String(seasonId)).all();
+  const games = [];
+  for (const row of rows.results || []) {
+    let params = {}, payload = null;
+    try { params = JSON.parse(row.request_params || "{}"); payload = JSON.parse(row.raw_json || "null"); } catch { continue; }
+    if (String(params.phaseId ?? "") !== String(phaseId)) continue;
+    games.push(...extractScheduleGames(payload?.data ?? payload));
+  }
+  // No schedule for this phase means the season/phase has not entered its
+  // playable window. Unknown dates remain eligible rather than being guessed.
+  return games.length > 0 && wcbaHasRecentOrUndatedGame(games);
+}
 const findValue = (v, keys, depth=0) => {
   if (depth > 5 || v == null || typeof v !== "object") return undefined;
   for (const k of keys) if (v[k] !== undefined && v[k] !== null && v[k] !== "") return v[k];
@@ -705,7 +723,7 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
   const playerByExternalId = new Map((playerRows.results || []).map(row => [String(row.external_id), {
     id:row.id, profileComplete:String(row.profile_status || "") === "complete", hasSeasonMembership:row.season_member_id !== null && row.season_member_id !== undefined, teamId:row.team_id ?? null
   }]));
-
+  const statsWindowActive = verifiedPhaseId ? await hasRecentPlayerStatsWindow(db, seasonId, verifiedPhaseId) : false;
 
   for (const playerId of batch) {
     // Existing profile and stat completeness is checked from the batch-level maps.
@@ -727,7 +745,10 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
       results.push({label:"player_stats_"+playerId,key:"player_statistics",ok:false,error:"球员档案尚未入库；请先完成球员资料采集任务"});
       continue;
     }
-    if (collectionMode !== "player_profiles" && verifiedPhaseId) {
+    if (collectionMode !== "player_profiles" && verifiedPhaseId && !statsWindowActive) {
+      results.push({label:"player_stats_"+playerId,key:"player_statistics",ok:true,skipped:true,reason:"该赛段没有今天至过去三天内的比赛；按北京时间复用已有统计"});
+    }
+    if (collectionMode !== "player_profiles" && verifiedPhaseId && statsWindowActive) {
       for (const dataType of ["1","2"]) {
         const countTypes = dataType === "1" ? ["0","1","2"] : ["1"];
         for (const countType of countTypes) {
