@@ -53,25 +53,36 @@ async function reserveWcbaRequestSlot(db) {
   }
 }
 
-async function recordWcbaRequestResult(db, status) {
-  if (!db) return false;
+function retryAfterMilliseconds(value) {
+  if (!value) return 0;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.ceil(seconds * 1000);
+  const date = Date.parse(value);
+  return Number.isFinite(date) ? Math.max(0, date - Date.now()) : 0;
+}
+
+async function recordWcbaRequestResult(db, status, retryAfterMs = 0) {
+  if (!db) return { paused:false, pauseSeconds:0 };
   if (status >= 200 && status < 400) {
     await db.prepare("UPDATE wcba_request_control SET consecutive_failures=0 WHERE id=1").run();
-    return false;
+    return { paused:false, pauseSeconds:0 };
   }
   if (status === 429) {
-    await db.prepare("UPDATE wcba_request_control SET consecutive_failures=consecutive_failures+1,paused_until=MAX(paused_until,unixepoch()+300) WHERE id=1").run();
-    return true;
+    const pauseSeconds = Math.max(300, Math.ceil(retryAfterMs / 1000));
+    await db.prepare("UPDATE wcba_request_control SET consecutive_failures=consecutive_failures+1,paused_until=MAX(paused_until,unixepoch()+?) WHERE id=1").bind(pauseSeconds).run();
+    return { paused:true, pauseSeconds };
   }
   if (status === 403) {
-    await db.prepare("UPDATE wcba_request_control SET consecutive_failures=consecutive_failures+1,paused_until=MAX(paused_until,unixepoch()+1800) WHERE id=1").run();
-    return true;
+    const pauseSeconds = 1800;
+    await db.prepare("UPDATE wcba_request_control SET consecutive_failures=consecutive_failures+1,paused_until=MAX(paused_until,unixepoch()+?) WHERE id=1").bind(pauseSeconds).run();
+    return { paused:true, pauseSeconds };
   }
-  if (status >= 500) {
-    const row = await db.prepare("UPDATE wcba_request_control SET consecutive_failures=consecutive_failures+1,paused_until=CASE WHEN consecutive_failures+1>=3 THEN MAX(paused_until,unixepoch()+60) ELSE paused_until END RETURNING consecutive_failures").first();
-    return Number(row?.consecutive_failures||0) >= 3;
+  if (status === 408 || status === 425 || status >= 500) {
+    const row = await db.prepare("UPDATE wcba_request_control SET consecutive_failures=consecutive_failures+1,paused_until=CASE WHEN consecutive_failures+1>=3 THEN MAX(paused_until,unixepoch()+MIN(900,60*(1 << MIN(consecutive_failures-2,4)))) ELSE paused_until END RETURNING consecutive_failures,paused_until-unixepoch() AS pause_seconds").first();
+    const failures = Number(row?.consecutive_failures || 0);
+    return { paused:failures >= 3, pauseSeconds:failures >= 3 ? Math.max(60, Number(row?.pause_seconds || 60)) : 0 };
   }
-  return false;
+  return { paused:false, pauseSeconds:0 };
 }
 
 export async function probeWcbaEndpoint({ key, params = {}, sourcePage, db = null }) {
@@ -110,14 +121,21 @@ export async function probeWcbaEndpoint({ key, params = {}, sourcePage, db = nul
       method: "GET",
       headers: { "Accept": "application/json, text/plain, */*", "Referer": page.origin + page.pathname + page.search }
     });
-    const paused = await recordWcbaRequestResult(db, response.status);
-    if (response.status >= 500 && attempt < 2 && !paused) {
+    const retryAfterMs = retryAfterMilliseconds(response.headers.get("Retry-After"));
+    const pause = await recordWcbaRequestResult(db, response.status, retryAfterMs);
+    const transient = response.status === 408 || response.status === 425 || response.status >= 500;
+    if (transient && attempt < 2 && !pause.paused) {
       await response.body?.cancel().catch(()=>{});
-      await sleep(2000 * (attempt + 1));
+      // Keep retries slow and bounded; never bypass the shared one-request-per-second limiter.
+      await sleep(Math.max(2000 * (attempt + 1), retryAfterMs));
       continue;
     }
-    if (paused) {
-      const message = response.status===429 ? "WCBA 返回 HTTP 429，已暂停请求 5 分钟" : response.status===403 ? "WCBA 返回 HTTP 403，疑似访问限制，已暂停请求 30 分钟" : "连续 3 次 HTTP 5xx，已暂停请求 1 分钟";
+    if (pause.paused) {
+      const message = response.status===429
+        ? "WCBA 返回 HTTP 429，已按 Retry-After 至少暂停 " + Math.ceil(pause.pauseSeconds/60) + " 分钟"
+        : response.status===403
+          ? "WCBA 返回 HTTP 403，疑似访问限制，已暂停请求 30 分钟"
+          : "WCBA 连续出现临时服务错误，已暂停请求 " + pause.pauseSeconds + " 秒";
       const error = new Error(message);
       error.code = "WCBA_PAUSED";
       throw error;
