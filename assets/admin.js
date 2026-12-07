@@ -251,17 +251,34 @@ async function driveSavedTask(task,options={}){
  let offset=Number(task.next_offset||0),total=Number(task.total_players||1),done=false,lastResult=null;
  if(!quiet){out.hidden=false;out.textContent="继续任务 #"+task.run_id+"，从 "+offset+"/"+total+" 恢复…";}
  while(!done){
-  const b=await api("/api/admin/wcba/tasks/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({run_id:task.run_id})});
-  lastResult=b;offset=Number(b.nextOffset??offset);total=Number(b.total??total);done=Boolean(b.done);
-  const line="任务 #"+task.run_id+"（"+task.task_type+"）："+offset+"/"+total+"；状态："+(b.status||"运行中")+"；本批请求："+(b.requestCount??"—")+"；成功："+(b.successCount??"—")+"；失败："+(b.errorCount??b.errors??0)+"；快照："+(b.snapshotCount??b.snapshotsSaved??"—");
-  if(!quiet)out.textContent=line;
-  if(typeof options.onProgress==="function")options.onProgress(line);
-  await loadCollectLogs(task.run_id).catch(error=>console.warn("刷新本任务实时采集日志失败",error));
-  if(b.status==="paused"||b.status==="failed"||b.status==="cancelled"||b.ok===false)break;
-  if(!done&&offset===Number(task.next_offset||0)&&!b.requestCount){if(!quiet)out.textContent+="\n任务没有推进进度，已停止自动循环，请检查日志。";break;}
-  task.next_offset=offset;
+  let b;
+  try{
+   b=await api("/api/admin/wcba/tasks/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({run_id:task.run_id})});
+   lastResult=b;offset=Number(b.nextOffset??offset);total=Number(b.total??total);done=Boolean(b.done);
+   const line="任务 #"+task.run_id+"（"+task.task_type+"）："+offset+"/"+total+"；状态："+(b.status||"运行中")+"；本批请求："+(b.requestCount??"—")+"；成功："+(b.successCount??"—")+"；失败："+(b.errorCount??b.errors??0)+"；快照："+(b.snapshotCount??b.snapshotsSaved??"—")+(b.error?"；错误："+b.error:"");
+   if(!quiet)out.textContent=line;
+   if(typeof options.onProgress==="function")options.onProgress(line);
+   task.next_offset=offset;
+   if(b.status==="paused"||b.status==="failed"||b.status==="cancelled"||b.ok===false)done=true;
+   else if(!done&&offset===Number(task.next_offset_before??task.next_offset??0)&&!b.requestCount){
+    const stalled=line+"；任务没有推进进度，已停止自动循环，请检查日志。";
+    if(!quiet)out.textContent=stalled;
+    if(typeof options.onProgress==="function")options.onProgress(stalled);
+    done=true;
+   }
+  }catch(error){
+   const line="任务 #"+task.run_id+"（"+task.task_type+"）请求失败："+(error.message||String(error))+"；已停止自动执行，正在刷新服务端任务状态和日志。";
+   lastResult={ok:false,status:"unknown",error:error.message||String(error)};
+   if(!quiet)out.textContent=line;
+   if(typeof options.onProgress==="function")options.onProgress(line);
+   done=true;
+  }finally{
+   await Promise.all([
+    loadCollectLogs(task.run_id).catch(error=>console.warn("刷新本任务实时采集日志失败",error)),
+    loadCollectionTasks().catch(error=>console.warn("刷新任务状态失败",error))
+   ]);
+  }
  }
- if(!quiet)await $("loadTasks").onclick();
  return lastResult||{status:"unknown",done:false};
 }
 async function runTaskPool(tasks,concurrency,onProgress){
