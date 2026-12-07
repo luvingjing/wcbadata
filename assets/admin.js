@@ -248,12 +248,13 @@ for(const [taskType,buttonId] of independentTaskDefinitions){
 let allTasksSchedulerActive=false;
 async function driveSavedTask(task,options={}){
  const out=$("collectStatus"),quiet=options.quiet===true;
- let offset=Number(task.next_offset||0),total=Number(task.total_players||1),done=false,lastResult=null;
+ let offset=Number(task.next_offset||0),total=Number(task.total_players||1),done=false,lastResult=null,transientRetries=0;
  if(!quiet){out.hidden=false;out.textContent="继续任务 #"+task.run_id+"，从 "+offset+"/"+total+" 恢复…";}
  while(!done){
   let b;const previousOffset=offset;
   try{
    b=await api("/api/admin/wcba/tasks/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({run_id:task.run_id})});
+   transientRetries=0;
    lastResult=b;offset=Number(b.nextOffset??offset);total=Number(b.total??total);done=Boolean(b.done);
    const line="任务 #"+task.run_id+"（"+task.task_type+"）："+offset+"/"+total+"；状态："+(b.status||"运行中")+"；本批请求："+(b.requestCount??"—")+"；成功："+(b.successCount??"—")+"；失败："+(b.errorCount??b.errors??0)+"；快照："+(b.snapshotCount??b.snapshotsSaved??"—")+(b.error?"；错误："+b.error:"");
    if(!quiet)out.textContent=line;
@@ -275,11 +276,23 @@ async function driveSavedTask(task,options={}){
     done=true;
    }
   }catch(error){
-   const line="任务 #"+task.run_id+"（"+task.task_type+"）请求失败："+(error.message||String(error))+"；已停止自动执行，正在刷新服务端任务状态和日志。";
-   lastResult={ok:false,status:"unknown",error:error.message||String(error)};
-   if(!quiet)out.textContent=line;
-   if(typeof options.onProgress==="function")options.onProgress(line);
-   done=true;
+   const retryable=!error.httpStatus||[408,429,500,502,503,504].includes(Number(error.httpStatus));
+   if(retryable&&transientRetries<4){
+    transientRetries++;
+    const delaySeconds=[2,5,10,20][transientRetries-1];
+    const line="任务 #"+task.run_id+"（"+task.task_type+"）请求暂时失败："+(error.message||String(error))+"；"+delaySeconds+" 秒后第 "+transientRetries+" 次重试。";
+    lastResult={ok:false,status:"retrying",error:error.message||String(error)};
+    if(!quiet)out.textContent=line;
+    if(typeof options.onProgress==="function")options.onProgress(line);
+    await new Promise(resolve=>setTimeout(resolve,delaySeconds*1000));
+    done=false;
+   }else{
+    const line="任务 #"+task.run_id+"（"+task.task_type+"）请求失败："+(error.message||String(error))+"；自动重试次数已用尽或错误不可重试，正在刷新服务端任务状态和日志。";
+    lastResult={ok:false,status:"unknown",error:error.message||String(error)};
+    if(!quiet)out.textContent=line;
+    if(typeof options.onProgress==="function")options.onProgress(line);
+    done=true;
+   }
   }finally{
    await Promise.all([
     loadCollectLogs(task.run_id).catch(error=>console.warn("刷新本任务实时采集日志失败",error)),
