@@ -796,14 +796,24 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
      if(task.task_type==="season_phase"&&result.phaseId){let sourceRunId=0;try{sourceRunId=Number(JSON.parse(task.cursor_json||"{}").source_run_id||0)}catch{}if(sourceRunId>0)await env.DB.prepare("UPDATE wcba_collection_tasks SET phase_id=?,updated_at=CURRENT_TIMESTAMP WHERE run_id=?").bind(String(result.phaseId),sourceRunId).run();}
      await env.DB.prepare("UPDATE sync_runs SET status=?,message=CASE WHEN ?='failed' THEN ? ELSE NULL END,records_written=records_written+?,finished_at=CASE WHEN ? IN ('completed','failed','cancelled') THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?")
       .bind(status,status,str(result.errorMessage||JSON.stringify(result.results?.filter(x=>!x.ok)||[]),3000),Number(result.rowsWritten||result.persisted?.periodsWritten||0),status,runId).run();
-     return withCors(json({...result,runId,nextOffset,total,status,done:status==="completed",requestId}),req,env);
+     let retryAfterSeconds=0;
+     if(status==="paused"&&result.requestsPaused){
+      const control=await first(env.DB,"SELECT MAX(0,paused_until-unixepoch()) AS retry_after_seconds FROM wcba_request_control WHERE id=1");
+      retryAfterSeconds=Math.max(1,Number(control?.retry_after_seconds||30));
+     }
+     return withCors(json({...result,runId,nextOffset,total,status,retryAfterSeconds,done:status==="completed",requestId}),req,env);
     }catch(e){
      const latest=await first(env.DB,"SELECT status FROM wcba_collection_tasks WHERE run_id=?",[runId]);
      const status=latest?.status==="cancelled"||e?.code==="WCBA_CANCELLED"?"cancelled":latest?.status==="paused"||e?.code==="WCBA_PAUSED"?"paused":"failed";
      const failure=status==="failed";
      await env.DB.prepare("UPDATE wcba_collection_tasks SET status=?,last_error=?,error_count=error_count+?,updated_at=CURRENT_TIMESTAMP WHERE run_id=?").bind(status,failure?str(e?.message||e,3000):null,failure?1:0,runId).run();
      await env.DB.prepare("UPDATE sync_runs SET status=?,message=?,finished_at=CASE WHEN ? IN ('failed','cancelled') THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?").bind(status,status==="cancelled"?"管理员已结束任务":str(e?.message||e,3000),status,runId).run();
-     return withCors(json({ok:false,runId,status,error:str(e?.message||e,1200),errorType:str(e?.name||"Error",100),stack:str(e?.stack||"",2400),requestId,nextOffset:task.next_offset,total:task.total_players,done:false}),req,env);
+     let retryAfterSeconds=0;
+     if(status==="paused"&&e?.code==="WCBA_PAUSED"){
+      const control=await first(env.DB,"SELECT MAX(0,paused_until-unixepoch()) AS retry_after_seconds FROM wcba_request_control WHERE id=1");
+      retryAfterSeconds=Math.max(1,Number(control?.retry_after_seconds||30));
+     }
+     return withCors(json({ok:false,runId,status,error:str(e?.message||e,1200),errorType:str(e?.name||"Error",100),stack:str(e?.stack||"",2400),requestId,nextOffset:task.next_offset,total:task.total_players,retryAfterSeconds,done:false}),req,env);
     }
    }
    if(u.pathname==="/api/admin/wcba/collect"&&req.method==="POST"){
