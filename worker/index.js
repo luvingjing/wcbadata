@@ -731,15 +731,17 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
     const initialTotal=playerIds.length||1;
     const initialPhaseId=taskType==="player_statistics"?statisticsPhases[0].phase_id:source.phase_id;
     const initialCursor={next_offset:0,source_run_id:sourceRunId,...(taskType==="player_statistics"?{phases:statisticsPhases,phase_index:0,player_offset:0}:{})};
-    const run=await env.DB.prepare("INSERT INTO sync_runs(source_name,season_id,status,message) VALUES(?,?,'running',?)").bind("WCBA independent: "+taskType,source.season_id,"独立采集任务，来源发现任务 #"+sourceRunId).run();
+    const deferred=body.defer_start===true;
+    const initialStatus=deferred?"queued":"running";
+    const run=await env.DB.prepare("INSERT INTO sync_runs(source_name,season_id,status,message) VALUES(?,?,?,?)").bind("WCBA independent: "+taskType,source.season_id,initialStatus,"独立采集任务，来源发现任务 #"+sourceRunId+(deferred?"；等待调度器分配执行通道":"")).run();
     const runId=Number(run.meta?.last_row_id||0);
     try{
-     await env.DB.prepare("INSERT INTO wcba_collection_tasks(run_id,season_id,official_season_id,season_name,phase_id,player_ids_json,next_offset,total_players,status,last_error,task_type,cursor_json,progress_done,progress_total,request_count,success_count,error_count,snapshot_count) VALUES(?,?,?,?,?,?,0,?,'running',NULL,?,?,0,?,0,0,0,0)").bind(runId,source.season_id,source.official_season_id,source.season_name,initialPhaseId,JSON.stringify(playerIds),initialTotal,taskType,JSON.stringify(initialCursor),initialTotal).run();
+     await env.DB.prepare("INSERT INTO wcba_collection_tasks(run_id,season_id,official_season_id,season_name,phase_id,player_ids_json,next_offset,total_players,status,last_error,task_type,cursor_json,progress_done,progress_total,request_count,success_count,error_count,snapshot_count) VALUES(?,?,?,?,?,?,0,?,?,NULL,?,?,0,?,0,0,0,0)").bind(runId,source.season_id,source.official_season_id,source.season_name,initialPhaseId,JSON.stringify(playerIds),initialTotal,initialStatus,taskType,JSON.stringify(initialCursor),initialTotal).run();
     }catch(e){
      await env.DB.prepare("UPDATE sync_runs SET status='failed',message=?,finished_at=CURRENT_TIMESTAMP WHERE id=?").bind("独立任务表结构尚未迁移："+str(e.message,300),runId).run();
      return withCors(json({error:"独立采集任务需要先应用数据库迁移 0015",migrationRequired:true,run_id:runId},503),req,env);
     }
-    return withCors(json({ok:true,run_id:runId,task_type:taskType,total_players:initialTotal,phase_id:source.phase_id}),req,env);
+    return withCors(json({ok:true,run_id:runId,task_type:taskType,total_players:initialTotal,phase_id:source.phase_id,status:initialStatus}),req,env);
    }
    if(u.pathname==="/api/admin/wcba/tasks/run"&&req.method==="POST"){
     const body=await req.json().catch(()=>({})),runId=Number(body.run_id),requestId=randomHex(8);
