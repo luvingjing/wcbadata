@@ -269,8 +269,10 @@ async function runTaskPool(tasks,concurrency,onProgress){
  const workers=Array.from({length:Math.min(concurrency,tasks.length)},async()=>{
   while(cursor<tasks.length){
    const task=tasks[cursor++];
-   try{await driveSavedTask(task,{quiet:true,onProgress});}
-   catch(error){onProgress("任务 #"+task.run_id+"（"+task.task_type+"）执行异常："+(error.message||String(error)));}
+   try{
+    await api("/api/admin/tasks/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({run_id:task.run_id,action:"start"})});
+    await driveSavedTask(task,{quiet:true,onProgress});
+   }catch(error){onProgress("任务 #"+task.run_id+"（"+task.task_type+"）启动/执行异常："+(error.message||String(error)));}
   }
  });
  await Promise.all(workers);
@@ -294,7 +296,7 @@ async function startAllIndependentTasks(){
    const created=[];
    for(const type of types){
     try{
-     const d=await api("/api/admin/wcba/tasks/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source_run_id:sourceRunId,task_type:type})});
+     const d=await api("/api/admin/wcba/tasks/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source_run_id:sourceRunId,task_type:type,defer_start:true})});
      created.push({run_id:d.run_id,total_players:d.total_players,next_offset:0,task_type:type});
      report("已创建 "+type+" 任务 #"+d.run_id);
     }catch(error){report(type+" 未新建："+(error.message||String(error)));}
