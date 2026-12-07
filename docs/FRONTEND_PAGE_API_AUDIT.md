@@ -47,4 +47,4 @@ Desktop and mobile share the same WKBL-inspired visual language. Mobile reorgani
 
 ### T/U/D foul metrics
 
-Technical fouls (T), unsportsmanlike fouls (U), and disqualifying fouls (D) are ordinary team/player box-score metrics, not a standalone feature or table. Match box-score tables and player season-stat cards render these fields inline when present. Player leaderboards and the Data Center expose T, U, D and TUD filters. TUD is calculated as T+U+D only when all three source values exist; missing values are not treated as zero. The API reads the existing JSON stats and does not add database columns or change response contracts.
+犯规统计作为球队/球员比赛技术统计中的普通指标展示，不建立独立页面或数据表。前台简称统一为“技犯”“恶犯”“夺权”，并在赛程赛果、球员档案/排行榜和数据中心解释其英文术语：Technical Foul、Unsportsmanlike Foul、Disqualifying Foul。特殊犯规合计仅在三项来源值均存在时计算，缺失值不按 0 处理。API 读取现有 JSON 统计，不新增数据库列或改变响应结构。
