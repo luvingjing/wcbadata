@@ -578,13 +578,36 @@ export async function collectWcbaSeason(db, { seasonId = SEASON_ID, seasonName =
       }
       seenPlayerPages.add(signature);
       playerRows.push(...rows);
-      const reportedTotal = Number(findValue(payload,["total","totalCount","recordsTotal","totalRecords"]));
+      const totalValue = findValue(payload,["total","totalCount","recordsTotal","totalRecords"]);
+      const reportedTotal = Number(totalValue);
       if (!usedFallbackPageSize && pass === 0 && playerPageSize === 100 &&
           rows.length < 100 && Number.isFinite(reportedTotal) && reportedTotal > rows.length) {
         restartWithSmallPages = true;
         break;
       }
-      if (rows.length < playerPageSize) break;
+      if (rows.length < playerPageSize) {
+        // Some versions of the API silently cap size=100 and omit total metadata.
+        // Probe page 2 only in that ambiguous case. If it contains rows, restart
+        // with the conservative size=10 pagination; if it is empty, page 1 was
+        // the complete result and we avoid an unnecessary full fallback.
+        const totalIsKnown = totalValue !== undefined && totalValue !== null && String(totalValue).trim() !== "" && Number.isFinite(reportedTotal);
+        if (!usedFallbackPageSize && pass === 0 && playerPageSize === 100 &&
+            page === 1 && !totalIsKnown) {
+          const probeRes = await safeCapture("players_page_2_size_100_probe","player_basic",
+            PLAYER_PAGE.replace("seasonId=2286","seasonId="+encodeURIComponent(seasonId)),{
+              competitionId:COMPETITION_ID,seasonId,phaseId,teamId:"0",foreign:"0",
+              position:"",roundSta,roundEnd,countType:"1",
+              page:"2",size:"100",sort:"pts"
+            });
+          const probePayload = asData(probeRes);
+          const probeRows = probeRes?.ok ? findArray(probePayload,["list","rows","records","players","data"]) : [];
+          if (probeRows.length) {
+            restartWithSmallPages = true;
+            break;
+          }
+        }
+        break;
+      }
     }
     if (!restartWithSmallPages) break;
     // The server may cap/ignore a large page size. Restart using the known
