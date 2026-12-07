@@ -103,11 +103,13 @@ WCBA Stats 不应只是一套赛程、比分和排行榜页面，而应逐步成
 当前比赛采集器已登记并调用：
 - `match_scores`：比分及节次数据。
 - `match_team_data`：双方球队单场技术统计。
+- `match_player_data`：球员单场 Box Score，路径 `/cbamatch/games/player/playerdata`，参数仅 `gameId`。
+- `match_player_max_item`：双方球员单场最高数据，路径 `/cbamatch/games/player/playermaxitem`，参数仅 `gameId`。
 - `match_score_process`：比赛得分过程。
 
-当前代码链路没有发现将球员单场 Box Score 自动写入 `player_match_stats` 的处理。该表存在、比赛 API 读取它、前端预留展示，不代表已完成采集。
+**接口证据来自用户提供的 WCBA 比赛详情页 MHT 源码。** 页面 JavaScript 对两个接口均使用 `$.getJSON`，请求参数为 `gameId`；球员数据接口成功时将 `res.data` 赋给 `tableData`，并分别绑定 `tableData[0].teamPlayerData` 与 `tableData[1].teamPlayerData`。因此，官方页面使用的是双方球队分组下的球员记录，而不是仅有球队合计。源码页面还列出了 playerId、playerName、number、minutes、points、shot、twoPoints、threePoints、foulShot、offensiveRebound、defensiveRebound、rebound、assists、turnover、steals、dnk、blocks、fouls、positiveNegativeValue 等字段。
 
-**重要的新调查线索：** 中国篮协 WCBA 数据中心页面公开列有“球员比赛统计”和“球队比赛统计”栏目。这说明官方展示层存在相应统计类别，但其接口地址、参数、返回字段、是否逐场、是否含首发/出场时间等仍需检查官方页面脚本和实际响应。不能仅凭栏目名称就认定已经找到逐场 Box Score 接口。
+当前代码已登记两个接口，并已将球员数据采集接入比赛详情任务：原始响应由 `raw_api_snapshots` 留存；解析后尝试按官方 playerId/teamId 映射内部球员和球队，再写入 `player_match_stats.stats_json`。单场最高数据接口目前作为原始快照保存，尚未建立独立标准化表。正式生产数据量、接口实际响应结构、表结构兼容性及线上运行结果仍待 CI 和线上核验；不得将代码提交等同于已经采集到数据。
 
 ### 3.7 球员赛季统计
 
@@ -151,7 +153,7 @@ WCBA Stats 不应只是一套赛程、比分和排行榜页面，而应逐步成
 | matches | 赛程与比赛结果 | 已有；gameId 唯一 |
 | match_period_scores | 分节比分 | 已有 |
 | team_match_stats | 球队单场统计 | 已有 |
-| player_match_stats | 球员单场统计 | 表已建；当前未发现正式采集写入链路 |
+| player_match_stats | 球员单场统计 | 已增加 playerdata 解析与入库链路；待 CI/线上验证和历史回填 |
 | player_season_stats | 球员赛季统计 | 已有 |
 | player_split_stats | 球员分项统计 | 已有；需核对具体 split 来源/含义 |
 | team_standings | 球队排名/成绩 | 已有；不等于球队完整赛季技术统计 |
@@ -184,6 +186,8 @@ WCBA Stats 不应只是一套赛程、比分和排行榜页面，而应逐步成
 | schedules | /cbamatch/games/matchschedules | 赛程 |
 | match_scores | /cbamatch/games/matchinfoscores | 比分/节次 |
 | match_team_data | /cbamatch/games/team/teamdata | 球队单场技术统计 |
+| match_player_data | /cbamatch/games/player/playerdata | 双方球员单场 Box Score；写入 player_match_stats | 
+| match_player_max_item | /cbamatch/games/player/playermaxitem | 双方单场最高数据；先保留原始快照 |
 | match_score_process | /cbamatch/games/team/scoreprocess | 比赛得分过程 |
 | match_lastly / match_lastly_schedule | /cbamatch/games/lastlymatch* | 当前赛季/轮次发现辅助 |
 
@@ -236,7 +240,7 @@ WCBA Stats 不应只是一套赛程、比分和排行榜页面，而应逐步成
 | P1 | player_profiles 可能不刷新已存在阵容关系 | 球衣号码/球队变更滞后 | 阵容同步与个人档案刷新分离 |
 | P1 | 球员统计 selector 的数字口径不够自解释 | 前端映射/排行榜可能误读 | 建立官方字段字典，统一数据类型和统计口径 |
 | P1 | 缺少球队赛季技术统计标准化表 | 不能系统展示球队赛季 totals/per game/advanced | 先确认官方字段和口径，再建模 |
-| P1 | `player_match_stats` 有表但无当前正式采集写入链路 | 比赛页球员统计数据链不完整 | 官方接口确认后实现采集、去重、校验 |
+| P1 | 球员单场统计刚接入采集链路，尚未完成线上样本核验/历史回填 | 比赛页球员统计覆盖仍未知 | 验证 playerdata 响应与表结构，完成重复/缺失检查和历史补采 |
 | P1 | 健康检查/迁移测试未验证完整 0001–0021 顺序 | 迁移兼容性风险 | CI 在空 SQLite 中按序执行全部迁移并验证核心约束 |
 | P2 | `stats_json` 广泛承载未标准化指标 | 字段难查询、类型难验证 | 保留原始 JSON，同时逐步标准化高频字段 |
 | P2 | 历史名称、教练、奖项、场馆等实体模型尚不完整 | 历史页面内容受限 | 按来源可用性和产品需求逐步增加 |
