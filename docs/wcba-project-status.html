@@ -45,7 +45,7 @@ main{max-width:1180px;margin:auto;padding:28px 20px 64px}a{color:var(--accent)}h
 <tr><td>完整赛程与赛果</td><td>各赛段全部比赛、北京时间、主客队、状态、比分</td><td><span class="tag ok">已有入库链路</span> schedules → matches；部分页面可从快照补充</td><td><span class="tag">未核验</span></td></tr>
 <tr><td>分节比分</td><td>已结束比赛的各节比分及加时</td><td><span class="tag ok">已有入库链路</span> match_period_scores</td><td><span class="tag">未核验</span></td></tr>
 <tr><td>球队单场技术统计</td><td>每场双方球队的技术统计</td><td><span class="tag ok">已有入库链路</span> team_match_stats</td><td><span class="tag">未核验</span></td></tr>
-<tr><td>球员单场技术统计</td><td>每场球员出场、时间及官方提供的基础技术统计</td><td><span class="tag missing">缺少正式采集链路</span> player_match_stats 有表，但当前比赛采集未发现写入逻辑；需调查官方数据中心栏目</td><td><span class="tag">未核验</span></td></tr>
+<tr><td>球员单场技术统计</td><td>每场球员出场、时间及官方提供的基础技术统计</td><td><span class="tag partial">代码已接入，待验证</span> playerdata 按 gameId 获取双方 teamPlayerData 并写入 player_match_stats；playermaxitem 原始快照已接入</td><td><span class="tag">未核验</span></td></tr>
 <tr><td>球员赛季统计</td><td>官方累计、场均及可用的其他统计口径</td><td><span class="tag ok">已有入库链路</span> player_season_stats；selector 语义仍需字段字典确认</td><td><span class="tag">未核验</span></td></tr>
 <tr><td>球队赛季统计</td><td>球队累计/场均/进攻防守等可获得统计</td><td><span class="tag partial">部分支持</span> team_standings 有排名；team_match_stats 有单场统计；未见完整球队赛季统计模型</td><td><span class="tag">未核验</span></td></tr>
 <tr><td>官方排名与排行榜</td><td>赛段积分榜、球员数据榜及资格口径</td><td><span class="tag partial">部分支持</span> team_standings、player_rankings；历史覆盖待查</td><td><span class="tag">未核验</span></td></tr>
