@@ -1,6 +1,8 @@
 (()=>{"use strict";
 const input=document.getElementById("globalSearch");if(!input)return;
 const host=input.closest(".global-search")||input.parentElement;
+const currentPath=location.pathname==="/"?"/":location.pathname;
+document.querySelectorAll("#mainNav a").forEach(a=>{if(a.getAttribute("href")===currentPath)a.classList.add("active")});
 host.classList.add("global-search-host");
 const box=document.createElement("div");box.className="global-search-results";box.hidden=true;box.setAttribute("role","listbox");host.appendChild(box);
 let seasonId="",timer=0,sequence=0,items=[];
