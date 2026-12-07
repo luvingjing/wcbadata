@@ -289,7 +289,13 @@ async function runTaskPool(tasks,concurrency,onProgress){
    try{
     await api("/api/admin/tasks/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({run_id:task.run_id,action:"start"})});
     await driveSavedTask(task,{quiet:true,onProgress});
-   }catch(error){onProgress("任务 #"+task.run_id+"（"+task.task_type+"）启动/执行异常："+(error.message||String(error)));}
+   }catch(error){
+    onProgress("任务 #"+task.run_id+"（"+task.task_type+"）启动/执行异常："+(error.message||String(error)));
+    await Promise.all([
+     loadCollectLogs(task.run_id).catch(logError=>console.warn("刷新失败任务日志失败",logError)),
+     loadCollectionTasks().catch(statusError=>console.warn("刷新失败任务状态失败",statusError))
+    ]);
+   }
   }
  });
  await Promise.all(workers);
