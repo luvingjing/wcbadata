@@ -25,8 +25,8 @@ const str=(v,max=200)=>typeof v==="string"?v.trim().slice(0,max):"";
 const arr=(v)=>Array.isArray(v)?v:[];
 const pickMatchDate=(value,fallback=null)=>{
  if(!value||typeof value!=="object")return fallback;
- const dateKeys=["matchDate","gameDate","startDate","scheduleDate","match_date","game_date","date","dateStr","matchDateStr","gameDateStr"];
- const timeKeys=["matchTime","gameTime","startTime","beginTime","scheduleTime","time","timeStr","matchTimeStr","gameTimeStr","start_time","begin_time"];
+ const dateKeys=["matchDate","gameDate","startDate","scheduleDate","match_date","game_date","match_start_date","game_start_date","date","dateStr","matchDateStr","gameDateStr"];
+ const timeKeys=["matchTime","gameTime","startTime","beginTime","scheduleTime","time","timeStr","matchTimeStr","gameTimeStr","startTimeStr","matchStartTimeStr","start_time","begin_time","match_start_time","game_start_time"];
  const fullKeys=["matchDateTime","gameDateTime","startDateTime","matchStartDateTime","matchStartTime","gameStartTime","startAt","beginAt","dateTime","datetime","match_datetime","game_datetime"];
  const nonempty=keys=>keys.map(key=>value[key]).find(v=>v!==undefined&&v!==null&&String(v).trim()!=="");
  const isFull=v=>typeof v==="string"&&/^\d{4}[-/]\d{1,2}[-/]\d{1,2}[T ]\d{1,2}:\d{2}(?::\d{2})?/.test(v.trim());
@@ -35,6 +35,8 @@ const pickMatchDate=(value,fallback=null)=>{
  if(isFull(fallback))return fallback;
  const date=nonempty(dateKeys)??fallback;
  const time=nonempty(timeKeys);
+ if(isFull(date))return date;
+ if(isFull(time))return time;
  if(date&&time&&/^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/.test(String(date).trim())&&/^\d{1,2}:\d{2}(?::\d{2})?$/.test(String(time).trim()))return String(date).trim()+" "+String(time).trim();
  if(date&&/^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/.test(String(date).trim()))return date;
  if(full!==undefined&&full!==null)return full;
