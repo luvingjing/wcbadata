@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><title>WCBA 项目数据情况 · WCBA Stats</title>
+<style>
+:root{color-scheme:dark;--bg:#101827;--panel:#17243a;--text:#e8eef7;--muted:#aab7ca;--line:#30415a;--accent:#b8d77a;--warn:#e5bd75;--bad:#e79a9a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.7 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1180px;margin:auto;padding:28px 20px 64px}a{color:var(--accent)}h1{font-size:28px;line-height:1.3;margin:5px 0 8px}h2{font-size:20px;margin:26px 0 10px}h3{font-size:16px;margin:0 0 8px}.eyebrow{font-size:11px;letter-spacing:.13em;color:var(--accent)}p,li{color:var(--muted)}.top{display:flex;justify-content:space-between;align-items:center;gap:16px}.panel{padding:17px 18px;border:1px solid var(--line);border-radius:12px;background:var(--panel);margin:14px 0}.notice{border-left:3px solid var(--warn);padding:10px 14px;background:#1c293d;color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.metric{padding:12px;border:1px solid var(--line);border-radius:8px}.metric b{display:block;font-size:18px}.metric small{color:var(--muted)}table{width:100%;border-collapse:collapse;margin:10px 0 20px;font-size:13px}th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--text);background:#1b2a40}td{color:var(--muted)}.tag{display:inline-block;padding:2px 7px;border:1px solid var(--line);border-radius:5px;white-space:nowrap;font-size:12px}.ok{color:var(--accent)}.partial{color:var(--warn)}.missing{color:var(--bad)}.small{font-size:12px;color:var(--muted)}.links{display:flex;flex-wrap:wrap;gap:16px}.back{white-space:nowrap}
+@media(max-width:680px){main{padding:18px 12px 44px}.top{align-items:flex-start;flex-direction:column}h1{font-size:24px}table{display:block;overflow-x:auto;white-space:normal}th,td{min-width:135px}}
+</style>
+</head>
+<body><main>
+<div class="top"><div><p class="eyebrow">WCBA DATA OPERATIONS</p><h1>项目数据情况与赛季维护清单</h1><p>用于后台维护时判断每个赛季应具备哪些数据，以及当前代码已经具备哪些入库链路。</p></div><a class="back" href="/admin">返回后台首页</a></div>
+
+<section class="panel notice">
+<strong>重要：本页不是实时 D1 数据报表。</strong>
+<p>本次审计只能读取 GitHub main 分支代码和迁移文件，未连接 Cloudflare 生产 D1，因此不能诚实地填写每个赛季的实际记录数，也不能把“数据库有表”或“采集任务完成”当作“数据已齐全”。本页把“代码已有链路”和“真实数据已核验”分开显示。实际数据覆盖率应在后续只读 D1 审计后补入。</p>
+</section>
+
+<div class="grid">
+<div class="metric"><small>当前代码默认维护赛季</small><b>2026—2027</b><small>官方 seasonId：2286（代码常量/README）</small></div>
+<div class="metric"><small>官方联赛标识</small><b>WCBA · 56</b><small>来源白名单为 cba.net.cn/wcba</small></div>
+<div class="metric"><small>采集任务类型</small><b>7 类</b><small>球员资料、球员统计、球队资料、赛季赛段、赛程、比赛数据、球队统计</small></div>
+<div class="metric"><small>数据库迁移文件</small><b>0001—0021</b><small>需进一步核验生产库实际迁移状态</small></div>
+</div>
+
+<h2>状态标识怎么读</h2>
+<div class="panel">
+<p><span class="tag ok">代码已有入库链路</span> 当前仓库能找到正式表写入逻辑，但不代表生产 D1 已有完整记录。</p>
+<p><span class="tag partial">部分支持 / 原始快照</span> 只有部分字段入库，或响应仅保存为原始快照，需核实字段和覆盖率。</p>
+<p><span class="tag missing">缺少正式链路 / 待调查</span> 当前未发现完整的采集和正式入库逻辑，或官方接口仍未验证。</p>
+<p><span class="tag">真实数据：未核验</span> 尚未执行生产 D1 的按赛季统计。</p>
+</div>
+
+<h2>每个历史赛季应具备的数据</h2>
+<p>历史赛季以“可查询、可追溯、尽可能完整”为目标。已经结束的赛季不需要近期刷新，但缺失数据必须允许补采。不同年代官方数据开放程度可能不同，不能要求所有历史赛季都具备当前赛季同等粒度。</p>
+<table>
+<thead><tr><th>数据类别</th><th>历史赛季应具备</th><th>当前代码能力</th><th>真实数据状态</th></tr></thead>
+<tbody>
+<tr><td>赛季与赛段</td><td>赛季名称、官方 ID、全部赛段/阶段及关联</td><td><span class="tag partial">发现任务/快照为主</span> 标准化赛段模型仍需完善</td><td><span class="tag">未核验</span></td></tr>
+<tr><td>球队资料</td><td>该赛季所有参赛球队、官方 ID、球队赛季关联</td><td><span class="tag ok">已有入库链路</span> teams、team_seasons、team_items</td><td><span class="tag">未核验</span></td></tr>
+<tr><td>球队资料—球员阵容</td><td>该赛季球队对应球员、号码及来源；尽可能保留转会变化</td><td><span class="tag partial">已有基础链路</span> player_team_seasons；同赛季一名球员目前只能关联一队</td><td><span class="tag">未核验</span></td></tr>
+<tr><td>球员档案</td><td>球员身份、中文名/原名、生日、身高、体重、国籍、位置</td><td><span class="tag ok">已有入库链路</span> players、player_external_ids、player_header</td><td><span class="tag">未核验</span></td></tr>
+<tr><td>完整赛程与赛果</td><td>各赛段全部比赛、北京时间、主客队、状态、比分</td><td><span class="tag ok">已有入库链路</span> schedules → matches；部分页面可从快照补充</td><td><span class="tag">未核验</span></td></tr>
+<tr><td>分节比分</td><td>已结束比赛的各节比分及加时</td><td><span class="tag ok">已有入库链路</span> match_period_scores</td><td><span class="tag">未核验</span></td></tr>
+<tr><td>球队单场技术统计</td><td>每场双方球队的技术统计</td><td><span class="tag ok">已有入库链路</span> team_match_stats</td><td><span class="tag">未核验</span></td></tr>
+<tr><td>球员单场技术统计</td><td>每场球员出场、时间及官方提供的基础技术统计</td><td><span class="tag missing">缺少正式采集链路</span> player_match_stats 有表，但当前比赛采集未发现写入逻辑；需调查官方数据中心栏目</td><td><span class="tag">未核验</span></td></tr>
+<tr><td>球员赛季统计</td><td>官方累计、场均及可用的其他统计口径</td><td><span class="tag ok">已有入库链路</span> player_season_stats；selector 语义仍需字段字典确认</td><td><span class="tag">未核验</span></td></tr>
+<tr><td>球队赛季统计</td><td>球队累计/场均/进攻防守等可获得统计</td><td><span class="tag partial">部分支持</span> team_standings 有排名；team_match_stats 有单场统计；未见完整球队赛季统计模型</td><td><span class="tag">未核验</span></td></tr>
+<tr><td>官方排名与排行榜</td><td>赛段积分榜、球员数据榜及资格口径</td><td><span class="tag partial">部分支持</span> team_standings、player_rankings；历史覆盖待查</td><td><span class="tag">未核验</span></td></tr>
+<tr><td>比赛得分过程</td><td>官方可提供的得分事件和过程</td><td><span class="tag partial">部分支持</span> match_score_events 保存得分过程，不等同完整逐回合记录</td><td><span class="tag">未核验</span></td></tr>
+<tr><td>高阶统计 / TUD</td><td>仅在官方历史数据确实提供且口径可核验时纳入</td><td><span class="tag missing">待调查</span> WCBA 官方数据中心有栏目，当前未见专门接口登记</td><td><span class="tag">未核验</span></td></tr>
+<tr><td>来源与原始快照</td><td>重要数据能追溯接口、参数、响应摘要和采集时间</td><td><span class="tag ok">已有基础链路</span> raw_api_snapshots、wcba_collection_logs</td><td><span class="tag">未核验</span></td></tr>
+</tbody></table>
+
+<h2>当前进行赛季应额外具备的数据</h2>
+<p>当前赛季的数据是持续变化的。除历史赛季要求外，还要关注增量更新、赛程变更和近期比赛数据刷新。当前默认赛季为 2026—2027（官方 ID 2286）；实际当前赛季应以官方赛季列表和 D1 的 is_current 标记复核。</p>
+<table>
+<thead><tr><th>数据类别</th><th>当前赛季维护要求</th><th>当前代码能力</th><th>真实数据状态</th></tr></thead>
+<tbody>
+<tr><td>赛季/赛段发现</td><td>赛季开启时发现，阶段变化时重新核对</td><td><span class="tag ok">已有基础链路</span> 官方发现与监测任务</td><td><span class="tag">未核验</span></td></tr>
+<tr><td>球队资料与阵容</td><td>赛季初建档；赛季期间核对球队、号码、注册变更</td><td><span class="tag partial">部分支持</span> 档案和赛季阵容有链路，但已存在关系可能跳过刷新</td><td><span class="tag">未核验</span></td></tr>
+<tr><td>球员档案</td><td>新增球员及时建档，个人资料变化可刷新，人工修正需保护</td><td><span class="tag ok">已有基础链路</span> player_header 和人工姓名保护</td><td><span class="tag">未核验</span></td></tr>
+<tr><td>未来赛程</td><td>持续监测时间、轮次、主客队和状态变化</td><td><span class="tag ok">已有基础链路</span> schedule snapshots 与 matches</td><td><span class="tag">未核验</span></td></tr>
+<tr><td>已结束比赛</td><td>近期比赛更新比分、节次、球队统计和得分事件</td><td><span class="tag ok">已有基础链路</span> 比赛详情采集及北京时间窗口</td><td><span class="tag">未核验</span></td></tr>
+<tr><td>球员单场统计</td><td>若官方提供，比赛结束后补齐并与球队统计核验</td><td><span class="tag missing">待接口调查</span> 尚无正式采集写入链路</td><td><span class="tag">未核验</span></td></tr>
+<tr><td>球员赛季统计</td><td>有比赛的赛段刷新累计/场均/其他官方口径</td><td><span class="tag partial">已有链路但有缺口</span> 无近期比赛会跳过，历史缺失数据可能无法自动补齐</td><td><span class="tag">未核验</span></td></tr>
+<tr><td>球队排名</td><td>随比赛结果刷新，按赛段核对</td><td><span class="tag partial">已有链路但有缺口</span> team_statistics 主要写排名，近期窗口外会跳过</td><td><span class="tag">未核验</span></td></tr>
+<tr><td>数据质量</td><td>监测缺失比赛、重复 gameId、比分异常、统计异常和更新时间</td><td><span class="tag partial">部分支持</span> 有日志/快照/部分检查，尚无完整赛季质量面板</td><td><span class="tag">未核验</span></td></tr>
+</tbody></table>
+
+<h2>后台维护时建议逐赛季检查</h2>
+<div class="panel">
+<ol>
+<li>确认赛季和官方 seasonId 正确，且只存在一个有效 WCBA 赛季记录。</li>
+<li>确认官方 phase 菜单与本地赛段/赛程快照覆盖一致。</li>
+<li>对比每个 phase 的官方轮次、比赛数量和本地 gameId 数量。</li>
+<li>确认每支参赛球队都有 team_seasons 记录。</li>
+<li>确认球队资料中的球员阵容覆盖每支球队，检查球员跨队/号码变化。</li>
+<li>确认球员档案、官方外部 ID 和姓名人工修正状态。</li>
+<li>确认已结束比赛有比分、分节比分、球队单场统计和得分过程。</li>
+<li>调查并补齐球员单场技术统计；在官方接口未验证前不要把空表当成正常完成。</li>
+<li>确认球员赛季统计和球队排名按赛段存在，历史赛季缺失时允许补采。</li>
+<li>检查失败日志、429/403 暂停、快照解析状态和数据更新时间。</li>
+</ol>
+</div>
+
+<h2>下一步</h2>
+<div class="panel links">
+<a href="/docs/WCBA_DATA_ARCHITECTURE.md">阅读《WCBA 数据架构与开发规范》</a>
+<a href="/docs/WCBA_DEVELOPMENT_ROADMAP.md">阅读《WCBA 开发进度与整改计划》</a>
+<a href="/admin-collection">进入数据采集</a>
+<a href="/admin-manage">进入数据管理</a>
+</div>
+<p class="small">本页随代码更新；每次完成数据模型、采集器或接口整改后，应同步更新本页的“当前代码能力”。生产数据状态需由只读 D1 审计结果单独填写。</p>
+</main></body></html>
