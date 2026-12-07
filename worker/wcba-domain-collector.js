@@ -1,6 +1,6 @@
 import { probeWcbaEndpoint } from "./wcba-source.js";
 import { wcbaGameDayDelta, wcbaHasRecentOrUndatedGame } from "./wcba-time.js";
-import { upsertWcbaHomeTeamStandings, persistWcbaMatchDetails } from "./wcba-collector.js";
+import { upsertWcbaHomeTeamStandings, persistWcbaMatchDetails, persistWcbaPlayerMatchStats } from "./wcba-collector.js";
 
 const COMPETITION_ID = "56";
 const SCHEDULE_PAGE = "https://www.cba.net.cn/wcbascsg/index.jhtml?competitionId=56&seasonId=2286";
@@ -475,7 +475,7 @@ export async function runWcbaDomainTask(db, task, requestId) {
     // Every official request still passes through reserveWcbaRequestSlot().
     const maxMatchesPerInvocation = 5;
     let processedMatches = 0;
-    const persistedTotals = { matches:0, periodsWritten:0, teamStatsWritten:0, scoreProcessEvents:0, scoreEventsWritten:0 };
+    const persistedTotals = { matches:0, periodsWritten:0, teamStatsWritten:0, playerStatsWritten:0, playerMaxSnapshots:0, scoreProcessEvents:0, scoreEventsWritten:0 };
     while (index + processedMatches < games.length && processedMatches < maxMatchesPerInvocation) {
       const game = games[index + processedMatches];
       const errorsBeforeMatch = errorCount;
@@ -488,12 +488,13 @@ export async function runWcbaDomainTask(db, task, requestId) {
       const existingMatch = await db.prepare("SELECT id FROM matches WHERE official_game_id=?").bind(String(gameId)).first();
       let detailsComplete = false;
       if (existingMatch?.id) {
-        const [periods, teamStats, events] = await Promise.all([
+        const [periods, teamStats, events, playerStats] = await Promise.all([
           db.prepare("SELECT COUNT(*) AS n FROM match_period_scores WHERE match_id=?").bind(existingMatch.id).first(),
           db.prepare("SELECT COUNT(*) AS n FROM team_match_stats WHERE match_id=?").bind(existingMatch.id).first(),
-          db.prepare("SELECT COUNT(*) AS n FROM match_score_events WHERE match_id=?").bind(existingMatch.id).first()
+          db.prepare("SELECT COUNT(*) AS n FROM match_score_events WHERE match_id=?").bind(existingMatch.id).first(),
+          db.prepare("SELECT COUNT(*) AS n FROM player_match_stats WHERE match_id=?").bind(existingMatch.id).first()
         ]);
-        detailsComplete = Number(periods?.n || 0) > 0 && Number(teamStats?.n || 0) >= 2 && Number(events?.n || 0) > 0;
+        detailsComplete = Number(periods?.n || 0) > 0 && Number(teamStats?.n || 0) >= 2 && Number(events?.n || 0) > 0 && Number(playerStats?.n || 0) > 0;
       }
       if (gameDayDelta !== null && gameDayDelta < 0) {
         processedMatches++;
@@ -506,18 +507,34 @@ export async function runWcbaDomainTask(db, task, requestId) {
       const detailPage = "https://www.cba.net.cn/wcbascsgqdsj/index.jhtml?gameId=" + encodeURIComponent(gameId) +
         "&matchId=" + encodeURIComponent(matchId) + "&seasonId=" + encodeURIComponent(seasonId) + "&competitionId=56";
       const scores = await runCapture("match_scores", "match_scores_" + gameId, detailPage, { matchId:String(matchId), gameId:String(gameId) });
-      let team = null, process = null;
+      let team = null, process = null, playerData = null, playerMaxItem = null, playerStats = null;
       try { team = await runCapture("match_team_data", "match_team_data_" + gameId, detailPage, { gameId:String(gameId) }); } catch (e) { /* retain the score result and full failure log */ }
+      if (!requestsPaused) {
+        try { playerData = await runCapture("match_player_data", "match_player_data_" + gameId, detailPage, { gameId:String(gameId) }); } catch (e) { /* retain playerdata failure in collection logs */ }
+      }
+      if (!requestsPaused) {
+        try { playerMaxItem = await runCapture("match_player_max_item", "match_player_max_item_" + gameId, detailPage, { gameId:String(gameId) }); } catch (e) { /* supplemental leaders; failure remains visible in logs */ }
+      }
       if (!requestsPaused) {
         try { process = await runCapture("match_score_process", "match_score_process_" + gameId, detailPage, { gameId:String(gameId) }); } catch (e) { /* retain the score result and full failure log */ }
       }
       const matchPhaseId = String(game._wcbaPhaseId || task.phase_id || "");
       const persisted = await persistWcbaMatchDetails(db, seasonDbId, matchPhaseId, game, scores.data, team?.data ?? null, process?.data ?? null);
+      if (playerData?.ok) {
+        try {
+          playerStats = await persistWcbaPlayerMatchStats(db, persisted.matchId, playerData.data);
+        } catch (playerPersistError) {
+          errorCount++;
+          errorMessages.push("playerdata 入库失败 gameId=" + gameId + "：" + String(playerPersistError?.message || playerPersistError));
+        }
+      }
       if (errorCount === errorsBeforeMatch && !requestsPaused) {
         processedMatches++;
         persistedTotals.matches++;
         persistedTotals.periodsWritten += Number(persisted.periodsWritten || 0);
         persistedTotals.teamStatsWritten += Number(persisted.teamStatsWritten || 0);
+        persistedTotals.playerStatsWritten += Number(playerStats?.rowsWritten || 0);
+        persistedTotals.playerMaxSnapshots += playerMaxItem?.ok ? 1 : 0;
         persistedTotals.scoreProcessEvents += Number(persisted.scoreProcessEvents || 0);
         persistedTotals.scoreEventsWritten += Number(persisted.scoreEventsWritten || 0);
       } else {
