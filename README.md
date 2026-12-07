@@ -6,6 +6,11 @@ WCBA DATA 是一个面向球迷的中国女子篮球联赛数据整理与浏览�
 
 > 本项目为独立的数据整理与展示项目，并非中国篮球协会或 WCBA 官方运营平台。
 
+## 相关网站
+
+- **WCBA DATA 项目前台**：https://wcbadata.pages.dev/
+- **中国篮协 WCBA 数据中心**：https://www.cba.net.cn/wcbasjzx/index.jhtml?competitionId=56&seasonId=2286
+
 ## 项目缘起
 
 关注 WCBA 的球迷，需要的不只是知道一场比赛谁赢谁输，还希望方便地查到球队和球员资料、赛季阵容、历史比赛、个人表现以及各项技术统计。
