@@ -153,8 +153,9 @@ async function capture(db, task, requestId, key, label, page, params) {
     // requesting it again; this preserves the global source rate limiter.
     const endpointPart = ({match_scores:"matchinfoscores",match_team_data:"teamdata",match_score_process:"scoreprocess"})[key];
     if (endpointPart) {
-      const cached = await db.prepare("SELECT id,endpoint,raw_json FROM raw_api_snapshots WHERE endpoint LIKE ? AND request_params=? AND parse_status='captured' ORDER BY id DESC LIMIT 1")
-        .bind("https://www.cba.net.cn/datahub/cbamatch/games/" + endpointPart + "%", JSON.stringify(params || {})).first();
+      const endpointPrefix = "https://www.cba.net.cn/datahub/cbamatch/games/" + endpointPart;
+      const cached = await db.prepare("SELECT id,endpoint,raw_json FROM raw_api_snapshots WHERE endpoint COLLATE NOCASE >= ? AND endpoint COLLATE NOCASE < ? AND request_params=? AND parse_status='captured' ORDER BY id DESC LIMIT 1")
+        .bind(endpointPrefix, endpointPrefix + "\uffff", JSON.stringify(params || {})).first();
       if (cached?.raw_json) {
         const data = JSON.parse(cached.raw_json);
         if (data && (data.status === undefined || data.status === 0)) {
@@ -235,8 +236,9 @@ async function saveTeamProfiles(db, seasonDbId, payload) {
   return validRows.length;
 }
 async function scheduleFixtures(db, seasonId) {
-  const rows = await db.prepare("SELECT raw_json,request_params FROM raw_api_snapshots WHERE endpoint LIKE ? AND endpoint LIKE ? ORDER BY id ASC")
-    .bind("https://www.cba.net.cn/datahub/cbamatch/games/matchschedules?competitionId=56%", "%seasonId=" + String(seasonId) + "%").all();
+  const endpointPrefix = "https://www.cba.net.cn/datahub/cbamatch/games/matchschedules?competitionId=56";
+  const rows = await db.prepare("SELECT raw_json,request_params FROM raw_api_snapshots WHERE endpoint COLLATE NOCASE >= ? AND endpoint COLLATE NOCASE < ? AND instr(endpoint, ?) > 0 ORDER BY id ASC")
+    .bind(endpointPrefix, endpointPrefix + "\uffff", "seasonId=" + String(seasonId)).all();
   const seen = new Map();
   const games = [];
   for (const row of rows.results || []) {
