@@ -65,7 +65,7 @@ async function upsertWcbaPlayerProfile(db, payload, seasonId = SEASON_ID, season
 
 export async function backfillWcbaPlayerProfiles(db, limit = 200) {
   const safeLimit = Math.max(1, Math.min(500, Number(limit) || 200));
-  const rows = await db.prepare("SELECT id,raw_json FROM raw_api_snapshots WHERE endpoint LIKE '%/cbamatch/player/playerheader%' AND raw_json IS NOT NULL ORDER BY id ASC LIMIT ?").bind(safeLimit).all();
+  const rows = await db.prepare("SELECT id,raw_json FROM raw_api_snapshots WHERE endpoint LIKE 'https://www.cba.net.cn/datahub/cbamatch/player/playerheader%' AND raw_json IS NOT NULL ORDER BY id ASC LIMIT ?").bind(safeLimit).all();
   let imported = 0, skipped = 0;
   const errors = [];
   for (const row of rows.results || []) {
@@ -702,7 +702,7 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
         const currentTask = await db.prepare("SELECT status FROM wcba_collection_tasks WHERE run_id=?").bind(Number(runId)).first();
         if (currentTask?.status === "cancelled") { requestsCancelled = true; break; }
         const requestJson = JSON.stringify(req.params);
-        const pathLike = req.key === "player_header" ? "%/cbamatch/player/playerheader%" : "%/cbamatch/player/playerstatistics%";
+        const pathLike = req.key === "player_header" ? "https://www.cba.net.cn/datahub/cbamatch/player/playerheader%" : "https://www.cba.net.cn/datahub/cbamatch/player/playerstatistics%";
         const prior = await db.prepare("SELECT id,parse_status,raw_json FROM raw_api_snapshots WHERE endpoint LIKE ? AND request_params=? ORDER BY id DESC LIMIT 1")
           .bind(pathLike, requestJson).first();
         if (prior?.parse_status === "captured") {
