@@ -703,7 +703,7 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
         if (currentTask?.status === "cancelled") { requestsCancelled = true; break; }
         const requestJson = JSON.stringify(req.params);
         const endpointPrefix = req.key === "player_header" ? "https://www.cba.net.cn/datahub/cbamatch/player/playerheader" : "https://www.cba.net.cn/datahub/cbamatch/player/playerstatistics";
-        const endpointUpperBound = endpointPrefix + "\\uffff";
+        const endpointUpperBound = endpointPrefix + "\uffff";
         const prior = await db.prepare("SELECT id,parse_status,raw_json FROM raw_api_snapshots WHERE endpoint COLLATE NOCASE >= ? AND endpoint COLLATE NOCASE < ? AND request_params=? ORDER BY id DESC LIMIT 1")
           .bind(endpointPrefix, endpointUpperBound, requestJson).first();
         if (prior?.parse_status === "captured") {
