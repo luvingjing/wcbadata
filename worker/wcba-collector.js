@@ -705,13 +705,7 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
   const playerByExternalId = new Map((playerRows.results || []).map(row => [String(row.external_id), {
     id:row.id, profileComplete:String(row.profile_status || "") === "complete", hasSeasonMembership:row.season_member_id !== null && row.season_member_id !== undefined, teamId:row.team_id ?? null
   }]));
-  const statsAlreadySaved = new Set();
-  if (verifiedPhaseId && collectionMode !== "player_profiles") {
-    const savedRows = await db.prepare(
-      "SELECT e.external_id,s.count_type FROM player_season_stats s JOIN players p ON p.id=s.player_id JOIN player_external_ids e ON e.player_id=p.id WHERE s.season_id=? AND s.phase_id=? AND e.source='wcba' AND e.external_id IN (" + placeholders + ")"
-    ).bind(seasonRow.id,verifiedPhaseId,...batch).all();
-    for (const row of savedRows.results || []) statsAlreadySaved.add(String(row.external_id) + "|" + String(row.count_type));
-  }
+
 
   for (const playerId of batch) {
     // Existing profile and stat completeness is checked from the batch-level maps.
