@@ -67,6 +67,11 @@ D1 迁移文件必须按编号顺序全部应用，不能只执行初始化迁�
 14. `migrations/0014_wcba_collection_tasks.sql`
 15. `migrations/0015_wcba_independent_collection_tasks.sql`
 16. `migrations/0016_wcba_scheduled_monitoring.sql`
+17. `migrations/0017_player_team_seasons.sql`
+18. `migrations/0018_match_game_identity.sql`
+19. `migrations/0019_admin_login_ip_security.sql`
+20. `migrations/0020_player_name_alignment.sql`
+21. `migrations/0021_wcba_snapshot_lookup_indexes.sql`
 
 如果使用 Wrangler，先确认当前目录和 D1 数据库绑定正确，再对目标数据库执行迁移；本地与远程数据库需要分别确认迁移状态。迁移完成后访问 `/api/health`，检查 `ok`、`database` 和 `migrationsReady`。不要因为健康检查成功就推断所有业务数据已完成采集。
 
@@ -87,7 +92,7 @@ D1 迁移文件必须按编号顺序全部应用，不能只执行初始化迁�
 
 迁移 `0015_wcba_independent_collection_tasks.sql` 为独立采集器增加任务类型、游标、进度计数和请求级诊断字段；旧任务保留为 `season_full`，不删除历史任务或日志。采集日志包含请求编号、任务类别、接口地址和参数、HTTP/业务状态、响应长度与 SHA-256、快照引用、重试次数、耗时及异常堆栈。原始接口正文继续保存在 `raw_api_snapshots`，通过日志中的 `snapshot_id` 关联。旧版数据库在应用该迁移前，API 会回退到旧日志字段，避免迁移未执行时阻断现有采集。
 
-WCBA 官方接口采集使用 D1 共享请求调度状态：全局请求间隔至少 2 秒、每 30 次请求额外冷却 30 秒，同一数据库的多个 Pages Function 请求共享节流队列；HTTP 429 暂停 5 分钟，HTTP 403 暂停 30 分钟，连续 3 次 HTTP 5xx 暂停 1 分钟，并对 5xx 最多重试 2 次。球员详情改为每次处理 1 名球员，避免单次函数调用持续过久。暂停后保留已成功快照，等待保护期结束后可重新启动采集，成功响应会复用。
+WCBA 官方接口采集使用 D1 共享请求调度状态：所有采集任务共用全局节流队列，正常情况下最多约 60 次/分钟（请求间隔约 1 秒），并设有每分钟请求数上限；不得通过并发或批次调整绕过该限制。HTTP 429 至少暂停 5 分钟，并遵守响应中的 Retry-After；HTTP 403 暂停 30 分钟；HTTP 408、425 和 5xx 使用有限重试，连续临时错误达到阈值后采用递增暂停，最长 15 分钟。球员任务每次处理最多 4 名球员，降低函数调用和轮询开销；比赛/赛程任务按固定小批次推进。批次只减少调度开销，不提高原站请求速率。成功快照保留并复用，避免因任务中断重复下载；快照检索增加了复合索引以减少 D1 扫描。
 
 ## 球员姓名规范标准
 
