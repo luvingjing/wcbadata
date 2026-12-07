@@ -43,4 +43,8 @@ The Data Center is a fan-facing analytics lab, not an ingestion dashboard. It co
 ## Responsive behavior
 
 Desktop and mobile share the same WKBL-inspired visual language. Mobile reorganizes navigation, cards, tables and controls for narrow screens rather than shrinking the desktop layout.
-\n\n### T/U/D foul metrics\n\nTechnical fouls (T), unsportsmanlike fouls (U), and disqualifying fouls (D) are ordinary team/player box-score metrics, not a standalone feature or table. Match box-score tables and player season-stat cards render these fields inline when present. Player leaderboards and the Data Center expose T, U, D and TUD filters. TUD is calculated as T+U+D only when all three source values exist; missing values are not treated as zero. The API reads the existing JSON stats and does not add database columns or change response contracts.\n
+
+
+### T/U/D foul metrics
+
+Technical fouls (T), unsportsmanlike fouls (U), and disqualifying fouls (D) are ordinary team/player box-score metrics, not a standalone feature or table. Match box-score tables and player season-stat cards render these fields inline when present. Player leaderboards and the Data Center expose T, U, D and TUD filters. TUD is calculated as T+U+D only when all three source values exist; missing values are not treated as zero. The API reads the existing JSON stats and does not add database columns or change response contracts.
