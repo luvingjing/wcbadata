@@ -42,8 +42,18 @@ async function reserveWcbaRequestSlot(db) {
     error.code = "WCBA_PAUSED";
     throw error;
   }
-  const slot = await db.prepare("UPDATE wcba_request_control SET next_request_at=MAX(next_request_at,unixepoch(),CASE WHEN requests_in_window>=60 AND window_started_at>unixepoch()-60 THEN window_started_at+60 ELSE 0 END)+1,requests_in_window=CASE WHEN window_started_at<=unixepoch()-60 THEN 1 ELSE requests_in_window+1 END,window_started_at=CASE WHEN window_started_at<=unixepoch()-60 THEN unixepoch() ELSE window_started_at END WHERE id=1 RETURNING next_request_at").first();
-  const waitMs = Math.max(0, Number(slot?.next_request_at||0)*1000-Date.now());
+  // One shared, atomic D1 reservation: experiment at 2 requests/second.
+  // Store slot/window timestamps in milliseconds; legacy second-based values
+  // are automatically superseded/reset by the current millisecond timestamp.
+  const nowMs = Date.now();
+  const slot = await db.prepare(
+    "UPDATE wcba_request_control SET " +
+    "next_request_at=MAX(next_request_at,?,CASE WHEN requests_in_window>=120 AND window_started_at>?-60000 THEN window_started_at+60000 ELSE 0 END)+500," +
+    "requests_in_window=CASE WHEN window_started_at<=?-60000 THEN 1 ELSE requests_in_window+1 END," +
+    "window_started_at=CASE WHEN window_started_at<=?-60000 THEN ? ELSE window_started_at END " +
+    "WHERE id=1 RETURNING next_request_at"
+  ).bind(nowMs,nowMs,nowMs,nowMs,nowMs).first();
+  const waitMs = Math.max(0, Number(slot?.next_request_at||0)-Date.now());
   if (waitMs) await sleep(waitMs);
   state = await db.prepare("SELECT paused_until FROM wcba_request_control WHERE id=1").first();
   if (Number(state?.paused_until||0) > Math.floor(Date.now()/1000)) {
@@ -143,7 +153,7 @@ export async function probeWcbaEndpoint({ key, params = {}, sourcePage, db = nul
     const transient = response.status === 408 || response.status === 425 || response.status >= 500;
     if (transient && attempt < 2 && !pause.paused) {
       await response.body?.cancel().catch(()=>{});
-      // Keep retries slow and bounded; never bypass the shared one-request-per-second limiter.
+      // Keep retries slow and bounded; retries also use the shared 2-requests-per-second limiter.
       await sleep(Math.max(2000 * (attempt + 1), retryAfterMs));
       continue;
     }
