@@ -236,7 +236,7 @@ async function saveTeamProfiles(db, seasonDbId, payload) {
 }
 async function scheduleFixtures(db, seasonId) {
   const rows = await db.prepare("SELECT raw_json,request_params FROM raw_api_snapshots WHERE endpoint LIKE ? AND endpoint LIKE ? ORDER BY id ASC")
-    .bind("https://www.cba.net.cn/datahub/cbamatch/games/matchschedules?competitionId=56&seasonId=" + String(seasonId) + "%", "%seasonId=" + String(seasonId) + "%").all();
+    .bind("https://www.cba.net.cn/datahub/cbamatch/games/matchschedules?competitionId=56%", "%seasonId=" + String(seasonId) + "%").all();
   const seen = new Map();
   const games = [];
   for (const row of rows.results || []) {
