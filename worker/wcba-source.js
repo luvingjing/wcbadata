@@ -18,6 +18,8 @@ export const WCBA_ENDPOINTS = Object.freeze({
   player_statistics: { path: "/cbamatch/player/playerstatistics", params: ["seasonId","phaseId","playerId","dataType","countType"], needsCompetition: false },
   match_scores: { path: "/cbamatch/games/matchinfoscores", params: ["matchId","gameId"], needsCompetition: false },
   match_team_data: { path: "/cbamatch/games/team/teamdata", params: ["gameId"], needsCompetition: false },
+  match_player_data: { path: "/cbamatch/games/player/playerdata", params: ["gameId"], needsCompetition: false },
+  match_player_max_item: { path: "/cbamatch/games/player/playermaxitem", params: ["gameId"], needsCompetition: false },
   match_score_process: { path: "/cbamatch/games/team/scoreprocess", params: ["gameId"], needsCompetition: false }
 });
 
