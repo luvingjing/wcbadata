@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>WCBA 官方接口调用清单</title>
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.api-main{max-width:1180px;margin:0 auto;padding:28px 18px 64px}.api-panel{background:var(--panel,#fff);border:1px solid var(--line,#ddd);border-radius:14px;padding:20px;margin:18px 0}.api-main h1{font-size:clamp(26px,4vw,38px)}.api-main h2{font-size:21px;margin:0 0 12px}.api-main p,.api-main li{line-height:1.7}.api-table-wrap{overflow-x:auto}.api-table{width:100%;border-collapse:collapse;min-width:850px}.api-table th,.api-table td{padding:10px 12px;border-bottom:1px solid var(--line,#ddd);text-align:left;vertical-align:top}.api-table th{white-space:nowrap}.api-table code{overflow-wrap:anywhere}.api-search{width:100%;max-width:520px;padding:10px 12px;border:1px solid var(--line,#bbb);border-radius:8px}.api-tag{display:inline-block;padding:2px 7px;border-radius:5px;background:#e8edf5;color:#26364d;font-size:12px}.api-note{color:var(--muted,#667085)}.api-top{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+</style>
+</head>
+<body>
+<header class="topbar"><a class="brand" href="/"><span class="brand-mark">W</span><span>WCBA<span class="muted">STATS</span></span></a><nav><a href="/admin">返回后台首页</a><a href="/docs/WCBA_DATA_ARCHITECTURE.md">数据架构</a><a href="/docs/WCBA_DEVELOPMENT_ROADMAP.md">开发路线图</a></nav></header>
+<main class="api-main">
+<p class="eyebrow">API REFERENCE · SOURCE INVENTORY</p>
+<h1>WCBA 官方接口调用清单</h1>
+<p>本页登记项目当前代码 <code>worker/wcba-source.js</code> 中的官方接口路径、允许参数和用途。它是项目迁移、服务器更换和后续开发时的接口索引；接口返回字段、统计口径及可用性仍以实际响应和对应官方页面为准。</p>
+<section class="api-panel">
+<h2>统一请求规则</h2>
+<ul>
+<li>官方接口基址：<code>https://www.cba.net.cn/datahub</code>。完整请求地址由基址 + 下表路径 + URL 查询参数组成。</li>
+<li>请求方式：GET；请求头包含 JSON Accept 和 WCBA 来源页面 Referer。来源页面必须是 <code>https://www.cba.net.cn/wcba...</code> 且 <code>competitionId=56</code>。</li>
+<li>WCBA 联赛 <code>competitionId</code> 固定为 <code>56</code>。默认当前赛季官方 ID 曾使用 <code>2286</code>，但调用时应以数据库赛季记录/目标官方页面为准，不要把它当永久常量。</li>
+<li>代码通过 <code>probeWcbaEndpoint()</code> 校验接口键和允许参数，并使用 D1 共享请求调度；429/403 会触发暂停保护。不要绕过保护或自行提高并发。</li>
+<li>当前接口登记不等于全部接口均已取得真实 JSON 样本或完成生产 D1 验证。特别是球员单场统计入库链路仍需核对官方响应结构、ID 映射和表结构。</li>
+</ul>
+<p class="api-note">接口来源：WCBA 官方数据中心页面及项目代码登记。球员单场 <code>playerdata</code>、<code>playermaxitem</code> 的发现依据用户提供的官方比赛详情页源码；其他接口按当前 source adapter 登记。</p>
+</section>
+<section class="api-panel">
+<div class="api-top"><h2>接口目录（17 项）</h2><input class="api-search" id="apiSearch" type="search" placeholder="按接口键、路径、参数或用途筛选"></div>
+<div class="api-table-wrap"><table class="api-table" id="apiTable">
+<thead><tr><th>接口键</th><th>官方路径</th><th>允许查询参数</th><th>主要用途 / 当前状态</th></tr></thead>
+<tbody>
+<tr><td><code>player_basic</code></td><td><code>/cbamatch/dc/playerbasicpage</code></td><td><code>competitionId, seasonId, phaseId, teamId, foreign, position, roundSta, roundEnd, countType, page, size, sort</code></td><td>赛季球员基础数据、球队赛季阵容候选及球员 ID 发现。部分筛选参数允许空字符串。</td></tr>
+<tr><td><code>player_header</code></td><td><code>/cbamatch/player/playerheader</code></td><td><code>seasonId, playerId</code></td><td>球员个人档案/头部资料。</td></tr>
+<tr><td><code>player_statistics</code></td><td><code>/cbamatch/player/playerstatistics</code></td><td><code>seasonId, phaseId, playerId, dataType, countType</code></td><td>球员赛季或赛段统计。<code>dataType</code>/<code>countType</code> 的具体业务含义需按官方页面和响应逐项核实，不能仅凭数字猜口径。</td></tr>
+<tr><td><code>team_items</code></td><td><code>/cbamatch/team/teamitems</code></td><td><code>seasonId</code></td><td>球队基础资料及赛季球队关联信息。</td></tr>
+<tr><td><code>team_rank_wcba</code></td><td><code>/cbamatch/rank/teamrankfirstwcba</code></td><td><code>competitionId, seasonId, round</code></td><td>WCBA 球队排名数据。</td></tr>
+<tr><td><code>team_rank_extra</code></td><td><code>/cbamatch/rank/teamoutrank</code></td><td><code>seasonId</code></td><td>其他球队排名/榜单数据；具体字段和页面口径需按样本核对。</td></tr>
+<tr><td><code>team_rank_home</code></td><td><code>/cbamatch/home/matchoutrank</code></td><td><code>competitionId, seasonId</code></td><td>官方首页球队排名数据；不等于完整球队赛季技术统计。</td></tr>
+<tr><td><code>match_phase_menus</code></td><td><code>/cbamatch/games/phasemenus</code></td><td><code>seasonId</code></td><td>赛季赛段/阶段菜单。</td></tr>
+<tr><td><code>match_menus</code></td><td><code>/cbamatch/games/matchmenus</code></td><td><code>competitionId, seasonId, phaseId</code></td><td>比赛菜单和赛程筛选上下文。</td></tr>
+<tr><td><code>schedule_menus</code></td><td><code>/cbamatch/games/matchmenusschedule</code></td><td><code>competitionId, seasonId, phaseId</code></td><td>赛程轮次菜单/筛选选项。</td></tr>
+<tr><td><code>schedules</code></td><td><code>/cbamatch/games/matchschedules</code></td><td><code>competitionId, seasonId, phaseId, roundId, teamId</code></td><td>比赛赛程、对阵和比赛标识；代码允许 teamId 空值用于全量筛选。</td></tr>
+<tr><td><code>match_lastly</code></td><td><code>/cbamatch/games/lastlymatch</code></td><td><code>competitionId, seasonId</code></td><td>当前/最近比赛发现辅助接口。</td></tr>
+<tr><td><code>match_lastly_schedule</code></td><td><code>/cbamatch/games/lastlymatchschedule</code></td><td><code>competitionId, seasonId</code></td><td>最近比赛赛程发现辅助接口。</td></tr>
+<tr><td><code>match_scores</code></td><td><code>/cbamatch/games/matchinfoscores</code></td><td><code>matchId, gameId</code></td><td>比赛比分及各节得分；不应将 matchId 与 gameId 混为一谈。</td></tr>
+<tr><td><code>match_team_data</code></td><td><code>/cbamatch/games/team/teamdata</code></td><td><code>gameId</code></td><td>比赛双方球队单场技术统计。</td></tr>
+<tr><td><code>match_player_data</code></td><td><code>/cbamatch/games/player/playerdata</code></td><td><code>gameId</code></td><td>双方球员单场 Box Score；采集器已接入写入 <code>player_match_stats</code> 的代码链路，真实响应/线上入库仍待核验。</td></tr>
+<tr><td><code>match_player_max_item</code></td><td><code>/cbamatch/games/player/playermaxitem</code></td><td><code>gameId</code></td><td>双方球员单场最高数据辅助接口；当前作为辅助快照，不作为球员统计主记录。</td></tr>
+<tr><td><code>match_score_process</code></td><td><code>/cbamatch/games/team/scoreprocess</code></td><td><code>gameId</code></td><td>比赛得分过程/得分事件。</td></tr>
+</tbody></table></div>
+<p id="apiCount" class="api-note">显示 17 项接口。</p>
+</section>
+<section class="api-panel">
+<h2>参数与 ID 使用说明</h2>
+<ul>
+<li><code>seasonId</code>：WCBA 官方赛季 ID；不同赛季不同，必须从目标赛季/官方页面取得。</li>
+<li><code>phaseId</code>：官方赛段 ID；同一赛季可能有多个赛段。</li>
+<li><code>matchId</code>：比赛页面/比赛信息使用的 ID；<code>gameId</code>：比赛数据接口使用的比赛 ID。示例源码曾出现 matchId=2807、gameId=1117350，仅作为结构示例，不代表当前赛程。</li>
+<li><code>playerId</code>、<code>teamId</code>、<code>roundId</code>：官方实体或筛选 ID，应保存来源及对应赛季上下文，不能用平台内部数据库主键替代。</li>
+<li><code>dataType</code>、<code>countType</code>、<code>foreign</code>、<code>position</code>、<code>roundSta</code>、<code>roundEnd</code>、<code>sort</code>：筛选或统计选择参数；没有经过页面源码/样本验证前，不应自行赋予业务定义。</li>
+</ul>
+</section>
+<section class="api-panel">
+<h2>代码位置与迁移检查清单</h2>
+<ul>
+<li>接口基址、接口键、路径、允许参数和请求保护：<code>worker/wcba-source.js</code>。</li>
+<li>接口响应解析、快照与业务数据持久化：<code>worker/wcba-collector.js</code>、<code>worker/wcba-domain-collector.js</code>。</li>
+<li>赛季、球队、球员、比赛与统计模型：<code>docs/WCBA_DATA_ARCHITECTURE.md</code>。</li>
+<li>迁移网站/服务器时，除本清单外还需迁移 Pages Functions、D1 数据库及迁移文件、Pages 环境变量/绑定、GitHub Actions secrets 与 workflow、管理员初始化/认证配置。此清单不是凭据备份；不要把密钥写入仓库。</li>
+</ul>
+<p><a href="https://github.com/luvingjing/wcbadata/blob/main/worker/wcba-source.js" target="_blank" rel="noreferrer">查看接口登记源码</a> · <a href="https://github.com/luvingjing/wcbadata/tree/main/migrations" target="_blank" rel="noreferrer">查看数据库迁移目录</a></p>
+</section>
+</main>
+<script>
+(()=>{const input=document.getElementById('apiSearch'),rows=[...document.querySelectorAll('#apiTable tbody tr')],count=document.getElementById('apiCount');function filter(){const q=input.value.trim().toLowerCase();let n=0;for(const row of rows){const show=row.textContent.toLowerCase().includes(q);row.hidden=!show;if(show)n++;}count.textContent='显示 '+n+' / '+rows.length+' 项接口。';}input.addEventListener('input',filter);})();
+</script>
+</body>
+</html>
