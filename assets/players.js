@@ -155,7 +155,7 @@ async function loadPlayerRankings() {
     }
     const phase = phaseSelect?.value || "";
     const result = await api("/api/rankings?seasonId=" + encodeURIComponent(seasonId) + "&category=" + encodeURIComponent(category) + (phase ? "&phaseId=" + encodeURIComponent(phase) : ""));
-    const labels = {pts:"得分",reb:"篮板",ast:"助攻",stl:"抢断",blk:"盖帽",tov:"失误",fgm:"投篮命中",fga:"投篮出手",fgp:"投篮命中率",tpm:"三分命中",tpa:"三分出手",tpp:"三分命中率",ftm:"罚球命中",fta:"罚球出手",ftp:"罚球命中率",min:"出场时间",games:"出场场次",gp:"出场场次",dd2:"两双",td3:"三双"};
+    const labels = {pts:"得分",reb:"篮板",ast:"助攻",stl:"抢断",blk:"盖帽",tov:"失误",fgm:"投篮命中",fga:"投篮出手",fgp:"投篮命中率",tpm:"三分命中",tpa:"三分出手",tpp:"三分命中率",ftm:"罚球命中",fta:"罚球出手",ftp:"罚球命中率",t:"技术犯规（T）",u:"违反体育道德犯规（U）",d:"取消比赛资格犯规（D）",tud:"TUD犯规合计",min:"出场时间",games:"出场场次",gp:"出场场次",dd2:"两双",td3:"三双"};
     const rows = result.data || [];
     $("rankingRows").innerHTML = rows.map(x => '<tr><td>' + escapeHtml(x.rank) + '</td><td><a class="text-link" href="/players.html?id=' + encodeURIComponent(x.official_player_id) + '">' + escapeHtml(x.name) + '</a></td><td>' + escapeHtml(x.team || "—") + '</td><td><b>' + escapeHtml(x.value ?? "—") + '</b><small class="metric-hint">' + escapeHtml(labels[category] || category) + '</small></td></tr>').join("") || '<tr><td colspan="4" class="empty">该指标暂无已入库统计数据</td></tr>';
   } catch {
