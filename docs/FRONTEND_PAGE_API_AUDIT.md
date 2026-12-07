@@ -1,39 +1,41 @@
-# Frontend page and API coverage audit
+# Frontend information architecture and API coverage
 
-This change is presentation-only. It does not alter the D1 schema, migrations, collectors, source adapters, API response contracts, or statistical definitions.
+The public site is organized around a small set of major pages. Rankings and profiles are integrated into their parent hubs; they are not separate top-level pages.
 
-## Public pages
+## Main navigation
 
-| Page | Existing project API calls | Status |
+- Home
+- Schedule & Results
+- Teams
+- Players
+- Data Center
+
+The header search is global and appears in the top navigation on public pages. It searches existing team and player APIs and displays inline results. There is no dedicated search page.
+
+## Page composition and existing project APIs
+
+| Main page | Integrated views | Existing API calls |
 |---|---|---|
-| Home | `/api/seasons`, `/api/summary`, `/api/schedule`, `/api/standings`, `/api/rankings` | Connected |
-| Schedule | `/api/seasons`, `/api/schedule`, `/api/teams` | Connected |
-| Standings | `/api/seasons`, `/api/phases`, `/api/standings` | Connected |
-| Player rankings | `/api/seasons`, `/api/phases`, `/api/rankings` | Connected |
-| Team directory | `/api/seasons`, `/api/teams` | Connected |
-| Team profile | `/api/seasons`, `/api/teams/:id` | Connected |
-| Player directory | `/api/seasons`, `/api/teams`, `/api/players` | Connected |
-| Player profile | `/api/seasons`, `/api/players/:officialPlayerId` | Connected |
-| Match detail | `/api/matches/:id` | Connected |
-| Search | `/api/seasons`, `/api/teams`, `/api/players` | Connected |
-| Data center | `/api/summary`, `/api/sync-status` | Connected |
-| China national team archive | No verified public national-team data endpoint is registered in the current API catalog | Not data-connected; keep as an explicitly planned archive until a verified project endpoint and dataset exist |
+| Home | Featured games, recent results, league overview, leader preview | `/api/seasons`, `/api/summary`, `/api/schedule`, `/api/standings`, `/api/rankings` |
+| Schedule & Results | Schedule list; selecting a game opens its box score in the same page, including period scores, team comparison and player game stats | `/api/seasons`, `/api/schedule`, `/api/teams`, `/api/matches/:id` |
+| Teams | Team directory, team rankings, team profile, season records and roster | `/api/seasons`, `/api/teams`, `/api/teams/:id`, `/api/phases`, `/api/standings` |
+| Players | Player directory, player rankings, player profile and season statistics | `/api/seasons`, `/api/teams`, `/api/players`, `/api/players/:officialPlayerId`, `/api/phases`, `/api/rankings` |
+| Data Center | Coverage, collection status and data-source notes | `/api/summary`, `/api/sync-status` |
 
-The national-team page must not repurpose WCBA club roster/statistics as national-team data. No fabricated rows or inferred international records are displayed.
+Legacy URLs remain as redirects for compatibility:
+- `team.html?id=...` → `teams.html?id=...`
+- `player.html?id=...` → `players.html?id=...`
+- `match.html?id=...` → `schedule.html?id=...`
+- `standings.html` → integrated team rankings
+- `rankings.html` → integrated player rankings
+- `search.html?q=...` → home page with global search prefilled
 
-## Administration pages
+## Data and implementation boundaries
 
-The existing admin workspace continues to use its protected `/api/auth/*` and `/api/admin/*` endpoints through `assets/admin.js`. This UI-only change does not change authorization or write operations.
+This is a presentation and navigation refactor. It does not change D1 schema, migrations, collectors, source adapters, API response contracts, stored fields, or statistical definitions. All displayed data continues to come from the WCBA DATA project's existing API.
+
+The China national-team archive remains a separate planned archive. No verified public national-team data endpoint is currently registered in the API catalog, so WCBA club data is not repurposed as national-team data.
 
 ## Responsive behavior
 
-- All public and admin HTML pages share `assets/wkbl-inspired.css`.
-- `assets/device-mode.js` detects mobile browser user agents and sets a device-mode attribute.
-- Layout also uses viewport breakpoints so narrow desktop windows and tablets remain usable.
-- Desktop and mobile share the same colors, typography, component language, and information hierarchy; mobile reorganizes the layout rather than shrinking desktop tables.
-
-## Reference roles
-
-- WKBL: shared desktop/mobile visual language and match-center-first page composition.
-- Basketball-Reference: statistics-oriented information architecture (season, team, player, rankings, game detail and historical records).
-- WCBA DATA repository: sole source of data contracts, stored fields, official source snapshots and statistical meaning.
+Desktop and mobile share the same WKBL-inspired visual language. Mobile reorganizes navigation, cards, tables and controls for narrow screens rather than shrinking the desktop layout.
