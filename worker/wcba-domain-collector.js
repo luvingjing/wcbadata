@@ -420,8 +420,23 @@ export async function runWcbaDomainTask(db, task, requestId) {
               String(row?.roundId ?? row?.round_id ?? row?.matchRoundId ?? "").trim()
             ).filter(Boolean));
             const expectedRoundIds = current.rounds.map(row => String(row.round_id));
+            const gameIds = rows.map(row => String(row?.gameId ?? "").trim());
+            const uniqueGameIds = new Set(gameIds.filter(Boolean));
+            // If the batch response exposes a total, it must agree with the
+            // number of returned fixtures. A page-truncated response can still
+            // contain at least one fixture from every round, so round coverage
+            // alone is not a sufficient completeness check.
+            const reportedTotalRaw = findValue(batchResult.data,
+              ["total","totalCount","recordsTotal","totalRecords","recordCount"]);
+            const reportedTotal = Number(reportedTotalRaw);
+            const totalIsConsistent = reportedTotalRaw === undefined ||
+              !Number.isFinite(reportedTotal) || reportedTotal <= 0 ||
+              reportedTotal === rows.length;
+            const fixtureIdsAreComplete = rows.length > 0 &&
+              gameIds.every(Boolean) && uniqueGameIds.size === rows.length;
             batchAccepted = expectedRoundIds.length > 0 &&
-              expectedRoundIds.every(id => returnedRoundIds.has(id));
+              expectedRoundIds.every(id => returnedRoundIds.has(id)) &&
+              fixtureIdsAreComplete && totalIsConsistent;
           }
         } catch (batchError) {
           if (batchError?.code === "WCBA_PAUSED") requestsPaused = true;
