@@ -1,7 +1,7 @@
 (()=>{
 const $=id=>document.getElementById(id),esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const api=async path=>{const r=await fetch(path,{headers:{Accept:"application/json"}});if(!r.ok)throw new Error("API "+r.status);return r.json()};
-const labels={pts:"得分",reb:"篮板",ast:"助攻",stl:"抢断",blk:"盖帽",tpm:"三分命中",fgp:"投篮命中率",tpp:"三分命中率",t:"技术犯规",u:"违反体育道德犯规",d:"取消比赛资格犯规",tud:"特殊犯规合计"};
+const labels={pts:"得分",reb:"篮板",ast:"助攻",stl:"抢断",blk:"盖帽",tpm:"三分命中",fgp:"投篮命中率",tpp:"三分命中率",t:"技犯",u:"恶犯",d:"夺权",tud:"特殊犯规合计"};
 let seasons=[],activeSeason="",historyToken=0,advancedToken=0;
 const metric=()=>$("metricSelect").value,count=()=>$("countSelect").value;
 const fmt=v=>v===null||v===undefined||v===""?"—":(/%$/.test(String(v))?String(v):Number.isFinite(Number(v))?Number(v).toFixed(1):String(v));
