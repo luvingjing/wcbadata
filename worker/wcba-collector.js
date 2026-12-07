@@ -163,7 +163,7 @@ async function hasRecentPlayerStatsWindow(db, seasonId, phaseId) {
   const endpointPrefix = "https://www.cba.net.cn/datahub/cbamatch/games/matchschedules?competitionId=56";
   const rows = await db.prepare(
     "SELECT raw_json,request_params FROM raw_api_snapshots WHERE endpoint COLLATE NOCASE >= ? AND endpoint COLLATE NOCASE < ? AND instr(endpoint, ?) > 0 ORDER BY id DESC"
-  ).bind(endpointPrefix, endpointPrefix + "\\uffff", "seasonId=" + String(seasonId)).all();
+  ).bind(endpointPrefix, endpointPrefix + "\uffff", "seasonId=" + String(seasonId)).all();
   const games = [];
   for (const row of rows.results || []) {
     let params = {}, payload = null;
