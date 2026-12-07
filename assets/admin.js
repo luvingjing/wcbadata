@@ -310,7 +310,7 @@ async function driveSavedTask(task,options={}){
    }
   }finally{
    await Promise.all([
-    loadCollectLogs(task.run_id).catch(error=>console.warn("刷新本任务实时采集日志失败",error)),
+    loadCollectLogs().catch(error=>console.warn("刷新本任务实时采集日志失败",error)),
     loadCollectionTasks().catch(error=>console.warn("刷新任务状态失败",error))
    ]);
   }
@@ -328,7 +328,7 @@ async function runTaskPool(tasks,concurrency,onProgress){
    }catch(error){
     onProgress("任务 #"+task.run_id+"（"+task.task_type+"）启动/执行异常："+(error.message||String(error)));
     await Promise.all([
-     loadCollectLogs(task.run_id).catch(logError=>console.warn("刷新失败任务日志失败",logError)),
+     loadCollectLogs().catch(logError=>console.warn("刷新失败任务日志失败",logError)),
      loadCollectionTasks().catch(statusError=>console.warn("刷新失败任务状态失败",statusError))
     ]);
    }
