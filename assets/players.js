@@ -154,9 +154,17 @@ async function loadPlayerRankings() {
       if (phaseRows.some(x => String(x.phase_id) === chosen)) phaseSelect.value = chosen;
     }
     const phase = phaseSelect?.value || "";
-    const result = await api("/api/rankings?seasonId=" + encodeURIComponent(seasonId) + "&category=" + encodeURIComponent(category) + (phase ? "&phaseId=" + encodeURIComponent(phase) : ""));
     const labels = {pts:"得分",reb:"篮板",ast:"助攻",stl:"抢断",blk:"盖帽",tov:"失误",fgm:"投篮命中",fga:"投篮出手",fgp:"投篮命中率",tpm:"三分命中",tpa:"三分出手",tpp:"三分命中率",ftm:"罚球命中",fta:"罚球出手",ftp:"罚球命中率",t:"技犯",u:"恶犯",d:"夺权",tud:"特殊犯规合计",min:"出场时间",games:"出场场次",gp:"出场场次",dd2:"两双",td3:"三双"};
-    const rows = result.data || [];
+    let rows = [];
+    if (["t","u","d","tud"].includes(category)) {
+      const officialPhase = phase === "1" || phase === "2" ? phase : "all";
+      const metricField = ({t:"tStat",u:"uStat",d:"dStat",tud:"sumValues"})[category];
+      const official = await api("/api/tud-rankings?seasonId=" + encodeURIComponent(seasonId) + "&phaseId=" + encodeURIComponent(officialPhase) + "&sort=" + encodeURIComponent(metricField));
+      rows = (official.data?.players || []).map(x => ({...x, name:x.playerName, official_player_id:x.playerId, team:x.teamName, value:x[metricField]}));
+    } else {
+      const result = await api("/api/rankings?seasonId=" + encodeURIComponent(seasonId) + "&category=" + encodeURIComponent(category) + (phase ? "&phaseId=" + encodeURIComponent(phase) : ""));
+      rows = result.data || [];
+    }
     $("rankingRows").innerHTML = rows.map(x => '<tr><td>' + escapeHtml(x.rank) + '</td><td><a class="text-link" href="/players.html?id=' + encodeURIComponent(x.official_player_id) + '">' + escapeHtml(x.name) + '</a></td><td>' + escapeHtml(x.team || "—") + '</td><td><b>' + escapeHtml(x.value ?? "—") + '</b><small class="metric-hint">' + escapeHtml(labels[category] || category) + '</small></td></tr>').join("") || '<tr><td colspan="4" class="empty">该指标暂无已入库统计数据</td></tr>';
   } catch {
     $("rankingRows").innerHTML = '<tr><td colspan="4" class="empty">排行榜数据暂不可用</td></tr>';
