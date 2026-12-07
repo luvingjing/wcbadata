@@ -245,19 +245,88 @@ async function startIndependentTask(taskType){
 for(const [taskType,buttonId] of independentTaskDefinitions){
  $(buttonId).onclick=()=>startIndependentTask(taskType);
 }
-async function driveSavedTask(task){
- const out=$("collectStatus");out.hidden=false;let offset=Number(task.next_offset||0),total=Number(task.total_players||1),done=false;
- out.textContent="继续任务 #"+task.run_id+"，从 "+offset+"/"+total+" 恢复…";
+let allTasksSchedulerActive=false;
+async function driveSavedTask(task,options={}){
+ const out=$("collectStatus"),quiet=options.quiet===true;
+ let offset=Number(task.next_offset||0),total=Number(task.total_players||1),done=false,lastResult=null;
+ if(!quiet){out.hidden=false;out.textContent="继续任务 #"+task.run_id+"，从 "+offset+"/"+total+" 恢复…";}
  while(!done){
   const b=await api("/api/admin/wcba/tasks/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({run_id:task.run_id})});
-  offset=Number(b.nextOffset??offset);total=Number(b.total??total);done=Boolean(b.done);
-  out.textContent="任务 #"+task.run_id+"（"+task.task_type+"）："+offset+"/"+total+"；状态："+(b.status||"运行中")+"；本批请求："+(b.requestCount??"—")+"；成功："+(b.successCount??"—")+"；失败："+(b.errorCount??b.errors??0)+"；快照："+(b.snapshotCount??b.snapshotsSaved??"—");
+  lastResult=b;offset=Number(b.nextOffset??offset);total=Number(b.total??total);done=Boolean(b.done);
+  const line="任务 #"+task.run_id+"（"+task.task_type+"）："+offset+"/"+total+"；状态："+(b.status||"运行中")+"；本批请求："+(b.requestCount??"—")+"；成功："+(b.successCount??"—")+"；失败："+(b.errorCount??b.errors??0)+"；快照："+(b.snapshotCount??b.snapshotsSaved??"—");
+  if(!quiet)out.textContent=line;
+  if(typeof options.onProgress==="function")options.onProgress(line);
   await loadCollectLogs(task.run_id).catch(error=>console.warn("刷新本任务实时采集日志失败",error));
-  if(b.status==="paused"||b.status==="failed"||b.ok===false)break;
-  if(!done&&offset===Number(task.next_offset||0)&&!b.requestCount){out.textContent+="\n任务没有推进进度，已停止自动循环，请检查日志。";break;}
+  if(b.status==="paused"||b.status==="failed"||b.status==="cancelled"||b.ok===false)break;
+  if(!done&&offset===Number(task.next_offset||0)&&!b.requestCount){if(!quiet)out.textContent+="\n任务没有推进进度，已停止自动循环，请检查日志。";break;}
   task.next_offset=offset;
  }
- await $("loadTasks").onclick();
+ if(!quiet)await $("loadTasks").onclick();
+ return lastResult||{status:"unknown",done:false};
+}
+async function runTaskPool(tasks,concurrency,onProgress){
+ let cursor=0;
+ const workers=Array.from({length:Math.min(concurrency,tasks.length)},async()=>{
+  while(cursor<tasks.length){
+   const task=tasks[cursor++];
+   try{await driveSavedTask(task,{quiet:true,onProgress});}
+   catch(error){onProgress("任务 #"+task.run_id+"（"+task.task_type+"）执行异常："+(error.message||String(error)));}
+  }
+ });
+ await Promise.all(workers);
+}
+async function startAllIndependentTasks(){
+ if(!authenticated)return msg("collectionActionStatus","请先登录管理员账户。","error");
+ if(allTasksSchedulerActive)return msg("collectionActionStatus","多任务调度器正在运行，请等待当前批次完成。","error");
+ const season=String($("collectSeasonSelect").value||"");
+ const sourceRunId=Number(discoveryRunBySeason.get(season)?.run_id||0);
+ if(!sourceRunId)return msg("collectionActionStatus","所选赛季没有成功的发现记录，请先完成赛季发现。","error");
+ if(!confirm("将按依赖关系启动该赛季全部七类采集任务。基础任务分 3 个执行通道交错调度；球员统计等待球员资料和赛段完成，比赛数据等待赛程完成。所有官方请求仍共用每秒约 1 次、每分钟最多 60 次的全局限速。是否开始？"))return;
+ allTasksSchedulerActive=true;
+ const status=$("collectStatus");status.hidden=false;
+ const progress=[];
+ const report=line=>{progress.push(line);status.textContent="多任务调度进行中（最多 3 个任务执行通道；官方接口共享限速）\n"+progress.slice(-12).join("\n");};
+ $("startAllIndependentTasks").disabled=true;
+ try{
+  const baseTypes=["player_profiles","team_profiles","season_phase","schedules","team_statistics"];
+  const dependentTypes=["player_statistics","matches"];
+  async function createTasks(types){
+   const created=[];
+   for(const type of types){
+    try{
+     const d=await api("/api/admin/wcba/tasks/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source_run_id:sourceRunId,task_type:type})});
+     created.push({run_id:d.run_id,total_players:d.total_players,next_offset:0,task_type:type});
+     report("已创建 "+type+" 任务 #"+d.run_id);
+    }catch(error){report(type+" 未新建："+(error.message||String(error)));}
+   }
+   return created;
+  }
+  report("第一阶段：启动球员资料、球队资料、赛季赛段、赛程和球队统计。");
+  const baseTasks=await createTasks(baseTypes);
+  await runTaskPool(baseTasks,3,report);
+  await loadCollectSeasons();
+  const completedTypes=new Set(workflowTasks.filter(t=>t.status==="completed").map(t=>t.task_type));
+  const ready=[];
+  if(completedTypes.has("player_profiles")&&completedTypes.has("season_phase"))ready.push("player_statistics");
+  else report("球员统计暂缓：球员资料或赛段任务未完成。");
+  if(completedTypes.has("schedules"))ready.push("matches");
+  else report("比赛数据暂缓：赛程任务未完成。");
+  if(ready.length){
+   report("第二阶段：启动满足依赖条件的 "+ready.join("、")+"。");
+   const dependentTasks=await createTasks(ready);
+   await runTaskPool(dependentTasks,2,report);
+  }
+  await loadCollectSeasons();
+  await $("loadTasks").onclick();
+  report("本轮调度结束。请检查七类任务状态；因依赖未满足而暂缓的任务可在前置任务完成后单独启动。");
+  msg("collectionActionStatus","多任务调度已结束；各任务独立记录状态和断点。","ok");
+ }catch(error){
+  report("调度器异常："+(error.message||String(error)));
+  msg("collectionActionStatus","多任务调度异常："+(error.message||String(error)),"error");
+ }finally{
+  allTasksSchedulerActive=false;
+  $("startAllIndependentTasks").disabled=false;
+ }
 }
 $("loadTasks").onclick=async()=>{try{const d=await api("/api/admin/tasks");dataRoot.className="log-list";const rows=[...(d.runs||[]).map(x=>({...x,kind:"采集/同步"})),...(d.jobs||[]).map(x=>({...x,kind:"导入"}))];dataRoot.innerHTML=rows.map(x=>{const action=!Number(x.total_players)?"":x.status==="queued"?'<button class="secondary" data-task-action="start" data-run-id="'+x.id+'">启动</button>':x.status==="running"?'<button class="secondary" data-task-action="pause" data-run-id="'+x.id+'">暂停</button>':x.status==="paused"?'<button class="secondary" data-task-action="resume" data-run-id="'+x.id+'">继续</button>':x.status==="failed"||x.status==="partial"?'<button class="secondary" data-task-action="retry" data-run-id="'+x.id+'">失败重试</button>':"";return '<article class="log-row"><div><b>'+esc(x.kind)+' #'+x.id+' · '+esc(x.task_type||"season_full")+' · '+esc(x.status)+'</b><small>'+esc(x.message)+' · 已读 '+esc(x.records_read??x.processed??0)+' / 写入 '+esc(x.records_written??0)+' / 进度 '+esc((x.next_offset??0)+"/"+(x.total_players??"—"))+' / 请求 '+esc(x.request_count??0)+' / 成功 '+esc(x.success_count??0)+' / 失败 '+esc(x.error_count??0)+' / 快照 '+esc(x.snapshot_count??0)+' '+esc(x.last_error||"")+'</small><div class="button-row">'+action+'</div></div><time>'+esc(formatBeijingTimestamp(x.started_at))+'</time></article>'}).join("")||'<div class="empty-block">暂无任务。</div>'}catch(e){msg("authStatus",e.message,"error")}};
 dataRoot.addEventListener("click",async e=>{const button=e.target.closest("[data-quality-repair]");if(!button)return;button.disabled=true;try{const d=await api("/api/admin/quality/repair",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:button.dataset.qualityRepair})});msg("authStatus","安全修复完成：回填 "+d.updated+" 条。","ok");await $("loadQuality").onclick()}catch(err){msg("authStatus","修复失败："+err.message,"error")}finally{button.disabled=false}});
