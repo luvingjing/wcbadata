@@ -11,7 +11,7 @@ if (requestedPlayerId) {
   if (directory) directory.hidden = true;
   if (detail) detail.hidden = false;
   const script = document.createElement("script");
-  script.src = "/assets/player.js?v=20261207-ia-v1";
+  script.src = "/assets/player.js?v=20261207-foul-labels-v1";
   document.body.appendChild(script);
 } else {
 let seasonId = "";
