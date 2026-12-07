@@ -546,34 +546,52 @@ export async function collectWcbaSeason(db, { seasonId = SEASON_ID, seasonName =
 
   // 4. WCBA 球员列表。参数及调用顺序按上传的官方 /wcbasjzx 页面源码。
   // 若菜单没有返回真实轮次，保留空值并记录，不猜测轮次。
-  const playerRows = [];
-  const playerPageSize = 10;
-  const playerPageLimit = 50;
-  const seenPlayerPages = new Set();
-  for (let page = 1; page <= playerPageLimit; page++) {
-    if (requestsPaused) break;
-    if (!phaseId) {
-      errors++;
-      results.push({label:"player_basic",key:"player_basic",ok:false,error:"官方响应未提供可验证的 phaseId；为避免使用猜测参数，跳过球员列表请求"});
-      break;
+  let playerPageSize = 100;
+  let playerPageLimit = 20;
+  let playerRows = [];
+  let usedFallbackPageSize = false;
+  for (let pass = 0; pass < 2; pass++) {
+    playerRows = [];
+    const seenPlayerPages = new Set();
+    let restartWithSmallPages = false;
+    for (let page = 1; page <= playerPageLimit; page++) {
+      if (requestsPaused) break;
+      if (!phaseId) {
+        errors++;
+        results.push({label:"player_basic",key:"player_basic",ok:false,error:"官方响应未提供可验证的 phaseId；为避免使用猜测参数，跳过球员列表请求"});
+        break;
+      }
+      const playersRes = await safeCapture("players_page_"+page+"_size_"+playerPageSize,"player_basic",PLAYER_PAGE.replace("seasonId=2286","seasonId="+encodeURIComponent(seasonId)),{
+        competitionId:COMPETITION_ID,seasonId,phaseId,teamId:"0",foreign:"0",
+        position:"",roundSta,roundEnd,countType:"1",
+        page:String(page),size:String(playerPageSize),sort:"pts"
+      });
+      if (!playersRes?.ok) break;
+      const payload = asData(playersRes);
+      const rows = findArray(payload,["list","rows","records","players","data"]);
+      if (!rows.length) break;
+      const signature = JSON.stringify(rows.map(x=>x.playerId ?? x.id ?? null));
+      if (seenPlayerPages.has(signature)) {
+        errors++;
+        results.push({label:"players_page_"+page,key:"player_basic",ok:false,error:"分页响应与前一页重复，停止以避免重复采集"});
+        break;
+      }
+      seenPlayerPages.add(signature);
+      playerRows.push(...rows);
+      const reportedTotal = Number(findValue(payload,["total","totalCount","recordsTotal","totalRecords"]));
+      if (!usedFallbackPageSize && pass === 0 && playerPageSize === 100 &&
+          rows.length < 100 && Number.isFinite(reportedTotal) && reportedTotal > rows.length) {
+        restartWithSmallPages = true;
+        break;
+      }
+      if (rows.length < playerPageSize) break;
     }
-    const playersRes = await safeCapture("players_page_"+page,"player_basic",PLAYER_PAGE.replace("seasonId=2286","seasonId="+encodeURIComponent(seasonId)),{
-      competitionId:COMPETITION_ID,seasonId,phaseId,teamId:"0",foreign:"0",
-      position:"",roundSta,roundEnd,countType:"1",
-      page:String(page),size:String(playerPageSize),sort:"pts"
-    });
-    if (!playersRes?.ok) break;
-    const rows = findArray(asData(playersRes),["list","rows","records","players","data"]);
-    if (!rows.length) break;
-    const signature = JSON.stringify(rows.map(x=>x.playerId ?? x.id ?? null));
-    if (seenPlayerPages.has(signature)) {
-      errors++;
-      results.push({label:"players_page_"+page,key:"player_basic",ok:false,error:"分页响应与前一页重复，停止以避免重复采集"});
-      break;
-    }
-    seenPlayerPages.add(signature);
-    playerRows.push(...rows);
-    if (rows.length < playerPageSize) break;
+    if (!restartWithSmallPages) break;
+    // The server may cap/ignore a large page size. Restart using the known
+    // conservative page size rather than silently losing players.
+    usedFallbackPageSize = true;
+    playerPageSize = 10;
+    playerPageLimit = 200;
   }
   const playerIds = [...new Set(playerRows.map(x=>x.playerId ?? x.id).filter(x=>x!==undefined && x!==null).map(String))];
 
