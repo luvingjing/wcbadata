@@ -30,7 +30,11 @@ const findValue = (v, keys, depth = 0) => {
 };
 const extractGames = payload => findArray(payload, ["list","rows","records","matches","matchList","data"]).flatMap(group =>
   group && typeof group === "object" && Array.isArray(group.games)
-    ? group.games.map(game => ({ ...game, _scheduleDate: group.date ?? null }))
+    ? group.games.map(game => ({
+        ...game,
+        roundId:game.roundId ?? game.round_id ?? group.roundId ?? group.round_id ?? null,
+        _scheduleDate:game._scheduleDate ?? group.date ?? null
+      }))
     : [group]
 );
 const sha256 = async value => {
