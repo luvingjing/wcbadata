@@ -214,3 +214,19 @@
  .home-discover .portal-shortcuts{grid-template-columns:1fr;gap:8px}
  .home-discover .portal-shortcuts a{min-height:92px}
 }
+
+/* Homepage refinement: clearer hierarchy, compact metrics, and restrained motion. */
+.home-intro{padding-top:46px;padding-bottom:30px}
+.home-intro>div:first-child{max-width:760px}
+.home-intro h1{font-size:clamp(36px,5.2vw,58px);line-height:1.08}
+.home-status{padding:12px 15px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(145deg,#142238,#101a2a)}
+.home-match-center{position:relative;overflow:hidden}
+.home-match-center:before{content:"";position:absolute;inset:0 0 auto;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);opacity:.7}
+.home-metrics article{position:relative;overflow:hidden;min-height:112px;padding:17px 19px}
+.home-metrics article:after{content:"";position:absolute;right:-20px;bottom:-34px;width:92px;height:92px;border:1px solid #ffffff0b;border-radius:50%}
+.home-metrics article span{letter-spacing:.04em}
+.home-metrics strong{font-size:clamp(25px,2.5vw,32px)}
+.home-insights .panel{box-shadow:0 12px 30px #00000012}
+.home-discover{padding-top:5px}
+.portal-shortcuts a{transition:transform .18s,border-color .18s,background .18s}
+@media(max-width:620px){.home-intro{padding-top:30px}.home-metrics article{min-height:94px}}
