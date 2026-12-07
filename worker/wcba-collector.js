@@ -129,16 +129,22 @@ const findArray = (v, keys, depth=0) => {
 // match-detail collection loop receives game records, not date containers.
 const pickMatchDate = (value, fallback = null) => {
   if (!value || typeof value !== "object") return fallback;
-  const keys = ["matchDateTime", "gameDateTime", "startDateTime", "matchStartTime", "startTime", "gameTime", "matchTime", "beginTime", "scheduleTime", "matchDate", "gameDate", "date"];
-  const values = keys.map(key => value[key]).filter(v => v !== undefined && v !== null && String(v).trim() !== "");
-  const isFullDateTime = v => /^\d{4}[-/]\d{1,2}[-/]\d{1,2}[T ]\d{1,2}:\d{2}(?::\d{2})?/.test(String(v).trim());
-  const full = values.find(isFullDateTime);
-  if (full) return full;
-  if (isFullDateTime(fallback)) return fallback;
-  const date = values.find(v => /^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/.test(String(v).trim())) ?? fallback;
-  const time = values.find(v => /^\d{1,2}:\d{2}(?::\d{2})?$/.test(String(v).trim()));
-  if (date && time) return String(date).trim().slice(0, 10) + " " + String(time).trim();
-  return date ?? values[0] ?? fallback;
+  const dateKeys = ["matchDate","gameDate","startDate","scheduleDate","match_date","game_date","date","dateStr","matchDateStr","gameDateStr"];
+  const timeKeys = ["matchTime","gameTime","startTime","beginTime","scheduleTime","time","timeStr","matchTimeStr","gameTimeStr","start_time","begin_time"];
+  const fullKeys = ["matchDateTime","gameDateTime","startDateTime","matchStartDateTime","matchStartTime","gameStartTime","startAt","beginAt","dateTime","datetime","match_datetime","game_datetime"];
+  const nonempty = keys => keys.map(key => value[key]).find(v => v !== undefined && v !== null && String(v).trim() !== "");
+  const isFull = v => typeof v === "string" && /^\d{4}[-/]\d{1,2}[-/]\d{1,2}[T ]\d{1,2}:\d{2}(?::\d{2})?/.test(v.trim());
+  const full = nonempty(fullKeys);
+  if (isFull(full)) return full;
+  if (isFull(fallback)) return fallback;
+  const date = nonempty(dateKeys) ?? fallback;
+  const time = nonempty(timeKeys);
+  if (date && time && /^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/.test(String(date).trim()) && /^\d{1,2}:\d{2}(?::\d{2})?$/.test(String(time).trim())) {
+    return String(date).trim() + " " + String(time).trim();
+  }
+  if (date && /^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/.test(String(date).trim())) return date;
+  if (full !== undefined && full !== null) return full;
+  return date ?? time ?? fallback;
 };
 const extractScheduleGames = (payload) => {
   const groups = findArray(payload, ["list","rows","records","matches","matchList","data"]);
