@@ -116,6 +116,7 @@ async function init() {
     $("seasonSelect").value = seasonId;
     await loadTeamOptions();
     await loadPlayers(true);
+    await loadPlayerRankings();
   } catch {
     $("directoryCount").textContent = "API 暂不可用";
     $("playerList").innerHTML = '<div class="directory-state">无法连接数据服务，请检查网络后刷新。</div>';
@@ -125,6 +126,7 @@ $("seasonSelect").addEventListener("change", async event => {
   seasonId = event.target.value;
   await loadTeamOptions();
   await loadPlayers(true);
+  await loadPlayerRankings();
 });
 $("teamFilter").addEventListener("change", () => loadPlayers(true));
 $("positionFilter").addEventListener("change", () => loadPlayers(true));
