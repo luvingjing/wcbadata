@@ -29,7 +29,7 @@ function renderProfile(p){
  const name=p.name_zh||p.name||"姓名待补",photo=p.photo_key?"/"+encodeURI(p.photo_key):"";
  const facts=[["所属球队",p.current_team||"待补"],["球衣号码",p.jersey_number||"待补"],["场上位置",p.position||"待补"],["身高",p.height_cm?p.height_cm+" cm":"待补"],["体重",p.weight_kg?p.weight_kg+" kg":"待补"],["出生日期",p.birthday||"待补"],["国籍",p.nationality||"待补"]];
  $("profileContent").className="";
- $("profileContent").innerHTML='<div class="profile-main"><div class="profile-avatar">'+esc(name.slice(0,1))+(photo?'<img src="'+esc(photo)+'" alt="'+esc(name)+'" onerror="this.remove()">':"")+'</div><div class="profile-title"><h1>'+esc(name)+'</h1><p>'+esc(p.name_latin||"英文姓名待补")+'</p><div class="profile-tags"><span>'+esc(p.current_team||"球队待补")+'</span><span>'+esc(p.position||"位置待补")+'</span><span>'+(p.jersey_number?"#"+esc(p.jersey_number):"号码待补")+'</span></div></div></div><section class="panel" style="margin-top:24px"><div class="panel-head"><div><p class="eyebrow">PLAYER PROFILE</p><h2>基本资料</h2></div></div><div class="profile-facts">'+facts.map(([k,v])=>'<div class="profile-fact"><small>'+esc(k)+'</small><strong>'+(k==="所属球队"&&p.current_team_id?'<a class="text-link" href="/team.html?id='+encodeURIComponent(p.current_team_id)+'">'+esc(v)+'</a>':esc(v))+'</strong></div>').join("")+'</div></section>';
+ $("profileContent").innerHTML='<div class="profile-main"><div class="profile-avatar">'+esc(name.slice(0,1))+(photo?'<img src="'+esc(photo)+'" alt="'+esc(name)+'" onerror="this.remove()">':"")+'</div><div class="profile-title"><h1>'+esc(name)+'</h1><p>'+esc(p.name_latin||"英文姓名待补")+'</p><div class="profile-tags"><span>'+esc(p.current_team||"球队待补")+'</span><span>'+esc(p.position||"位置待补")+'</span><span>'+(p.jersey_number?"#"+esc(p.jersey_number):"号码待补")+'</span></div></div></div><section class="panel" style="margin-top:24px"><div class="panel-head"><div><p class="eyebrow">PLAYER PROFILE</p><h2>基本资料</h2></div></div><div class="profile-facts">'+facts.map(([k,v])=>'<div class="profile-fact"><small>'+esc(k)+'</small><strong>'+(k==="所属球队"&&p.current_team_id?'<a class="text-link" href="/teams.html?id='+encodeURIComponent(p.current_team_id)+'">'+esc(v)+'</a>':esc(v))+'</strong></div>').join("")+'</div></section>';
  const stats=(p.season_stats||[]).filter(x=>!selectedSeason||String(x.season_id)===selectedSeason);
  renderStats(stats);
 }
@@ -61,5 +61,5 @@ async function init(){
 }
 $("seasonSelect")?.addEventListener("change",async e=>{selectedSeason=e.target.value;await loadProfile()});
 $("navToggle")?.addEventListener("click",()=>{const nav=$("mainNav"),open=nav.classList.toggle("open");$("navToggle").setAttribute("aria-expanded",String(open))});
-$("globalSearch")?.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.value.trim())location.href="/search.html?q="+encodeURIComponent(e.target.value.trim())});
+
 init();
