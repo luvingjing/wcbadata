@@ -645,10 +645,10 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
   if (!seasonRow) throw new Error("WCBA 赛季尚未初始化，无法采集球员数据");
   const placeholders = batch.map(() => "?").join(",");
   const playerRows = await db.prepare(
-    "SELECT p.id,e.external_id,pts.player_id AS season_member_id,pts.team_id FROM players p JOIN player_external_ids e ON e.player_id=p.id LEFT JOIN player_team_seasons pts ON pts.season_id=? AND pts.player_id=p.id WHERE e.source='wcba' AND e.external_id IN (" + placeholders + ")"
+    "SELECT p.id,p.profile_status,e.external_id,pts.player_id AS season_member_id,pts.team_id FROM players p JOIN player_external_ids e ON e.player_id=p.id LEFT JOIN player_team_seasons pts ON pts.season_id=? AND pts.player_id=p.id WHERE e.source='wcba' AND e.external_id IN (" + placeholders + ")"
   ).bind(seasonRow.id,...batch).all();
   const playerByExternalId = new Map((playerRows.results || []).map(row => [String(row.external_id), {
-    id:row.id, hasSeasonMembership:row.season_member_id !== null && row.season_member_id !== undefined, teamId:row.team_id ?? null
+    id:row.id, profileComplete:String(row.profile_status || "") === "complete", hasSeasonMembership:row.season_member_id !== null && row.season_member_id !== undefined, teamId:row.team_id ?? null
   }]));
   const statsAlreadySaved = new Set();
   if (verifiedPhaseId && collectionMode !== "player_profiles") {
@@ -666,7 +666,7 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
     const sourcePage = "https://www.cba.net.cn/wcbaqyzhsj/index.jhtml?competitionId=56&seasonId=" + encodeURIComponent(seasonId) + "&playerId=" + encodeURIComponent(playerId);
     const requests = [];
     if (collectionMode !== "player_statistics") {
-      if (!existingPlayer || !existingSeasonMembership) {
+      if (!existingPlayer || !existingSeasonMembership || !existingPlayer.profileComplete) {
         requests.push({key:"player_header",params:{seasonId,playerId},label:"player_header_"+playerId});
       } else {
         profilesCompleted++;
