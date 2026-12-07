@@ -100,7 +100,7 @@ WCBA Stats 不应只是一套赛程、比分和排行榜页面，而应逐步成
 - 球员单场技术统计：`player_match_stats`。
 - 比赛得分事件/过程：`match_score_events`。
 
-当前比赛采集器已登记并调用：
+T/U/D 是犯规类别统计，不是独立业务模块：T = Technical Foul（技术犯规），U = Unsportsmanlike Foul（违反体育道德犯规，部分中文资料也称恶意犯规），D = Disqualifying Foul（取消比赛资格犯规）。这三个缩写应作为球队与球员比赛技术统计中的普通字段，随 `team_match_stats.stats_json`、`player_match_stats.stats_json` 原样保留并展示；有赛季统计字段时，也可进入球员指标筛选和排行榜。TUD 合计仅在 T、U、D 三项都存在时按三项之和计算；缺少任一项不得把缺失当作 0。不得为 TUD 新建独立数据表或独立导航项目。\n\n当前比赛采集器已登记并调用：
 - `match_scores`：比分及节次数据。
 - `match_team_data`：双方球队单场技术统计。
 - `match_player_data`：球员单场 Box Score，路径 `/cbamatch/games/player/playerdata`，参数仅 `gameId`。
