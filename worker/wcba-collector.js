@@ -702,9 +702,10 @@ export async function collectWcbaPlayerBatch(db, { playerIds, offset = 0, runId,
         const currentTask = await db.prepare("SELECT status FROM wcba_collection_tasks WHERE run_id=?").bind(Number(runId)).first();
         if (currentTask?.status === "cancelled") { requestsCancelled = true; break; }
         const requestJson = JSON.stringify(req.params);
-        const pathLike = req.key === "player_header" ? "https://www.cba.net.cn/datahub/cbamatch/player/playerheader%" : "https://www.cba.net.cn/datahub/cbamatch/player/playerstatistics%";
-        const prior = await db.prepare("SELECT id,parse_status,raw_json FROM raw_api_snapshots WHERE endpoint LIKE ? AND request_params=? ORDER BY id DESC LIMIT 1")
-          .bind(pathLike, requestJson).first();
+        const endpointPrefix = req.key === "player_header" ? "https://www.cba.net.cn/datahub/cbamatch/player/playerheader" : "https://www.cba.net.cn/datahub/cbamatch/player/playerstatistics";
+        const endpointUpperBound = endpointPrefix + "\\uffff";
+        const prior = await db.prepare("SELECT id,parse_status,raw_json FROM raw_api_snapshots WHERE endpoint COLLATE NOCASE >= ? AND endpoint COLLATE NOCASE < ? AND request_params=? ORDER BY id DESC LIMIT 1")
+          .bind(endpointPrefix, endpointUpperBound, requestJson).first();
         if (prior?.parse_status === "captured") {
           reused++;
           if (req.key === "player_header") {
