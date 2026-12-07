@@ -73,7 +73,7 @@ async function recordWcbaRequestResult(db, status, retryAfterMs = 0) {
     return { paused:true, pauseSeconds };
   }
   if (status === 403) {
-    const pauseSeconds = 1800;
+    const pauseSeconds = Math.max(1800, Math.ceil(retryAfterMs / 1000));
     await db.prepare("UPDATE wcba_request_control SET consecutive_failures=consecutive_failures+1,paused_until=MAX(paused_until,unixepoch()+?) WHERE id=1").bind(pauseSeconds).run();
     return { paused:true, pauseSeconds };
   }
@@ -117,10 +117,27 @@ export async function probeWcbaEndpoint({ key, params = {}, sourcePage, db = nul
   for (let attempt = 0; attempt < 3; attempt++) {
     attemptCount = attempt + 1;
     await reserveWcbaRequestSlot(db);
-    response = await fetch(target.toString(), {
-      method: "GET",
-      headers: { "Accept": "application/json, text/plain, */*", "Referer": page.origin + page.pathname + page.search }
-    });
+    try {
+      response = await fetch(target.toString(), {
+        method: "GET",
+        headers: { "Accept": "application/json, text/plain, */*", "Referer": page.origin + page.pathname + page.search },
+        signal: AbortSignal.timeout(15000)
+      });
+    } catch (fetchError) {
+      // Network failures and timeouts are treated like transient upstream errors.
+      // Retries still reserve a fresh slot from the shared D1 limiter.
+      const pause = await recordWcbaRequestResult(db, 599);
+      if (attempt < 2 && !pause.paused) {
+        await sleep(2000 * (attempt + 1));
+        continue;
+      }
+      if (pause.paused) {
+        const error = new Error("WCBA 请求连续网络失败，已暂停请求 " + pause.pauseSeconds + " 秒");
+        error.code = "WCBA_PAUSED";
+        throw error;
+      }
+      throw fetchError;
+    }
     const retryAfterMs = retryAfterMilliseconds(response.headers.get("Retry-After"));
     const pause = await recordWcbaRequestResult(db, response.status, retryAfterMs);
     const transient = response.status === 408 || response.status === 425 || response.status >= 500;
