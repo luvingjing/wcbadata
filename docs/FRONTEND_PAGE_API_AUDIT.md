@@ -21,7 +21,8 @@ The header search is global and appears in the top navigation on public pages. I
 | Schedule & Results | Schedule list; selecting a game opens its box score in the same page, including period scores, team comparison and player game stats | `/api/seasons`, `/api/schedule`, `/api/teams`, `/api/matches/:id` |
 | Teams | Team directory, team rankings, team profile, season records and roster | `/api/seasons`, `/api/teams`, `/api/teams/:id`, `/api/phases`, `/api/standings` |
 | Players | Player directory, player rankings, player profile and season statistics | `/api/seasons`, `/api/teams`, `/api/players`, `/api/players/:officialPlayerId`, `/api/phases`, `/api/rankings` |
-| Data Center | Cross-season single-season records and leaderboards (total and per-game); derived player efficiency, eFG% and TS% when required source fields are present | `/api/seasons`, `/api/rankings`, `/api/players/:officialPlayerId` |\n| China Women's National Team | Separate planned archive for senior and youth national teams; WCBA club records are never repurposed as national-team data | No verified national-team API endpoint; planned static archive only |
+| Data Center | Cross-season single-season records and leaderboards (total and per-game); derived player efficiency, eFG% and TS% when required source fields are present | `/api/seasons`, `/api/rankings`, `/api/players/:officialPlayerId` |
+| China Women's National Team | Separate planned archive for senior and youth national teams; WCBA club records are never repurposed as national-team data | No verified national-team API endpoint; planned static archive only |
 
 Legacy URLs remain as redirects for compatibility:
 - `team.html?id=...` → `teams.html?id=...`
@@ -37,6 +38,8 @@ This is a presentation and navigation refactor. It does not change D1 schema, mi
 
 The China national-team archive is a separate public destination at `/national-team.html`. No verified public national-team data endpoint is currently registered in the API catalog, so WCBA club data is not repurposed as national-team data. The public header links to it; admin/collection pages remain separate and are not part of the fan navigation.
 
-The Data Center is a fan-facing analytics lab, not an ingestion dashboard. It compares season totals and per-game leaderboards across available seasons, then calculates player efficiency, eFG% and TS% only when the underlying fields are present. It does not modify the D1 schema, API contracts, stored statistics or collector behavior. Missing historical fields remain unavailable rather than estimated.\n\n## Responsive behavior
+The Data Center is a fan-facing analytics lab, not an ingestion dashboard. It compares season totals and per-game leaderboards across available seasons, then calculates player efficiency, eFG% and TS% only when the underlying fields are present. It does not modify the D1 schema, API contracts, stored statistics or collector behavior. Missing historical fields remain unavailable rather than estimated.
+
+## Responsive behavior
 
 Desktop and mobile share the same WKBL-inspired visual language. Mobile reorganizes navigation, cards, tables and controls for narrow screens rather than shrinking the desktop layout.
