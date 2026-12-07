@@ -72,7 +72,7 @@ const parsed=parse(value);
 const source=parsed.metrics&&typeof parsed.metrics==="object"?parsed.metrics:parsed;
 return Object.entries(source).filter(([,v])=>v!==null&&v!==undefined&&typeof v!=="object");
 }
-const statNames={pts:"得分",points:"得分",reb:"篮板",rebounds:"篮板",oreb:"进攻篮板",offensive_rebounds:"进攻篮板",dreb:"防守篮板",defensive_rebounds:"防守篮板",ast:"助攻",assists:"助攻",stl:"抢断",steals:"抢断",blk:"盖帽",blocks:"盖帽",tov:"失误",turnovers:"失误",pf:"犯规",fouls:"犯规",t:"技术犯规（T）",technical_foul:"技术犯规（T）",technical_fouls:"技术犯规（T）",u:"违反体育道德犯规（U）",unsportsmanlike_foul:"违反体育道德犯规（U）",unsportsmanlike_fouls:"违反体育道德犯规（U）",d:"取消比赛资格犯规（D）",disqualifying_foul:"取消比赛资格犯规（D）",disqualifying_fouls:"取消比赛资格犯规（D）",tud:"TUD犯规合计",fgm:"投篮命中",fga:"投篮出手",fgp:"投篮命中率",tpm:"三分命中",tpa:"三分出手",tpp:"三分命中率",ftm:"罚球命中",fta:"罚球出手",ftp:"罚球命中率",min:"出场时间",minutes:"出场时间"};
+const statNames={pts:"得分",points:"得分",reb:"篮板",rebounds:"篮板",oreb:"进攻篮板",offensive_rebounds:"进攻篮板",dreb:"防守篮板",defensive_rebounds:"防守篮板",ast:"助攻",assists:"助攻",stl:"抢断",steals:"抢断",blk:"盖帽",blocks:"盖帽",tov:"失误",turnovers:"失误",pf:"犯规",fouls:"犯规",t:"技术犯规",technical_foul:"技术犯规",technical_fouls:"技术犯规",u:"违反体育道德犯规",unsportsmanlike_foul:"违反体育道德犯规",unsportsmanlike_fouls:"违反体育道德犯规",d:"取消比赛资格犯规",disqualifying_foul:"取消比赛资格犯规",disqualifying_fouls:"取消比赛资格犯规",tud:"特殊犯规合计",fgm:"投篮命中",fga:"投篮出手",fgp:"投篮命中率",tpm:"三分命中",tpa:"三分出手",tpp:"三分命中率",ftm:"罚球命中",fta:"罚球出手",ftp:"罚球命中率",min:"出场时间",minutes:"出场时间"};
 function statLabel(key){return statNames[String(key).toLowerCase()]||String(key).replace(/_/g," ")}
 function displayStat(value,key){if(value===null||value===undefined||value==="")return "—";if(/pct|percent|rate|fgp|tpp|ftp/i.test(key)&&typeof value==="number"&&value<=1)return (value*100).toFixed(1)+"%";return String(value)}
 async function loadMatch(){
