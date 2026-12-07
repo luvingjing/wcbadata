@@ -16,19 +16,19 @@
 </header>
 <main class="home-main">
   <section class="home-intro" id="overview">
-    <div><p class="eyebrow">WOMEN'S CHINESE BASKETBALL ASSOCIATION</p><h1>每一场比赛，<span>都有数据</span></h1><p class="sub">WCBA 赛场动态、比赛结果与球员表现，一站掌握。</p></div>
+    <div><p class="eyebrow">WOMEN'S CHINESE BASKETBALL ASSOCIATION</p><h1>读懂每一场<span>WCBA</span></h1><p class="sub">赛程、赛果、球队排名与球员表现，聚合呈现。</p></div>
     <div class="home-status"><span><i class="live-dot"></i><b id="dataStatus">正在连接数据</b></span><small id="updatedAt">数据更新时间待确认</small></div>
   </section>
 
   <section class="home-match-center" aria-labelledby="matchCenterTitle">
     <div class="match-center-heading">
-      <div><p class="eyebrow">MATCH CENTER</p><h2 id="matchCenterTitle">比赛中心</h2><p>从正在进行的比赛，到最新赛果与接下来的赛程。所有开赛时间均为北京时间（UTC+8）。</p></div>
+      <div><p class="eyebrow">MATCH CENTER</p><h2 id="matchCenterTitle">焦点比赛</h2><p id="matchCenterDescription">实时比分、今日赛程与近期赛果。所有开赛时间均为北京时间（UTC+8）。</p></div>
       <a class="match-all-link" href="/schedule.html">完整赛程与赛果 <span>↗</span></a>
     </div>
     <div class="match-center-layout">
       <div class="match-feature" id="featuredMatch"><div class="match-loading">正在加载比赛数据…</div></div>
       <div class="match-feed">
-        <div class="match-feed-tabs" aria-label="比赛分类"><span class="active">近期比赛</span><span>赛季赛程</span></div>
+        <div class="match-feed-tabs" aria-label="近期比赛列表"><span class="active">近期赛程与赛果</span><span>近 7 天 · 北京时间</span></div>
         <div id="matchFeed"><div class="match-loading">正在整理比赛列表…</div></div>
         <a class="match-feed-more" href="/schedule.html">查看全部比赛 <span>→</span></a>
       </div>
@@ -48,7 +48,7 @@
       <div class="home-table-scroll"><table><thead><tr><th>排名</th><th>球队</th><th>胜-负</th><th>胜率</th><th>净胜分</th></tr></thead><tbody id="standingsList"><tr><td colspan="5" class="empty">正在读取球队排名…</td></tr></tbody></table></div>
     </section>
     <section class="panel home-leaders">
-      <div class="panel-head"><div><p class="eyebrow">PLAYER LEADERS</p><h2>得分榜</h2></div><a class="text-link" href="/rankings.html">全部球员榜 ↗</a></div>
+      <div class="panel-head"><div><p class="eyebrow">PLAYER LEADERS · PPG</p><h2>得分榜</h2></div><a class="text-link" href="/rankings.html">全部球员榜 ↗</a></div>
       <div id="playerLeaders" class="leader-list"><div class="empty-block">正在读取球员榜单…</div></div>
     </section>
   </section>
@@ -63,5 +63,5 @@
   </section>
   <footer><span>WCBA DATA · 女篮数据门户</span><span>数据来源与统计口径见 <a href="/data.html">数据中心</a> · <a href="https://www.cba.net.cn/" target="_blank" rel="noreferrer">中国篮协官网 ↗</a></span></footer>
 </main>
-<script src="/assets/app.js?v=20261207-scoring-leaderboard-v2" defer></script>
+<script src="/assets/app.js?v=20261207-home-layout-v1" defer></script>
 </body></html>
