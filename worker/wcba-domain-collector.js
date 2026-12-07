@@ -543,7 +543,7 @@ export async function runWcbaDomainTask(db, task, requestId) {
 
   if (task.task_type === "team_statistics") {
     const scheduledGames = await scheduleFixtures(db, seasonId);
-    if (scheduledGames.length && !wcbaHasRecentOrUndatedGame(scheduledGames)) {
+    if (!scheduledGames.length || !wcbaHasRecentOrUndatedGame(scheduledGames)) {
       return { done:true, nextOffset:1, total:1, cursor:{ skipped:true, reason:"赛程中没有今天至过去三天内的比赛；按北京时间复用已有球队统计" }, skipped:true, requestCount, successCount, errorCount, snapshotCount };
     }
     const standings = await runCapture("team_rank_home", "team_standings", pageFor("team_rank_home", seasonId), {
