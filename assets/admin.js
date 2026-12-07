@@ -307,7 +307,9 @@ async function startAllIndependentTasks(){
   const baseTasks=await createTasks(baseTypes);
   await runTaskPool(baseTasks,3,report);
   await loadCollectSeasons();
-  const completedTypes=new Set(workflowTasks.filter(t=>t.status==="completed").map(t=>t.task_type));
+  const latestTaskByType=new Map();
+  for(const task of workflowTasks){if(!latestTaskByType.has(task.task_type))latestTaskByType.set(task.task_type,task);}
+  const completedTypes=new Set([...latestTaskByType.values()].filter(t=>t.status==="completed").map(t=>t.task_type));
   const ready=[];
   if(completedTypes.has("player_profiles")&&completedTypes.has("season_phase"))ready.push("player_statistics");
   else report("球员统计暂缓：球员资料或赛段任务未完成。");
