@@ -396,6 +396,45 @@ export async function runWcbaDomainTask(db, task, requestId) {
         }
       }
 
+      // First try one phase-wide schedule request (omit roundId). Accept it only
+      // when the returned rows explicitly cover every menu round; otherwise fall
+      // back to the existing one-request-per-round path to avoid silent omissions.
+      if (!current.batch_attempted && Number(current.round_index || 0) === 0) {
+        current.batch_attempted = true;
+        let batchAccepted = false;
+        requestCount++;
+        try {
+          const batchResult = await capture(db, task, requestId, "schedules",
+            "schedule_" + current.phase_id + "_all_rounds",
+            pageFor("schedules", seasonId),
+            { competitionId:COMPETITION_ID, phaseId:current.phase_id, teamId:"" });
+          successCount += batchResult.ok ? 1 : 0;
+          snapshotCount += batchResult.snapshotId ? 1 : 0;
+          if (batchResult.ok) {
+            const rows = extractGames(batchResult.data);
+            const returnedRoundIds = new Set(rows.map(row =>
+              String(row?.roundId ?? row?.round_id ?? row?.matchRoundId ?? "").trim()
+            ).filter(Boolean));
+            const expectedRoundIds = current.rounds.map(row => String(row.round_id));
+            batchAccepted = expectedRoundIds.length > 0 &&
+              expectedRoundIds.every(id => returnedRoundIds.has(id));
+          }
+        } catch (batchError) {
+          if (batchError?.code === "WCBA_PAUSED") requestsPaused = true;
+          if (batchError?.code === "WCBA_CANCELLED") throw batchError;
+          // Batch is an optimization probe, not a fatal error: use round requests.
+        }
+        if (batchAccepted) {
+          completedRounds += current.rounds.length;
+          roundsProcessed += current.rounds.length;
+          current.round_index = current.rounds.length;
+          phaseIndex++;
+          if (phaseIndex >= phases.length || roundsProcessed >= maxRoundsPerInvocation) break;
+          continue;
+        }
+        if (requestsPaused) break;
+      }
+
       const roundIndex = Math.max(0, Number(current.round_index || 0));
       if (roundIndex >= current.rounds.length) {
         phaseIndex++;
