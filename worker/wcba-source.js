@@ -119,7 +119,9 @@ export async function probeWcbaEndpoint({ key, params = {}, sourcePage, db = nul
     if (supplied && supplied !== "56") throw new Error("competitionId 必须固定为 56");
     query.set("competitionId", "56");
   }
-  if (!query.has("seasonId") && !["match_scores","match_team_data","match_score_process"].includes(key)) {
+  // The official CBA match player pages request both playerdata and
+  // playermaxitem with gameId only. Do not append seasonId from the Referer page.
+  if (!query.has("seasonId") && !["match_scores","match_team_data","match_score_process","match_player_data","match_player_max_item"].includes(key)) {
     const pageSeason = page.searchParams.get("seasonId");
     if (pageSeason) query.set("seasonId", pageSeason);
   }
