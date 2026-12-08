@@ -322,9 +322,42 @@ export default {async fetch(req,env){
      all(env.DB,"SELECT s.id season_id,s.name season,COUNT(p.match_id) AS rows_total,COUNT(DISTINCT p.match_id) AS matches_with_stats,COUNT(DISTINCT p.player_id) AS players_with_stats FROM seasons s LEFT JOIN matches m ON m.season_id=s.id LEFT JOIN player_match_stats p ON p.match_id=m.id WHERE s.competition_id IN ('56','wcba') GROUP BY s.id,s.name ORDER BY s.id DESC"),
      all(env.DB,"SELECT m.id match_id,m.official_game_id,m.match_date,s.name season,COUNT(p.match_id) AS player_rows,COUNT(DISTINCT p.team_id) AS player_teams,COUNT(DISTINCT p.player_id) AS players FROM matches m LEFT JOIN seasons s ON s.id=m.season_id LEFT JOIN player_match_stats p ON p.match_id=m.id GROUP BY m.id,m.official_game_id,m.match_date,s.name HAVING COUNT(p.match_id)>0 ORDER BY m.match_date DESC,m.id DESC LIMIT 20")
     ]);
+    const targetSeason = await first(env.DB,"SELECT id FROM seasons WHERE name LIKE '2025-2026%' AND competition_id IN ('56','wcba') ORDER BY CASE WHEN competition_id='56' THEN 0 ELSE 1 END,id LIMIT 1");
     const recentPlayerRequests = await all(env.DB,
-     "SELECT l.id,l.run_id,l.season_id,l.stage,l.label,l.request_params,l.http_status,l.api_status,l.outcome,l.detail_json,l.snapshot_id,l.created_at,r.raw_json FROM wcba_collection_logs l LEFT JOIN raw_api_snapshots r ON r.id=l.snapshot_id WHERE l.endpoint_key='match_player_data' AND l.season_id=(SELECT id FROM seasons WHERE name LIKE '2025-2026%' AND competition_id IN ('56','wcba') ORDER BY CASE WHEN competition_id='56' THEN 0 ELSE 1 END,id LIMIT 1) ORDER BY l.id DESC LIMIT 100"
+     "SELECT l.id,l.run_id,l.season_id,l.stage,l.label,l.request_params,l.http_status,l.api_status,l.outcome,l.detail_json,l.snapshot_id,l.created_at,r.raw_json FROM wcba_collection_logs l LEFT JOIN raw_api_snapshots r ON r.id=l.snapshot_id WHERE l.endpoint_key='match_player_data' AND l.season_id=? ORDER BY l.id DESC LIMIT 100",
+     [Number(targetSeason?.id||-1)]
     );
+    // Do not rely on collection-log season_id: legacy collectors may have saved
+    // playerdata snapshots without a season-scoped log. Match snapshots directly
+    // to this season's official game IDs from request_params.gameId.
+    const matchPlayerSnapshots = await all(env.DB,
+     "SELECT m.id AS match_id,m.official_game_id,m.match_date,m.status,"+
+     "COUNT(r.id) AS snapshot_count,MAX(r.id) AS latest_snapshot_id,"+
+     "MAX(r.created_at) AS latest_snapshot_at,MAX(r.parse_status) AS parse_status,"+
+     "MAX(r.endpoint) AS endpoint,MAX(r.raw_json) AS raw_json "+
+     "FROM matches m LEFT JOIN raw_api_snapshots r "+
+     "ON instr(lower(r.endpoint),'/cbamatch/games/player/playerdata')>0 "+
+     "AND CAST(json_extract(r.request_params,'$.gameId') AS TEXT)=CAST(m.official_game_id AS TEXT) "+
+     "WHERE m.season_id=? GROUP BY m.id,m.official_game_id,m.match_date,m.status "+
+     "ORDER BY m.match_date DESC,m.id DESC LIMIT 300",
+     [Number(targetSeason?.id||-1)]
+    );
+    const matchPlayerSnapshotDiagnostics = matchPlayerSnapshots.data.map(row=>{
+     let payload=null;
+     try{payload=JSON.parse(row.raw_json||"null")}catch{}
+     const data=payload?.data;
+     const groups=[];
+     const visit=(value,depth=0)=>{
+      if(depth>7||value==null||typeof value!=="object")return;
+      if(!Array.isArray(value)&&Array.isArray(value.teamPlayerData)){
+       groups.push({teamId:value.teamId??value.team_id??value.officialTeamId??value.official_team_id??null,players:value.teamPlayerData.length});
+       return;
+      }
+      for(const child of Array.isArray(value)?value:Object.values(value))visit(child,depth+1);
+     };
+     visit(data);
+     return {match_id:row.match_id,game_id:row.official_game_id,match_date:row.match_date,match_status:row.status,snapshot_count:row.snapshot_count,latest_snapshot_id:row.latest_snapshot_id,latest_snapshot_at:row.latest_snapshot_at,parse_status:row.parse_status,endpoint:row.endpoint,payload_status:payload?.status??null,data_type:Array.isArray(data)?"array":typeof data,data_count:Array.isArray(data)?data.length:null,team_groups:groups.length,groups};
+    });
     const playerRequestDiagnostics = recentPlayerRequests.data.map(row=>{
      let payload=null,detail={};
      try{payload=JSON.parse(row.raw_json||"null")}catch{}
@@ -341,7 +374,7 @@ export default {async fetch(req,env){
      visit(payload?.data??payload);
      return {log_id:row.id,run_id:row.run_id,season_id:row.season_id,stage:row.stage,label:row.label,request_params:row.request_params,http_status:row.http_status,api_status:row.api_status,outcome:row.outcome,snapshot_id:row.snapshot_id,created_at:row.created_at,error:detail.error||null,payload_status:payload?.status??null,data_type:Array.isArray(payload?.data)?"array":typeof payload?.data,data_count:Array.isArray(payload?.data)?payload.data.length:null,team_groups:groups.length,groups};
     });
-    return withCors(json({totals:totals||{rows_total:0,matches_with_stats:0,players_with_stats:0},seasons:seasons.data,sample_matches:samples.data,player_request_diagnostics:playerRequestDiagnostics,checked_at:new Date().toISOString()}),req,env)
+    return withCors(json({totals:totals||{rows_total:0,matches_with_stats:0,players_with_stats:0},seasons:seasons.data,sample_matches:samples.data,player_request_diagnostics:playerRequestDiagnostics,match_player_snapshot_diagnostics:matchPlayerSnapshotDiagnostics,match_player_snapshot_summary:{season_id:Number(targetSeason?.id||0),matches_checked:matchPlayerSnapshotDiagnostics.length,matches_with_snapshots:matchPlayerSnapshotDiagnostics.filter(x=>x.snapshot_count>0).length,snapshots_total:matchPlayerSnapshotDiagnostics.reduce((n,x)=>n+Number(x.snapshot_count||0),0)},checked_at:new Date().toISOString()}),req,env)
    }
    if(u.pathname==="/api/admin/wcba/data-status"&&req.method==="GET"){
     const nowBeijing=new Date(Date.now()+8*60*60*1000).toISOString().slice(0,16).replace("T"," ");
