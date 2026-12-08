@@ -36,8 +36,12 @@ export function wcbaGameDate(game) {
     const value = game[key];
     if (value !== undefined && value !== null && String(value).trim()) {
       const date = String(value).trim();
-      if (/^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/.test(date) ||
-          /^\d{4}[-/]\d{1,2}[-/]\d{1,2}[ T]\d{1,2}:\d{2}/.test(date)) return date;
+      if (/^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/.test(date)) {
+        const time = timeKeys.map(timeKey => game[timeKey]).find(item => item !== undefined && item !== null && String(item).trim());
+        if (time && /^\d{1,2}:\d{2}(?::\d{2})?$/.test(String(time).trim())) return date + " " + String(time).trim();
+        return date;
+      }
+      if (/^\d{4}[-/]\d{1,2}[-/]\d{1,2}[ T]\d{1,2}:\d{2}/.test(date)) return date;
     }
   }
   const fallback = game._scheduleDate;
