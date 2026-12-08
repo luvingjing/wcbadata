@@ -864,7 +864,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
    if(u.pathname==="/api/admin/wcba/tasks/start"&&req.method==="POST"){
     const body=await req.json().catch(()=>({}));
     const taskType=str(body.task_type,40),sourceRunId=Number(body.source_run_id);
-    const supported=["player_profiles","player_statistics","team_profiles","season_phase","schedules","matches","team_statistics"];
+    const supported=["player_profiles","player_statistics","team_profiles","season_phase","schedules","matches","team_statistics","player_match_data"];
     if(!supported.includes(taskType)||!Number.isInteger(sourceRunId)||sourceRunId<1)return withCors(json({error:"任务类型或来源任务编号无效"},400),req,env);
     const source=await first(env.DB,"SELECT * FROM wcba_collection_tasks WHERE run_id=?",[sourceRunId]);
     if(!source)return withCors(json({error:"来源任务不存在；请先运行一次赛季发现任务"},404),req,env);
@@ -886,6 +886,12 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
     if(taskType==="matches"){
      const scheduleTask=await first(env.DB,"SELECT run_id FROM wcba_collection_tasks WHERE season_id=? AND task_type='schedules' AND status='completed' ORDER BY run_id DESC LIMIT 1",[source.season_id]);
      if(!scheduleTask)return withCors(json({error:"比赛数据采集依赖已完成的赛程采集任务，请先完成赛程采集"},409),req,env);
+    }
+    if(taskType==="player_match_data"){
+     const scheduleTask=await first(env.DB,"SELECT run_id FROM wcba_collection_tasks WHERE season_id=? AND task_type='schedules' AND status='completed' ORDER BY run_id DESC LIMIT 1",[source.season_id]);
+     if(!scheduleTask)return withCors(json({error:"球员比赛数据采集依赖已完成的赛程采集任务，请先完成赛程采集"},409),req,env);
+     const matchesTask=await first(env.DB,"SELECT run_id FROM wcba_collection_tasks WHERE season_id=? AND task_type='matches' AND status='completed' ORDER BY run_id DESC LIMIT 1",[source.season_id]);
+     if(!matchesTask)return withCors(json({error:"请先完成比赛数据采集，建立内部比赛记录后再采集球员比赛数据"},409),req,env);
     }
     try{
      await first(env.DB,"SELECT task_type FROM wcba_collection_tasks LIMIT 1");
@@ -912,7 +918,7 @@ const [jobs,sources,snaps]=await Promise.all([all(env.DB,"SELECT id,job_type,sta
     const body=await req.json().catch(()=>({})),runId=Number(body.run_id),requestId=randomHex(8);
     if(!Number.isInteger(runId)||runId<1)return withCors(json({error:"任务编号无效"},400),req,env);
     const task=await first(env.DB,"SELECT * FROM wcba_collection_tasks WHERE run_id=?",[runId]);
-    const supported=["player_profiles","player_statistics","team_profiles","season_phase","schedules","matches","team_statistics"];
+    const supported=["player_profiles","player_statistics","team_profiles","season_phase","schedules","matches","team_statistics","player_match_data"];
     if(!task||!supported.includes(task.task_type))return withCors(json({error:"独立采集任务不存在或类型不支持"},404),req,env);
     if(monitorScoped){let cursor={};try{cursor=JSON.parse(task.cursor_json||"{}")}catch{}if(!cursor.monitor_run_id)return withCors(json({error:"监测令牌只能执行自动监测创建的任务"},403),req,env);}
     if(task.status==="paused")return withCors(json({runId,status:"paused",nextOffset:task.next_offset,total:task.total_players,done:false}),req,env);
