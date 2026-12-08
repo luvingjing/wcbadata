@@ -341,9 +341,12 @@ export default {async fetch(req,env){
       let ids=[];try{ids=JSON.parse(discovery.player_ids_json||"[]").map(String).filter(Boolean)}catch{}
       rosterExpected=ids.length;
       if(ids.length){
-       const placeholders=ids.map(()=>"?").join(",");
-       const mapped=await first(env.DB,"SELECT COUNT(DISTINCT external_id) AS total FROM player_external_ids WHERE source='wcba' AND external_id IN ("+placeholders+")",ids);
-       rosterMapped=Number(mapped?.total||0);
+       for(let offset=0;offset<ids.length;offset+=400){
+        const batch=ids.slice(offset,offset+400);
+        const placeholders=batch.map(()=>"?").join(",");
+        const mapped=await first(env.DB,"SELECT COUNT(DISTINCT external_id) AS total FROM player_external_ids WHERE source='wcba' AND external_id IN ("+placeholders+")",batch);
+        rosterMapped+=Number(mapped?.total||0);
+       }
       }
      }
      const eligible=(await first(env.DB,"SELECT COUNT(*) AS total FROM matches WHERE season_id=? AND COALESCE(match_date,'')<>'' AND substr(match_date,1,16)<=?",[sid,nowBeijing]));
