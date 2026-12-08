@@ -36,7 +36,7 @@ function renderPlayers(rows) {
     const secondary = p.name_latin || (p.name_zh ? "英文名待补" : "罗马字母姓名待补");
     const team = p.team || "球队待补";
     const physical = [p.height_cm ? p.height_cm + "cm" : "", p.weight_kg ? p.weight_kg + "kg" : ""].filter(Boolean).join(" / ");
-    return '<a class="player-card player-card-link" href="/players.html?id=' + encodeURIComponent(p.official_player_id) + '"><div class="avatar"><span>' + escapeHtml(name.slice(0,1)) + '</span>' + (photo ? '<img src="' + escapeHtml(photo) + '" alt="' + escapeHtml(name) + '" loading="lazy" onerror="this.remove()">' : "") + '</div><div><strong>' + escapeHtml(name) + '</strong><small>' + escapeHtml(secondary) + ' · ' + escapeHtml(team) + ' · ' + (p.jersey_number ? "#" + escapeHtml(p.jersey_number) + " · " : "") + escapeHtml(p.position || "位置待补") + (physical ? " · " + escapeHtml(physical) : "") + '</small></div></a>';
+    return '<a class="player-card player-card-link" href="/player.html?id=' + encodeURIComponent(p.official_player_id) + '"><div class="avatar"><span>' + escapeHtml(name.slice(0,1)) + '</span>' + (photo ? '<img src="' + escapeHtml(photo) + '" alt="' + escapeHtml(name) + '" loading="lazy" onerror="this.remove()">' : "") + '</div><div><strong>' + escapeHtml(name) + '</strong><small>' + escapeHtml(secondary) + ' · ' + escapeHtml(team) + ' · ' + (p.jersey_number ? "#" + escapeHtml(p.jersey_number) + " · " : "") + escapeHtml(p.position || "位置待补") + (physical ? " · " + escapeHtml(physical) : "") + '</small></div></a>';
   }).join("");
   if (cards) $("playerList").insertAdjacentHTML("beforeend", cards);
 }
@@ -165,7 +165,7 @@ async function loadPlayerRankings() {
       const result = await api("/api/rankings?seasonId=" + encodeURIComponent(seasonId) + "&category=" + encodeURIComponent(category) + (phase ? "&phaseId=" + encodeURIComponent(phase) : ""));
       rows = result.data || [];
     }
-    $("rankingRows").innerHTML = rows.map(x => '<tr><td>' + escapeHtml(x.rank) + '</td><td><a class="text-link" href="/players.html?id=' + encodeURIComponent(x.official_player_id) + '">' + escapeHtml(x.name) + '</a></td><td>' + escapeHtml(x.team || "—") + '</td><td><b>' + escapeHtml(x.value ?? "—") + '</b><small class="metric-hint">' + escapeHtml(labels[category] || category) + '</small></td></tr>').join("") || '<tr><td colspan="4" class="empty">该指标暂无已入库统计数据</td></tr>';
+    $("rankingRows").innerHTML = rows.map(x => '<tr><td>' + escapeHtml(x.rank) + '</td><td><a class="text-link" href="/player.html?id=' + encodeURIComponent(x.official_player_id) + '">' + escapeHtml(x.name) + '</a></td><td>' + escapeHtml(x.team || "—") + '</td><td><b>' + escapeHtml(x.value ?? "—") + '</b><small class="metric-hint">' + escapeHtml(labels[category] || category) + '</small></td></tr>').join("") || '<tr><td colspan="4" class="empty">该指标暂无已入库统计数据</td></tr>';
   } catch {
     $("rankingRows").innerHTML = '<tr><td colspan="4" class="empty">排行榜数据暂不可用</td></tr>';
   }
