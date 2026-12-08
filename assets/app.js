@@ -20,10 +20,50 @@ function standingsStats(row){const s=parseJson(row.stats_json),source=s.source&&
 function percent(v){if(v===null||v===undefined||v==="")return"—";if(typeof v==="number"&&v<=1)return(v*100).toFixed(1)+"%";return String(v).includes("%")?String(v):String(v)+"%"}
 function renderLeaderRows(rows){const labels={pts:"场均分",reb:"场均篮板",ast:"场均助攻",stl:"场均抢断",blk:"场均盖帽"};$("playerLeaders").innerHTML=(rows||[]).slice(0,6).map(x=>'<a class="leader-row" href="/player.html?id='+encodeURIComponent(x.official_player_id||"")+'"><span class="leader-rank">'+esc(x.rank??"—")+'</span><span class="leader-player"><b>'+esc(x.name||"球员待补")+'</b><small>'+esc(x.team||"")+'</small></span><strong>'+esc(x.value!==null&&x.value!==undefined&&x.value!==""&&Number.isFinite(Number(x.value))?Number(x.value).toFixed(1):"—")+'<small>'+labels[leaderCategory]+'</small></strong></a>').join("")||'<div class="empty-block">暂无球员排行榜数据</div>'}
 async function loadSeasons(){try{const d=await api("/api/seasons"),rows=d.data||[];const seasonStartYear=x=>Number(String(x.name||"").replace("赛季","").slice(0,4))||0;rows.sort((a,b)=>seasonStartYear(b)-seasonStartYear(a)||Number(b.id)-Number(a.id));$("seasonSelect").innerHTML='<option value="">选择赛季</option>'+rows.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join("");const active=rows.find(s=>s.is_current)||rows[0];if(active){currentSeason=String(active.id);$("seasonSelect").value=currentSeason;await loadOverview()}else $("dataStatus").textContent="等待赛季数据导入"}catch{$("dataStatus").textContent="数据服务暂不可用"}}
-async function loadOverview(){if(!currentSeason)return;try{const [summary,schedule,standings,leaders]=await Promise.all([api("/api/summary?seasonId="+currentSeason),api("/api/schedule?seasonId="+currentSeason+"&limit=500"),api("/api/standings?seasonId="+currentSeason),api("/api/rankings?seasonId="+currentSeason+"&category="+leaderCategory+"&average=1")]);const s=summary.data||{};$("matchCount").textContent=s.matches??0;$("teamCount").textContent=s.teams??0;$("playerCount").textContent=s.players??0;$("updatedAt").textContent=s.updated_at?"比赛数据更新于 "+formatBeijingTimestamp(s.updated_at)+"（北京时间）":"等待首次数据导入";$("dataStatus").textContent="赛季数据已连接";$("dataCoverage").textContent=(Number(s.matches||0)>0&&Number(s.teams||0)>0)?"数据已建档":"数据待完善";
-renderMatches(schedule.data||[]);
-const rows=standings.data||[];$("standingsList").innerHTML=rows.slice(0,7).map(x=>{const st=standingsStats(x),wins=Number(x.wins||0),losses=Number(x.losses||0),pct=st.win_pct??st.winRate??st.winrate??st.win_rate??st.winningRate??st.winning_rate??st.winPercent??st.win_percent??(wins+losses?((wins/(wins+losses))*100).toFixed(1)+"%":"—"),diff=st.goal_difference??st.goalDifference??st.scoreDiff??st.score_diff??st.pointDiff??st.point_diff??st.netScore??st.net_score??st.differential??st.diff;return '<tr><td>'+esc(x.rank??"—")+'</td><td><a class="home-team-link" href="/team.html?id='+encodeURIComponent(x.team_id||"")+'">'+teamLabel(x.team,x.logo_key)+'</a></td><td>'+wins+'-'+losses+'</td><td>'+esc(typeof pct==="number"?percent(pct):pct)+'</td><td>'+esc(diff??"—")+'</td></tr>'}).join("")||'<tr><td colspan="5" class="empty">暂无球队排名数据</td></tr>';
-renderLeaderRows(leaders.data||[]);}catch{$("dataStatus").textContent="读取数据失败";$("featuredMatch").innerHTML='<div class="match-empty"><strong>暂时无法读取比赛数据</strong><span>请稍后刷新，或进入赛程页面查看。</span></div>'}}
+async function loadOverview(){
+ if(!currentSeason)return;
+ $("dataStatus").textContent="正在读取赛季数据…";
+ const requests=await Promise.allSettled([
+  api("/api/summary?seasonId="+currentSeason),
+  api("/api/schedule?seasonId="+currentSeason+"&limit=500"),
+  api("/api/standings?seasonId="+currentSeason),
+  api("/api/rankings?seasonId="+currentSeason+"&category="+leaderCategory+"&average=1")
+ ]);
+ const [summary,schedule,standings,leaders]=requests;
+ const failed=[];
+ if(summary.status==="fulfilled"){
+  const s=summary.value.data||{};
+  $("matchCount").textContent=s.matches??"—";
+  $("teamCount").textContent=s.teams??"—";
+  $("playerCount").textContent=s.players??"—";
+  $("updatedAt").textContent=s.updated_at?"数据更新于 "+formatBeijingTimestamp(s.updated_at)+"（北京时间）":"等待首次数据导入";
+  $("dataCoverage").textContent=(Number(s.matches||0)>0&&Number(s.teams||0)>0)?"数据已建档":"数据待完善";
+ }else{
+  failed.push("概览");
+  $("matchCount").textContent=$("teamCount").textContent=$("playerCount").textContent="—";
+  $("updatedAt").textContent="概览接口读取失败";
+  $("dataCoverage").textContent="概览数据不可用";
+ }
+ if(schedule.status==="fulfilled")renderMatches(schedule.value.data||[]);
+ else{
+  failed.push("赛程");
+  $("featuredMatch").innerHTML='<div class="match-empty"><strong>赛程数据读取失败</strong><span>请检查赛程 API 和数据采集状态。</span></div>';
+  $("matchFeed").innerHTML='<div class="match-empty compact">赛程接口暂不可用</div>';
+ }
+ if(standings.status==="fulfilled"){
+  const rows=standings.value.data||[];
+  $("standingsList").innerHTML=rows.slice(0,7).map(x=>{const st=standingsStats(x),wins=Number(x.wins||0),losses=Number(x.losses||0),pct=st.win_pct??st.winRate??st.winrate??st.win_rate??st.winningRate??st.winning_rate??st.winPercent??st.win_percent??(wins+losses?((wins/(wins+losses))*100).toFixed(1)+"%":"—"),diff=st.goal_difference??st.goalDifference??st.scoreDiff??st.score_diff??st.pointDiff??st.point_diff??st.netScore??st.net_score??st.differential??st.diff;return '<tr><td>'+esc(x.rank??"—")+'</td><td><a class="home-team-link" href="/team.html?id='+encodeURIComponent(x.team_id||"")+'">'+teamLabel(x.team,x.logo_key)+'</a></td><td>'+wins+'-'+losses+'</td><td>'+esc(typeof pct==="number"?percent(pct):pct)+'</td><td>'+esc(diff??"—")+'</td></tr>'}).join("")||'<tr><td colspan="5" class="empty">暂无球队排名数据</td></tr>';
+ }else{
+  failed.push("球队排名");
+  $("standingsList").innerHTML='<tr><td colspan="5" class="empty">球队排名接口读取失败</td></tr>';
+ }
+ if(leaders.status==="fulfilled")renderLeaderRows(leaders.value.data||[]);
+ else{
+  failed.push("球员榜单");
+  $("playerLeaders").innerHTML='<div class="empty-block">球员排行榜接口读取失败</div>';
+ }
+ $("dataStatus").textContent=failed.length?("部分数据接口异常："+failed.join("、")):"赛季数据接口已响应";
+}
 $("leaderTabs").addEventListener("click",async e=>{const button=e.target.closest("button[data-category]");if(!button||button.dataset.category===leaderCategory)return;leaderCategory=button.dataset.category;$("leaderTabs").querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===button));$("playerLeaders").innerHTML='<div class="empty-block">正在读取球员榜单…</div>';try{const d=await api("/api/rankings?seasonId="+currentSeason+"&category="+leaderCategory+"&average=1");renderLeaderRows(d.data||[])}catch{$("playerLeaders").innerHTML='<div class="empty-block">排行榜暂时无法读取</div>'}});
 $("seasonSelect").addEventListener("change",e=>{currentSeason=e.target.value;loadOverview()});
 $("globalSearch").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.value.trim())location.href="/search.html?q="+encodeURIComponent(e.target.value.trim())});
