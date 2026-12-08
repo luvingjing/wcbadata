@@ -60,7 +60,7 @@ const renderForeignNameCleanup=async()=>{
 $("refreshForeignNameCleanup")?.addEventListener("click",()=>renderForeignNameCleanup().catch(e=>msg("authStatus",e.message,"error")));
 const renderIncomplete=async()=>{const d=await api("/api/admin/players/incomplete"),rows=d.data||[],root=$("incompletePlayers");root.className="log-list";root.innerHTML=rows.length?rows.map(p=>'<div class="suspect-card"><b>'+esc(p.name_zh||p.name)+'</b><small>官方 ID：'+esc(p.official_player_id||"无")+'</small><div class="suspect-edit"><label>中文姓名<input id="inc-zh-'+p.id+'" value="'+esc(p.name_zh||p.name||"")+'"></label><label>拼音/罗马字母姓名<input id="inc-latin-'+p.id+'" value="'+esc(p.name_latin||"")+'"></label><label>出生日期<input id="inc-bday-'+p.id+'" value="'+esc(p.birthday||"")+'"></label><label>位置<select id="inc-pos-'+p.id+'"><option value="">未确认</option>'+["PG","SG","SF","PF","CENTER"].map(v=>'<option '+(p.position===v?"selected":"")+'>'+v+'</option>').join("")+'</select></label><button data-incomplete-save="'+p.id+'">保存资料</button></div></div>').join(""):'<div class="empty-block">没有缺少双语姓名的球员。</div>';root.querySelectorAll("button[data-incomplete-save]").forEach(btn=>btn.onclick=async()=>{const id=btn.dataset.incompleteSave;try{await api("/api/admin/players/update",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:Number(id),name_zh:document.getElementById("inc-zh-"+id).value,name_latin:document.getElementById("inc-latin-"+id).value,birthday:document.getElementById("inc-bday-"+id).value,position:document.getElementById("inc-pos-"+id).value})});await renderIncomplete();msg("authStatus","球员资料已保存。","ok")}catch(e){alert(e.message)}})};
 let workflowSeasons=[],workflowTasks=[],discoveryRunBySeason=new Map();
-const taskLabelMap={player_profiles:"球员资料",player_statistics:"球员统计",team_profiles:"球队资料",season_phase:"赛季与赛段",schedules:"赛程",matches:"比赛数据",team_statistics:"球队统计"};
+const taskLabelMap={player_profiles:"球员资料",player_statistics:"球员统计",team_profiles:"球队资料",season_phase:"赛季与赛段",schedules:"赛程",matches:"比赛数据",team_statistics:"球队统计",player_match_data:"球员比赛数据"};
 const taskStatusLabel={queued:"排队中",running:"采集中",paused:"已暂停",completed:"已完成",partial:"部分完成",failed:"失败",cancelled:"已结束"};
 const loadCollectSeasons=async()=>{
  const d=await api("/api/admin/wcba/season-progress");workflowSeasons=d.seasons||[];workflowTasks=d.tasks||[];
@@ -238,7 +238,8 @@ const independentTaskDefinitions=[
  ["schedules","startSchedules","赛程"],
  ["team_statistics","startTeamStatistics","球队统计"],
  ["player_statistics","startPlayerStatistics","球员统计"],
- ["matches","startMatches","比赛数据"]
+ ["matches","startMatches","比赛数据"],
+ ["player_match_data","startPlayerMatchData","球员比赛数据"]
 ];
 const independentTaskControls=$("independentTaskControls");
 independentTaskControls.className="independent-task-columns";
