@@ -74,9 +74,9 @@ const statKey=value=>String(value??"").replace(/[_\\s-]/g,"").toLowerCase();
 function statEntries(value){
 const parsed=parse(value);
 const source=parsed.metrics&&typeof parsed.metrics==="object"?parsed.metrics:parsed.stats&&typeof parsed.stats==="object"?parsed.stats:parsed;
-return Object.entries(source).filter(([key,v])=>Boolean(statNames[statKey(key)])&&v!==null&&v!==undefined&&v!==""&&(typeof v==="number"||typeof v==="string"||typeof v==="boolean"));
+return Object.entries(source).filter(([key,v])=>!/^(_|id$|teamid$|playerid$|matchid$|gameid$|teamname$|playername$|name$|number$|jerseynumber$|position$|status$)/i.test(statKey(key))&&v!==null&&v!==undefined&&v!==""&&(typeof v==="number"||typeof v==="string"||typeof v==="boolean"));
 }
-function statLabel(key){return statNames[statKey(key)]||""}
+function statLabel(key){return statNames[statKey(key)]||String(key)}
 function displayStat(value,key){if(value===null||value===undefined||value==="")return "—";if(/pct|percent|rate|fgp|tpp|ftp/i.test(key)&&typeof value==="number"&&value<=1)return (value*100).toFixed(1)+"%";return String(value)}
 async function loadMatch(){
 const params=new URLSearchParams(location.search),id=params.get("id"),gameId=params.get("gameId");if(!/^[A-Za-z0-9_-]+$/.test(id||gameId||""))throw new Error("比赛 ID 无效");
