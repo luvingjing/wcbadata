@@ -52,12 +52,25 @@ export function wcbaGameDate(game) {
 export function wcbaGameDayDelta(game, now = Date.now()) {
   return beijingDayDelta(wcbaGameDate(game), now);
 }
+export function wcbaGameHasStarted(game, now = Date.now()) {
+  const value = wcbaGameDate(game);
+  if (!value) return false;
+  const match = String(value).trim().match(/^(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})(?:[ T](\\d{1,2}):(\\d{2})(?::(\\d{2}))?(.*))?$/);
+  if (!match) return false;
+  const [, year, month, day, hour, minute, second, suffix] = match;
+  const dateOnly = hour === undefined;
+  const dayDelta = dayNumber({year:Number(year),month:Number(month),day:Number(day)}) - dayNumber(shanghaiYmd(now));
+  if (dayDelta < 0) return true;
+  if (dayDelta > 0 || dateOnly) return false;
+  let kickoff;
+  if (/(?:Z|[+-]\\d{2}:?\\d{2})$/i.test(suffix || "")) kickoff = Date.parse(String(value).replace(/\\//g, "-"));
+  else kickoff = Date.UTC(Number(year), Number(month)-1, Number(day), Number(hour), Number(minute), Number(second || 0)) - 8*60*60*1000;
+  return Number.isFinite(kickoff) && now >= kickoff;
+}
 export function wcbaHasRecentOrUndatedGame(games, now = Date.now()) {
-  let hasUndated = false;
   for (const game of games || []) {
     const delta = wcbaGameDayDelta(game, now);
-    if (delta === null) hasUndated = true;
-    else if (delta >= 0 && delta <= 3) return true;
+    if (delta !== null && delta >= 0 && delta <= 3 && wcbaGameHasStarted(game, now)) return true;
   }
-  return hasUndated;
+  return false;
 }
