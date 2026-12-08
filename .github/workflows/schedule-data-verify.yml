@@ -29,7 +29,7 @@ jobs:
             return response.json();
           }
           const seasons = await get("/api/seasons");
-          const season = (seasons.data || []).find(x => /2025\\s*[-–]\\s*2026/.test(x.name || ""));
+          const season = (seasons.data || []).find(x => /2025\s*[-–]\s*2026/.test(x.name || ""));
           if (!season) throw new Error("2025-2026 season not found in /api/seasons");
           const [schedule, standingsPhases, sync] = await Promise.all([
             get("/api/schedule?seasonId=" + encodeURIComponent(season.id) + "&limit=500"),
