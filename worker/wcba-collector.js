@@ -460,6 +460,12 @@ export async function persistWcbaPlayerMatchStats(db, matchId, payload) {
   if (payload?.status !== 0 || payload?.data == null) {
     throw new Error("playerdata 未返回成功的数据体");
   }
+  // The official endpoint can successfully return data:[] while box-score
+  // statistics are not yet available. Treat this as pending data, not a parser
+  // failure; the season collector will revisit matches whose player stats are absent.
+  if (Array.isArray(payload.data) && payload.data.length === 0) {
+    return { rowsWritten:0, teams:0, officialPlayerIds:[], pending:true, reason:"官方接口暂未提供球员数据" };
+  }
   // Official responses have appeared as either data:[team,team] or a nested
   // object containing the two teamPlayerData groups. Locate the actual groups
   // by structure rather than assuming a fixed wrapper.
