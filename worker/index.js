@@ -341,8 +341,8 @@ export default {async fetch(req,env){
       let ids=[];try{ids=JSON.parse(discovery.player_ids_json||"[]").map(String).filter(Boolean)}catch{}
       rosterExpected=ids.length;
       if(ids.length){
-       for(let offset=0;offset<ids.length;offset+=400){
-        const batch=ids.slice(offset,offset+400);
+       for(let offset=0;offset<ids.length;offset+=50){
+        const batch=ids.slice(offset,offset+50);
         const placeholders=batch.map(()=>"?").join(",");
         const mapped=await first(env.DB,"SELECT COUNT(DISTINCT external_id) AS total FROM player_external_ids WHERE source='wcba' AND external_id IN ("+placeholders+")",batch);
         rosterMapped+=Number(mapped?.total||0);
