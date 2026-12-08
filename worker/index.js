@@ -195,7 +195,7 @@ async function handleLinshi(req,env,u){
   return json({data:rows.data});
  }
  if(u.pathname==="/linshi/api/run"&&req.method==="POST"){
-  if(!sameOrigin(req))return json({error:"请求来源校验失败"},403);
+  const origin=req.headers.get("Origin");if(!origin||new URL(origin).origin!==u.origin)return json({error:"请求来源校验失败"},403);
   const body=await req.json().catch(()=>({}));
   const gameId=str(String(body.gameId||""),40),matchId=str(String(body.matchId||""),40),seasonId=str(String(body.seasonId||""),40);
   if(!/^\d+$/.test(gameId))return json({error:"gameId 必须是数字"},400);
