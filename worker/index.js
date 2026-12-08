@@ -511,7 +511,7 @@ export default {async fetch(req,env){
    }
    if(u.pathname==="/api/admin/wcba/season-progress"&&req.method==="GET"){
     const seasons=await all(env.DB,"SELECT id,name,official_season_id,is_current FROM seasons WHERE competition_id='56' AND CAST(substr(name,1,4) AS INTEGER)>=2014 ORDER BY CAST(substr(name,1,4) AS INTEGER) DESC,id DESC");
-    const tasks=await all(env.DB,"SELECT t.run_id,t.season_id,t.official_season_id,t.season_name,t.task_type,t.status,r.started_at,r.finished_at,t.phase_id,t.next_offset,t.total_players,t.progress_done,t.progress_total,t.request_count,t.success_count,t.error_count,t.snapshot_count,t.last_error FROM wcba_collection_tasks t LEFT JOIN sync_runs r ON r.id=t.run_id WHERE t.task_type IN ('season_discovery','season_full','player_profiles','player_statistics','team_profiles','season_phase','schedules','matches','team_statistics') ORDER BY t.run_id DESC LIMIT 3000");
+    const tasks=await all(env.DB,"SELECT t.run_id,t.season_id,t.official_season_id,t.season_name,t.task_type,t.status,r.started_at,r.finished_at,t.phase_id,t.next_offset,t.total_players,t.progress_done,t.progress_total,t.request_count,t.success_count,t.error_count,t.snapshot_count,t.last_error FROM wcba_collection_tasks t LEFT JOIN sync_runs r ON r.id=t.run_id WHERE t.task_type IN ('season_discovery','season_full','player_profiles','player_statistics','team_profiles','season_phase','schedules','matches','team_statistics','player_match_data') ORDER BY t.run_id DESC LIMIT 3000");
     return withCors(json({seasons:seasons.data,tasks:tasks.data}),req,env)
    }
    if(u.pathname==="/api/admin/tasks"&&req.method==="GET"){
