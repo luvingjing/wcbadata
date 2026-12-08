@@ -1,0 +1,61 @@
+name: Verify WCBA schedule phase data
+
+on:
+  push:
+    paths:
+      - ".github/workflows/schedule-data-verify.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-production-schedule:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for Pages deployment
+        run: sleep 90
+      - name: Verify published schedule data by season and phase
+        env:
+          BASE_URL: https://wcbadata.pages.dev
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const base = process.env.BASE_URL;
+          async function get(path) {
+            const response = await fetch(base + path, {headers:{accept:"application/json"}});
+            if (!response.ok) throw new Error(path + " returned HTTP " + response.status);
+            return response.json();
+          }
+          const seasons = await get("/api/seasons");
+          const season = (seasons.data || []).find(x => /2025\\s*[-–]\\s*2026/.test(x.name || ""));
+          if (!season) throw new Error("2025-2026 season not found in /api/seasons");
+          const [schedule, standingsPhases, sync] = await Promise.all([
+            get("/api/schedule?seasonId=" + encodeURIComponent(season.id) + "&limit=500"),
+            get("/api/phases?seasonId=" + encodeURIComponent(season.id) + "&kind=team"),
+            get("/api/sync-status?seasonId=" + encodeURIComponent(season.id))
+          ]);
+          const rows = schedule.data || [];
+          const byPhase = {};
+          for (const row of rows) {
+            const key = (row.phase_name || "(赛段名称缺失)") + " [phase_id=" + (row.phase_id ?? "null") + "]";
+            byPhase[key] = (byPhase[key] || 0) + 1;
+          }
+          const phaseKeys = {};
+          for (const row of standingsPhases.data || []) {
+            const key = String(row.phase_id || "");
+            phaseKeys[key] = (phaseKeys[key] || 0) + 1;
+          }
+          const tasks = (sync.data?.tasks || []).map(x => ({
+            task_type:x.task_type,status:x.status,done:x.progress_done,total:x.progress_total,
+            requests:x.request_count,success:x.success_count,errors:x.error_count,snapshots:x.snapshot_count,
+            last_error:x.last_error
+          }));
+          const report = {season:{id:season.id,name:season.name,official_season_id:season.official_season_id},
+            schedule_count:rows.length,phase_counts:byPhase,standings_phase_keys:phaseKeys,tasks};
+          console.log(JSON.stringify(report,null,2));
+          if (!rows.length) throw new Error("Published /api/schedule returned zero rows");
+          if (!Object.keys(byPhase).some(x => /季后赛|play.?off/i.test(x))) {
+            throw new Error("No playoff-labelled schedule rows returned; inspect phase IDs and collection task status");
+          }
+          NODE
