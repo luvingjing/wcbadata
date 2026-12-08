@@ -1,5 +1,5 @@
 import { probeWcbaEndpoint } from "./wcba-source.js";
-import { wcbaGameDayDelta, wcbaHasRecentOrUndatedGame } from "./wcba-time.js";
+import { wcbaGameDayDelta, wcbaGameHasStarted, wcbaHasRecentOrUndatedGame } from "./wcba-time.js";
 import { upsertWcbaHomeTeamStandings, persistWcbaMatchDetails, persistWcbaPlayerMatchStats } from "./wcba-collector.js";
 
 const COMPETITION_ID = "56";
@@ -482,9 +482,15 @@ export async function runWcbaDomainTask(db, task, requestId) {
       const matchId = game.matchId ?? game.id, gameId = game.gameId;
       if (matchId === undefined || gameId === undefined) throw new Error("赛程记录缺少官方 matchId/gameId，不能猜测");
       const gameDayDelta = wcbaGameDayDelta(game);
-      // WCBA schedule dates are Beijing calendar dates. Future fixtures are
-      // never queried; completed fixtures older than three Beijing dates are
-      // reused unless their relational detail data is still incomplete.
+      // Fail closed: without a reliable schedule date/time, or before Beijing
+      // kickoff, do not request match, player, or team box-score endpoints.
+      if (!wcbaGameHasStarted(game)) {
+        processedMatches++;
+        continue;
+      }
+      // Historical matches with complete relational details are reused. Matches
+      // on the current Beijing date are refreshed after kickoff to capture live
+      // score changes and final box-score corrections.
       const existingMatch = await db.prepare("SELECT id FROM matches WHERE official_game_id=?").bind(String(gameId)).first();
       let detailsComplete = false;
       if (existingMatch?.id) {
@@ -497,7 +503,7 @@ export async function runWcbaDomainTask(db, task, requestId) {
         detailsComplete = Number(periods?.n || 0) > 0 && Number(teamStats?.n || 0) >= 2 && Number(events?.n || 0) > 0 && Number(playerStats?.n || 0) > 0;
       }
       // Backfill historical completed matches whenever any detail table is incomplete.
-      if (gameDayDelta !== null && gameDayDelta > 3 && detailsComplete) {
+      if (gameDayDelta !== null && gameDayDelta < 0 && detailsComplete) {
         processedMatches++;
         continue;
       }
