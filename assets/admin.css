@@ -9,6 +9,7 @@ body[data-admin-page] .admin-main>.hero,
 body[data-admin-page] .admin-main>.admin-panel:has(#setupFields),
 body[data-admin-page] .admin-main>.admin-panel.admin-navigation{display:block}
 body[data-admin-page="home"] .admin-main>.admin-panel:not(:has(#setupFields)):not(.admin-navigation){display:none}
+body[data-admin-page="overview"] .admin-main>#overview-tools{display:block}
 body[data-admin-page="players"] .admin-main>#player-tools,
 body[data-admin-page="players"] .admin-main>#player-completion,
 body[data-admin-page="players"] .admin-main>.admin-panel:has(#foreignNameReview),
