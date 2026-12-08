@@ -2,6 +2,7 @@ import { WCBA_ENDPOINTS, probeWcbaEndpoint } from "./wcba-source.js";
 import { evaluateChinesePlayerName } from "./chinese-name-alignment.js";
 import { collectWcbaSeason, collectWcbaPlayerBatch, backfillWcbaPlayerProfiles } from "./wcba-collector.js";
 import { runWcbaDomainTask } from "./wcba-domain-collector.js";
+import { persistWcbaPlayerMatchStats } from "./wcba-collector.js";
 import { normalizeRomanizedName, normalizeForeignChineseName, prepareForeignNameForTransliteration, prepareForeignChineseNameCleanup } from "./name-normalizer.js";
 import { normalizePosition } from "./position-normalizer.js";
 import {
@@ -158,6 +159,71 @@ async function buildImportStatements(db,p){
  for(const q of arr(p.rankings)){const pid=playerIdMap.get(str(q.official_player_id));if(!pid)throw new Error("球员排行榜缺少已解析球员："+str(q.official_player_id));add("INSERT INTO player_rankings(season_id,phase_id,category,player_id,rank,value,stats_json) VALUES("+seasonId+",?,?,?,?,?,?) ON CONFLICT(season_id,phase_id,category,player_id) DO UPDATE SET rank=excluded.rank,value=excluded.value,stats_json=excluded.stats_json,updated_at=CURRENT_TIMESTAMP",...sargs,str(q.phase_id)||"",str(q.category)||"unknown",pid,Number.isFinite(q.rank)?q.rank:null,Number.isFinite(q.value)?q.value:null,safeJson(q.stats))};
  return stmts;
 }
+
+const LINSHI_HTML = String.raw\`<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WCBA 临时球员数据采集器</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#172033;font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}.wrap{max-width:1100px;margin:28px auto;padding:0 18px}.card{background:#fff;border:1px solid #e1e6ee;border-radius:14px;padding:20px;margin:16px 0;box-shadow:0 3px 14px #15223808}h1{font-size:24px;margin:0 0 6px}.muted{color:#667085}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}label{display:block;font-weight:600;font-size:13px}input{width:100%;padding:11px;border:1px solid #cbd3df;border-radius:8px;margin-top:6px;font:inherit}button{border:0;border-radius:8px;padding:10px 15px;background:#175cd3;color:white;font-weight:650;cursor:pointer}button.secondary{background:#e9eef6;color:#24324a}button:disabled{opacity:.5;cursor:wait}.actions{display:flex;gap:9px;align-items:center;margin-top:14px;flex-wrap:wrap}.status{margin-left:4px;color:#475467}.log{border:1px solid #dce3ed;border-radius:10px;margin:12px 0;overflow:hidden}.loghead{display:flex;justify-content:space-between;gap:10px;align-items:center;background:#f8fafc;padding:10px 12px}.logbody{padding:12px;overflow:auto;max-height:600px;background:#101828;color:#e6edf7;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 ui-monospace,monospace}.small{font-size:12px}@media(max-width:700px){.grid{grid-template-columns:1fr}.wrap{margin:14px auto}.card{padding:15px}}
+</style></head><body><main class="wrap"><section class="card"><h1>WCBA 临时球员比赛数据采集器</h1><div class="muted">单场测试工具：只请求官方 playerdata 接口。可选将结果写入现有比赛的 player_match_stats；每次请求、响应原文和入库结果都会完整留档。</div>
+<div class="grid" style="margin-top:18px"><label>官方 gameId（必填）<input id="gameId" placeholder="例如 1106563" inputmode="numeric"></label><label>官方 matchId（选填）<input id="matchId" placeholder="可从官方比赛详情页获取"></label><label>赛季 official seasonId（选填）<input id="seasonId" placeholder="例如 2092"></label></div>
+<div class="actions"><label style="display:flex;gap:8px;align-items:center;font-weight:500"><input id="persist" type="checkbox" checked style="width:auto;margin:0"> 若数据库已有该场比赛，则写入球员技术统计</label></div>
+<div class="actions"><button id="run">开始采集一场</button><button class="secondary" id="refresh">刷新日志</button><span class="status" id="status">等待操作</span></div></section>
+<section class="card"><h2 style="font-size:18px;margin:0 0 8px">完整采集日志</h2><div class="muted small">保留完整请求参数、官方响应原文、解析结果、入库结果和错误堆栈；日志不做截断。每条日志均可单独复制，也可复制全部日志。</div><div class="actions"><button class="secondary" id="copyAll">复制全部日志</button></div><div id="logs"></div></section></main>
+<script>
+const $=id=>document.getElementById(id);let currentLogs=[];
+const pretty=x=>JSON.stringify(x,null,2);
+async function loadLogs(){const r=await fetch('/linshi/api/logs',{cache:'no-store'});const j=await r.json();if(!r.ok)throw Error(j.error||'读取日志失败');currentLogs=j.data||[];renderLogs()}
+function renderLogs(){const root=$('logs');root.innerHTML='';if(!currentLogs.length){root.textContent='暂无采集日志';return}for(const item of currentLogs){const box=document.createElement('div');box.className='log';const head=document.createElement('div');head.className='loghead';const title=document.createElement('strong');title.textContent='#'+item.id+' · '+item.game_id+' · '+item.outcome+' · '+item.created_at;const copy=document.createElement('button');copy.className='secondary';copy.textContent='复制本条日志';copy.onclick=()=>copyText(pretty(item));head.append(title,copy);const body=document.createElement('pre');body.className='logbody';body.textContent=pretty(item);box.append(head,body);root.append(box)}}
+async function copyText(text){try{await navigator.clipboard.writeText(text);$('status').textContent='已复制到剪贴板'}catch(e){const t=document.createElement('textarea');t.value=text;document.body.append(t);t.select();document.execCommand('copy');t.remove();$('status').textContent='已复制到剪贴板'}}
+$('run').onclick=async()=>{const gameId=$('gameId').value.trim();if(!gameId){$('status').textContent='请填写 gameId';return}const button=$('run');button.disabled=true;$('status').textContent='正在请求官方接口，请稍候…';try{const r=await fetch('/linshi/api/run',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({gameId,matchId:$('matchId').value.trim(),seasonId:$('seasonId').value.trim(),persist:$('persist').checked})});const j=await r.json();if(!r.ok)throw Error(j.error||'采集失败');$('status').textContent='采集完成：接口 '+(j.apiOk?'成功':'失败')+'；球员记录 '+(j.playerCount??0)+'；入库 '+(j.persistedRows??'未执行')+' 条';await loadLogs()}catch(e){$('status').textContent='失败：'+e.message;await loadLogs().catch(()=>{})}finally{button.disabled=false}};
+$('refresh').onclick=()=>loadLogs().catch(e=>$('status').textContent=e.message);
+$('copyAll').onclick=()=>copyText(pretty(currentLogs));
+loadLogs().catch(e=>$('status').textContent=e.message);
+</script></body></html>\`;
+
+async function ensureLinshiLogTable(db){
+ await db.prepare("CREATE TABLE IF NOT EXISTS wcba_linshi_capture_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, game_id TEXT NOT NULL, match_id TEXT, season_id TEXT, outcome TEXT NOT NULL, request_json TEXT NOT NULL, endpoint_url TEXT, http_status INTEGER, api_ok INTEGER, response_body TEXT, response_json TEXT, player_count INTEGER, persisted_rows INTEGER, persisted_match_id INTEGER, persist_result_json TEXT, error_message TEXT, error_stack TEXT, duration_ms INTEGER)").run();
+}
+async function handleLinshi(req,env,u){
+ if(u.pathname==="/linshi"||u.pathname==="/linshi/"){
+  if(req.method!=="GET"&&req.method!=="HEAD")return json({error:"Method not allowed"},405);
+  return new Response(LINSHI_HTML,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}});
+ }
+ if(u.pathname==="/linshi/api/logs"&&req.method==="GET"){
+  await ensureLinshiLogTable(env.DB);
+  const rows=await all(env.DB,"SELECT * FROM wcba_linshi_capture_logs ORDER BY id DESC LIMIT 30");
+  return json({data:rows.data});
+ }
+ if(u.pathname==="/linshi/api/run"&&req.method==="POST"){
+  if(!sameOrigin(req))return json({error:"请求来源校验失败"},403);
+  const body=await req.json().catch(()=>({}));
+  const gameId=str(String(body.gameId||""),40),matchId=str(String(body.matchId||""),40),seasonId=str(String(body.seasonId||""),40);
+  if(!/^\d+$/.test(gameId))return json({error:"gameId 必须是数字"},400);
+  const page="https://www.cba.net.cn/wcbascsgqysj/index.jhtml?competitionId=56&gameId="+encodeURIComponent(gameId)+(matchId?"&matchId="+encodeURIComponent(matchId):"")+(seasonId?"&seasonId="+encodeURIComponent(seasonId):"");
+  const request={endpointKey:"match_player_data",params:{gameId},sourcePage:page,persist:body.persist!==false};
+  await ensureLinshiLogTable(env.DB);
+  const started=Date.now();let result=null,persistResult=null,match=null,error=null;
+  try{
+   result=await probeWcbaEndpoint({key:"match_player_data",params:{gameId},sourcePage:page,db:env.DB});
+   if(result.ok&&body.persist!==false){
+    match=await first(env.DB,"SELECT id,season_id,official_game_id,official_match_id FROM matches WHERE CAST(official_game_id AS TEXT)=? OR CAST(official_match_id AS TEXT)=? ORDER BY id DESC LIMIT 1",[gameId,matchId||gameId]);
+    if(match)persistResult=await persistWcbaPlayerMatchStats(env.DB,match.id,result.data);
+   }
+  }catch(e){error=e}
+  const rawBody=String(result?.rawBody??"");
+  const responseJson=result?.data===undefined?null:JSON.stringify(result.data);
+  const playerCount=Array.isArray(result?.data?.data)?result.data.data.reduce((n,g)=>n+(Array.isArray(g?.teamPlayerData)?g.teamPlayerData.length:0),0):0;
+  const outcome=error?"error":!result?.ok?"api_failed":persistResult?.pending?"empty_data":persistResult?"persisted":"captured";
+  const errorMessage=error?String(error.message||error):null,errorStack=error?String(error.stack||""):null;
+  const ins=await env.DB.prepare("INSERT INTO wcba_linshi_capture_logs(game_id,match_id,season_id,outcome,request_json,endpoint_url,http_status,api_ok,response_body,response_json,player_count,persisted_rows,persisted_match_id,persist_result_json,error_message,error_stack,duration_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+   .bind(gameId,matchId||null,seasonId||null,outcome,JSON.stringify(request),result?.endpoint||null,Number.isFinite(result?.httpStatus)?result.httpStatus:null,result?.ok?1:0,rawBody,responseJson,playerCount,persistResult?.rowsWritten??null,match?.id??null,persistResult?JSON.stringify(persistResult):null,errorMessage,errorStack,Date.now()-started).run();
+  const logId=ins.meta?.last_row_id??null;
+  if(error)return json({ok:false,error:errorMessage,logId,apiOk:!!result?.ok,playerCount,persistedRows:null},500);
+  return json({ok:true,logId,apiOk:!!result?.ok,playerCount,persistedRows:persistResult?.rowsWritten??null,pending:!!persistResult?.pending,matchedDatabaseGame:!!match});
+ }
+ return json({error:"Not found"},404);
+}
+
 export default {async fetch(req,env){
  const u=new URL(req.url);if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors(req,env)});const cachedResponse=await readPublicCache(req);if(cachedResponse)return withCors(cachedResponse,req,env);
  try{
