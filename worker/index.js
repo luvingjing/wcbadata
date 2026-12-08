@@ -318,7 +318,7 @@ export default {async fetch(req,env){
    }
    if(u.pathname==="/api/admin/wcba/data-status"&&req.method==="GET"){
     const nowBeijing=new Date(Date.now()+8*60*60*1000).toISOString().slice(0,16).replace("T"," ");
-    const seasons=await all(env.DB,"SELECT id,name,official_season_id,is_current FROM seasons WHERE competition_id='56' ORDER BY CAST(substr(name,1,4) AS INTEGER) DESC,id DESC");
+    const seasons=await all(env.DB,"SELECT id,name,official_season_id,is_current FROM (SELECT id,name,official_season_id,is_current,ROW_NUMBER() OVER (PARTITION BY TRIM(REPLACE(name,'赛季',''))||':'||COALESCE(official_season_id,'') ORDER BY CASE WHEN competition_id='56' THEN 0 ELSE 1 END,id ASC) AS season_rank FROM seasons WHERE competition_id IN ('56','wcba')) WHERE season_rank=1 ORDER BY CAST(substr(TRIM(REPLACE(name,'赛季','')),1,4) AS INTEGER) DESC,id DESC");
     const data=[];
     for(const season of seasons.data){
      const sid=Number(season.id);
