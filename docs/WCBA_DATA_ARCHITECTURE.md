@@ -230,6 +230,24 @@ WCBA Stats 不应只是一套赛程、比分和排行榜页面，而应逐步成
 
 当前快照正文保存在 D1 的 `raw_api_snapshots.raw_json`。D1 同时承担业务查询和大体量原始 JSON 存储，长期有容量和备份风险。建议先增加快照保留、去重、压缩/归档策略评估；如将来决定使用 R2，必须先设计对象键、生命周期、恢复流程和 D1 引用，不在未授权情况下直接接入。
 
+### 6.5 前台单场数据查询链路（2026-12-08 更新）
+
+基于已登记的官方接口：
+- `match_player_data`：`/cbamatch/games/player/playerdata?gameId=...`，解析双方 `teamPlayerData`，原始球员字段保存在 `player_match_stats.stats_json`。
+- `match_team_data`：`/cbamatch/games/team/teamdata?gameId=...`，解析后保存在 `team_match_stats.stats_json`。
+- 比赛结果和分节比分关联 `matches` 与 `match_period_scores`。
+
+新增只读查询：
+- `GET /api/player-game-log/{officialPlayerId}?seasonId=...`：球员逐场记录，关联比赛、对手、比分和球队。
+- `GET /api/team-game-log/{teamId}?seasonId=...`：球队逐场技术统计和比赛结果。
+- `GET /api/player-game-leaders?seasonId=...&metric=points|rebounds|assists|steals|blocks|turnovers|fouls`：从已入库球员单场记录计算累计、场均和单场最高；只对返回字段可解析的记录计算。
+
+这些接口只查询现有 D1 业务表，不创建新表、不覆盖官方原始统计。单场汇总的累计/场均仅代表已入库记录；在逐赛季、赛段完成覆盖审计前，不得将其宣传为完整赛季官方总量或场均排名。
+
+**统计 selector 口径约束：** `player_season_stats.count_type` 保存 `dataType:countType` 组合。官方页面 selector 的业务含义尚未全部通过页面脚本/字段说明核实，前台暂以“官方口径 0/1/2”标识，不擅自称为总量或场均。后续确认后再更新统计字典与页面标签。
+
+**当前缺口：** main 分支前台仍引用 `/api/tud-rankings`，但当前 `worker/index.js` 尚无对应路由；因此 TUD 面板/球员 TUD 分类尚未形成可用的完整链路，应在补齐并验证 CBA 专用接口前视为待修复，不得当作已上线功能。
+
 ## 7. 关键整改发现
 
 | 优先级 | 发现 | 影响 | 建议 |
