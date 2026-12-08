@@ -66,6 +66,6 @@ async function loadOverview(){
 }
 $("leaderTabs").addEventListener("click",async e=>{const button=e.target.closest("button[data-category]");if(!button||button.dataset.category===leaderCategory)return;leaderCategory=button.dataset.category;$("leaderTabs").querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===button));$("playerLeaders").innerHTML='<div class="empty-block">正在读取球员榜单…</div>';try{const d=await api("/api/rankings?seasonId="+currentSeason+"&category="+leaderCategory+"&average=1");renderLeaderRows(d.data||[])}catch{$("playerLeaders").innerHTML='<div class="empty-block">排行榜暂时无法读取</div>'}});
 $("seasonSelect").addEventListener("change",e=>{currentSeason=e.target.value;loadOverview()});
-$("globalSearch").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.value.trim())location.href="/search.html?q="+encodeURIComponent(e.target.value.trim())});
+
 $("navToggle").addEventListener("click",()=>{const nav=$("mainNav"),open=nav.classList.toggle("open");$("navToggle").setAttribute("aria-expanded",String(open))});
 loadSeasons();
