@@ -498,9 +498,9 @@ export async function runWcbaDomainTask(db, task, requestId) {
           db.prepare("SELECT COUNT(*) AS n FROM match_period_scores WHERE match_id=?").bind(existingMatch.id).first(),
           db.prepare("SELECT COUNT(*) AS n FROM team_match_stats WHERE match_id=?").bind(existingMatch.id).first(),
           db.prepare("SELECT COUNT(*) AS n FROM match_score_events WHERE match_id=?").bind(existingMatch.id).first(),
-          db.prepare("SELECT COUNT(*) AS n FROM player_match_stats WHERE match_id=?").bind(existingMatch.id).first()
+          db.prepare("SELECT COUNT(*) AS n,COUNT(DISTINCT team_id) AS teams FROM player_match_stats WHERE match_id=?").bind(existingMatch.id).first()
         ]);
-        detailsComplete = Number(periods?.n || 0) > 0 && Number(teamStats?.n || 0) >= 2 && Number(events?.n || 0) > 0 && Number(playerStats?.n || 0) > 0;
+        detailsComplete = Number(periods?.n || 0) > 0 && Number(teamStats?.n || 0) >= 2 && Number(events?.n || 0) > 0 && Number(playerStats?.n || 0) > 0 && Number(playerStats?.teams || 0) >= 2;
       }
       // Backfill historical completed matches whenever any detail table is incomplete.
       if (gameDayDelta !== null && gameDayDelta < 0 && detailsComplete) {
