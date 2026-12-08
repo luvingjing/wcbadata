@@ -457,20 +457,30 @@ export async function persistWcbaMatchDetails(db, seasonId, phaseId, game, score
 // The page source binds res.data[0/1].teamPlayerData to the two team tables.
 // Keep every official row intact in stats_json; only resolve stable internal IDs.
 export async function persistWcbaPlayerMatchStats(db, matchId, payload) {
-  if (payload?.status !== 0 || !Array.isArray(payload?.data) || payload.data.length < 2) {
-    throw new Error("playerdata 缺少双方球队数据数组");
+  if (payload?.status !== 0 || payload?.data == null) {
+    throw new Error("playerdata 未返回成功的数据体");
   }
-  const groups = payload.data.filter(group => group && typeof group === "object" && Array.isArray(group.teamPlayerData));
-  if (groups.length < 2) throw new Error("playerdata 未返回双方 teamPlayerData 数组");
+  // Official responses have appeared as either data:[team,team] or a nested
+  // object containing the two teamPlayerData groups. Locate the actual groups
+  // by structure rather than assuming a fixed wrapper.
+  const groups=[];
+  const scan=(value,depth=0)=>{if(depth>7||value==null||typeof value!=="object")return;
+    if(!Array.isArray(value)&&Array.isArray(value.teamPlayerData)){groups.push(value);return}
+    for(const child of Array.isArray(value)?value:Object.values(value))scan(child,depth+1);
+  };
+  scan(payload.data);
+  const uniqueGroups=[...new Map(groups.map(group=>[String(group.teamId??group.team_id??group.officialTeamId??group.official_team_id??""),group])).values()];
+  if(uniqueGroups.length<2)throw new Error("playerdata 未找到双方球队的 teamPlayerData 数据组");
+
   const players = [];
   const officialTeamIds = [];
-  for (const group of groups) {
-    const officialTeamId = group.teamId ?? group.officialTeamId ?? null;
+  for (const group of uniqueGroups) {
+    const officialTeamId = group.teamId ?? group.team_id ?? group.officialTeamId ?? group.official_team_id ?? null;
     if (officialTeamId === null || officialTeamId === "") throw new Error("playerdata 球队分组缺少 teamId");
     officialTeamIds.push(String(officialTeamId));
     for (const row of group.teamPlayerData) {
       if (!row || typeof row !== "object") continue;
-      const officialPlayerId = row.playerId ?? row.officialPlayerId ?? null;
+      const officialPlayerId = row.playerId ?? row.player_id ?? row.officialPlayerId ?? row.official_player_id ?? row.id ?? null;
       if (officialPlayerId === null || officialPlayerId === "") throw new Error("playerdata 球员记录缺少 playerId");
       players.push({ officialPlayerId:String(officialPlayerId), officialTeamId:String(officialTeamId), row });
     }
@@ -548,7 +558,7 @@ export async function persistWcbaPlayerMatchStats(db, matchId, payload) {
     db.prepare("DELETE FROM player_match_stats WHERE match_id=?").bind(matchId),
     ...insertStatements
   ]);
-  return { rowsWritten:players.length, teams:groups.length, officialPlayerIds:uniquePlayerIds.length };
+  return { rowsWritten:players.length, teams:uniqueGroups.length, officialPlayerIds:uniquePlayerIds.length };
 }
 
 export async function collectWcbaSeason(db, { seasonId = SEASON_ID, seasonName = "2026-2027", requestId = "" } = {}) {
