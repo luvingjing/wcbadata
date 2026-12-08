@@ -164,11 +164,8 @@ async function ensureLinshiLogTable(db){
  await db.prepare("CREATE TABLE IF NOT EXISTS wcba_linshi_capture_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, game_id TEXT NOT NULL, match_id TEXT, season_id TEXT, outcome TEXT NOT NULL, request_json TEXT NOT NULL, endpoint_url TEXT, http_status INTEGER, api_ok INTEGER, response_body TEXT, response_json TEXT, player_count INTEGER, persisted_rows INTEGER, persisted_match_id INTEGER, persist_result_json TEXT, error_message TEXT, error_stack TEXT, duration_ms INTEGER)").run();
 }
 async function handleLinshi(req,env,u){
- if(u.pathname==="/linshi"||u.pathname==="/linshi/"){
-  if(req.method!=="GET"&&req.method!=="HEAD")return json({error:"Method not allowed"},405);
-  return new Response(LINSHI_HTML,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}});
- }
- if(u.pathname==="/linshi/api/logs"&&req.method==="GET"){
+ if(!await sessionAdmin(req,env))return json({error:"Unauthorized"},401);
+ if(u.pathname==="/admin/linshi/api/logs"&&req.method==="GET"){
   await ensureLinshiLogTable(env.DB);
   const rows=await all(env.DB,"SELECT * FROM wcba_linshi_capture_logs ORDER BY id DESC LIMIT 30");
   return json({data:rows.data});
