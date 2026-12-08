@@ -316,6 +316,48 @@ export default {async fetch(req,env){
     const rows=await all(env.DB,"SELECT m.id,m.season_id,m.status,m.started_at,m.finished_at,m.discovered_run_id,m.changes_json,m.tasks_created,m.error_message,m.request_id,s.name AS season_name,s.official_season_id FROM wcba_monitor_runs m JOIN seasons s ON s.id=m.season_id ORDER BY m.id DESC LIMIT 30");
     return withCors(json({data:rows.data.map(x=>({...x,changes:JSON.parse(x.changes_json||"{}")}))}),req,env)
    }
+   if(u.pathname==="/api/admin/wcba/data-status"&&req.method==="GET"){
+    const nowBeijing=new Date(Date.now()+8*60*60*1000).toISOString().slice(0,16).replace("T"," ");
+    const seasons=await all(env.DB,"SELECT id,name,official_season_id,is_current FROM seasons WHERE competition_id='56' ORDER BY CAST(substr(name,1,4) AS INTEGER) DESC,id DESC");
+    const data=[];
+    for(const season of seasons.data){
+     const sid=Number(season.id);
+     const counts=await first(env.DB,`SELECT
+      (SELECT COUNT(*) FROM matches WHERE season_id=?) AS matches,
+      (SELECT COUNT(DISTINCT player_id) FROM player_match_stats x JOIN matches m ON m.id=x.match_id WHERE m.season_id=?) AS match_players,
+      (SELECT COUNT(DISTINCT player_id) FROM player_season_stats WHERE season_id=?) AS season_stat_players,
+      (SELECT COUNT(*) FROM team_seasons WHERE season_id=?) AS teams,
+      (SELECT COUNT(*) FROM player_match_stats x JOIN matches m ON m.id=x.match_id WHERE m.season_id=?) AS player_stat_rows,
+      (SELECT COUNT(*) FROM team_match_stats x JOIN matches m ON m.id=x.match_id WHERE m.season_id=?) AS team_stat_rows,
+      (SELECT COUNT(DISTINCT x.match_id) FROM player_match_stats x JOIN matches m ON m.id=x.match_id WHERE m.season_id=?) AS player_stat_matches,
+      (SELECT COUNT(DISTINCT x.match_id) FROM team_match_stats x JOIN matches m ON m.id=x.match_id WHERE m.season_id=?) AS team_stat_matches,
+      (SELECT COUNT(DISTINCT x.match_id) FROM match_period_scores x JOIN matches m ON m.id=x.match_id WHERE m.season_id=?) AS period_matches,
+      (SELECT COUNT(DISTINCT x.match_id) FROM match_score_events x JOIN matches m ON m.id=x.match_id WHERE m.season_id=?) AS event_matches
+     `).bind(sid,sid,sid,sid,sid,sid,sid,sid,sid,sid);
+     const discovery=await first(env.DB,"SELECT run_id,player_ids_json FROM wcba_collection_tasks WHERE season_id=? AND task_type='season_discovery' AND status='completed' ORDER BY run_id DESC LIMIT 1",[sid]);
+     let rosterExpected=0,rosterMapped=0,sourceRunId=0;
+     if(discovery){
+      sourceRunId=Number(discovery.run_id||0);
+      let ids=[];try{ids=JSON.parse(discovery.player_ids_json||"[]").map(String).filter(Boolean)}catch{}
+      rosterExpected=ids.length;
+      if(ids.length){
+       const placeholders=ids.map(()=>"?").join(",");
+       const mapped=await first(env.DB,"SELECT COUNT(DISTINCT external_id) AS total FROM player_external_ids WHERE source='wcba' AND external_id IN ("+placeholders+")",ids);
+       rosterMapped=Number(mapped?.total||0);
+      }
+     }
+     const eligible=(await first(env.DB,"SELECT COUNT(*) AS total FROM matches WHERE season_id=? AND COALESCE(match_date,'')<>'' AND substr(match_date,1,16)<=?",[sid,nowBeijing]));
+     const eligibleCount=Number(eligible?.total||0);
+     const missingPlayers=await first(env.DB,"SELECT COUNT(*) AS total FROM matches m WHERE m.season_id=? AND COALESCE(m.match_date,'')<>'' AND substr(m.match_date,1,16)<=? AND NOT EXISTS(SELECT 1 FROM player_match_stats x WHERE x.match_id=m.id GROUP BY x.match_id HAVING COUNT(DISTINCT x.team_id)>=2)",[sid,nowBeijing]);
+     const missingTeams=await first(env.DB,"SELECT COUNT(*) AS total FROM matches m WHERE m.season_id=? AND COALESCE(m.match_date,'')<>'' AND substr(m.match_date,1,16)<=? AND (SELECT COUNT(DISTINCT x.team_id) FROM team_match_stats x WHERE x.match_id=m.id)<2",[sid,nowBeijing]);
+     const missingPeriods=await first(env.DB,"SELECT COUNT(*) AS total FROM matches m WHERE m.season_id=? AND COALESCE(m.match_date,'')<>'' AND substr(m.match_date,1,16)<=? AND NOT EXISTS(SELECT 1 FROM match_period_scores x WHERE x.match_id=m.id)",[sid,nowBeijing]);
+     const missingEvents=await first(env.DB,"SELECT COUNT(*) AS total FROM matches m WHERE m.season_id=? AND COALESCE(m.match_date,'')<>'' AND substr(m.match_date,1,16)<=? AND NOT EXISTS(SELECT 1 FROM match_score_events x WHERE x.match_id=m.id)",[sid,nowBeijing]);
+     const detail=await all(env.DB,"SELECT m.id,m.official_game_id,m.match_date,m.status,ht.name home_team,at.name away_team,COALESCE((SELECT COUNT(*) FROM player_match_stats x WHERE x.match_id=m.id),0) player_rows,COALESCE((SELECT COUNT(DISTINCT x.team_id) FROM player_match_stats x WHERE x.match_id=m.id),0) player_teams,COALESCE((SELECT COUNT(*) FROM team_match_stats x WHERE x.match_id=m.id),0) team_rows,COALESCE((SELECT COUNT(*) FROM match_period_scores x WHERE x.match_id=m.id),0) period_rows,COALESCE((SELECT COUNT(*) FROM match_score_events x WHERE x.match_id=m.id),0) event_rows FROM matches m LEFT JOIN teams ht ON ht.id=m.home_team_id LEFT JOIN teams at ON at.id=m.away_team_id WHERE m.season_id=? AND COALESCE(m.match_date,'')<>'' AND substr(m.match_date,1,16)<=? AND (NOT EXISTS(SELECT 1 FROM player_match_stats x WHERE x.match_id=m.id GROUP BY x.match_id HAVING COUNT(DISTINCT x.team_id)>=2) OR (SELECT COUNT(DISTINCT x.team_id) FROM team_match_stats x WHERE x.match_id=m.id)<2 OR NOT EXISTS(SELECT 1 FROM match_period_scores x WHERE x.match_id=m.id) OR NOT EXISTS(SELECT 1 FROM match_score_events x WHERE x.match_id=m.id)) ORDER BY m.match_date DESC LIMIT 100",[sid,nowBeijing]);
+     const c=counts||{};
+     data.push({id:sid,name:season.name,official_season_id:season.official_season_id,is_current:!!season.is_current,source_run_id:sourceRunId,roster_expected:rosterExpected,roster_mapped:rosterMapped,matches:Number(c.matches||0),eligible_matches:eligibleCount,players:Number(c.match_players||0),season_stat_players:Number(c.season_stat_players||0),teams:Number(c.teams||0),player_stat_rows:Number(c.player_stat_rows||0),team_stat_rows:Number(c.team_stat_rows||0),player_stat_matches:Number(c.player_stat_matches||0),team_stat_matches:Number(c.team_stat_matches||0),period_matches:Number(c.period_matches||0),event_matches:Number(c.event_matches||0),missing_player_matches:Number(missingPlayers?.total||0),missing_team_matches:Number(missingTeams?.total||0),missing_period_matches:Number(missingPeriods?.total||0),missing_event_matches:Number(missingEvents?.total||0),missing_details:detail.data});
+    }
+    return withCors(json({data,checked_at:new Date().toISOString(),beijing_now:nowBeijing}),req,env)
+   }
    if(u.pathname==="/api/admin/seasons"&&req.method==="GET"){
     const rows=await all(env.DB,"SELECT id,name,competition_id,official_season_id,start_date,end_date,is_current FROM seasons WHERE competition_id='56' AND CAST(substr(name,1,4) AS INTEGER)>=2014 ORDER BY CAST(substr(name,1,4) AS INTEGER) DESC,id DESC");
     return withCors(json({data:rows.data}),req,env)
