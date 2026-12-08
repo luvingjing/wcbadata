@@ -322,7 +322,26 @@ export default {async fetch(req,env){
      all(env.DB,"SELECT s.id season_id,s.name season,COUNT(p.match_id) AS rows_total,COUNT(DISTINCT p.match_id) AS matches_with_stats,COUNT(DISTINCT p.player_id) AS players_with_stats FROM seasons s LEFT JOIN matches m ON m.season_id=s.id LEFT JOIN player_match_stats p ON p.match_id=m.id WHERE s.competition_id IN ('56','wcba') GROUP BY s.id,s.name ORDER BY s.id DESC"),
      all(env.DB,"SELECT m.id match_id,m.official_game_id,m.match_date,s.name season,COUNT(p.match_id) AS player_rows,COUNT(DISTINCT p.team_id) AS player_teams,COUNT(DISTINCT p.player_id) AS players FROM matches m LEFT JOIN seasons s ON s.id=m.season_id LEFT JOIN player_match_stats p ON p.match_id=m.id GROUP BY m.id,m.official_game_id,m.match_date,s.name HAVING COUNT(p.match_id)>0 ORDER BY m.match_date DESC,m.id DESC LIMIT 20")
     ]);
-    return withCors(json({totals:totals||{rows_total:0,matches_with_stats:0,players_with_stats:0},seasons:seasons.data,sample_matches:samples.data,checked_at:new Date().toISOString()}),req,env)
+    const recentPlayerRequests = await all(env.DB,
+     "SELECT l.id,l.run_id,l.season_id,l.stage,l.label,l.request_params,l.http_status,l.api_status,l.outcome,l.detail_json,l.snapshot_id,l.created_at,r.raw_json FROM wcba_collection_logs l LEFT JOIN raw_api_snapshots r ON r.id=l.snapshot_id WHERE l.endpoint_key='match_player_data' ORDER BY l.id DESC LIMIT 20"
+    );
+    const playerRequestDiagnostics = recentPlayerRequests.data.map(row=>{
+     let payload=null,detail={};
+     try{payload=JSON.parse(row.raw_json||"null")}catch{}
+     try{detail=JSON.parse(row.detail_json||"{}")}catch{}
+     const groups=[];
+     const visit=(value,depth=0)=>{
+      if(depth>7||value==null||typeof value!=="object")return;
+      if(!Array.isArray(value)&&Array.isArray(value.teamPlayerData)){
+       groups.push({keys:Object.keys(value).slice(0,24),teamId:value.teamId??value.team_id??value.officialTeamId??value.official_team_id??null,players:value.teamPlayerData.length});
+       return;
+      }
+      for(const child of Array.isArray(value)?value:Object.values(value))visit(child,depth+1);
+     };
+     visit(payload?.data??payload);
+     return {log_id:row.id,run_id:row.run_id,season_id:row.season_id,stage:row.stage,label:row.label,request_params:row.request_params,http_status:row.http_status,api_status:row.api_status,outcome:row.outcome,snapshot_id:row.snapshot_id,created_at:row.created_at,error:detail.error||null,payload_status:payload?.status??null,data_type:Array.isArray(payload?.data)?"array":typeof payload?.data,data_count:Array.isArray(payload?.data)?payload.data.length:null,team_groups:groups.length,groups};
+    });
+    return withCors(json({totals:totals||{rows_total:0,matches_with_stats:0,players_with_stats:0},seasons:seasons.data,sample_matches:samples.data,player_request_diagnostics:playerRequestDiagnostics,checked_at:new Date().toISOString()}),req,env)
    }
    if(u.pathname==="/api/admin/wcba/data-status"&&req.method==="GET"){
     const nowBeijing=new Date(Date.now()+8*60*60*1000).toISOString().slice(0,16).replace("T"," ");
