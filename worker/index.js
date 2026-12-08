@@ -322,7 +322,7 @@ export default {async fetch(req,env){
     const data=[];
     for(const season of seasons.data){
      const sid=Number(season.id);
-     const counts=await first(env.DB,`SELECT
+     const counts=await env.DB.prepare(`SELECT
       (SELECT COUNT(*) FROM matches WHERE season_id=?) AS matches,
       (SELECT COUNT(DISTINCT player_id) FROM player_match_stats x JOIN matches m ON m.id=x.match_id WHERE m.season_id=?) AS match_players,
       (SELECT COUNT(DISTINCT player_id) FROM player_season_stats WHERE season_id=?) AS season_stat_players,
@@ -333,7 +333,7 @@ export default {async fetch(req,env){
       (SELECT COUNT(DISTINCT x.match_id) FROM team_match_stats x JOIN matches m ON m.id=x.match_id WHERE m.season_id=?) AS team_stat_matches,
       (SELECT COUNT(DISTINCT x.match_id) FROM match_period_scores x JOIN matches m ON m.id=x.match_id WHERE m.season_id=?) AS period_matches,
       (SELECT COUNT(DISTINCT x.match_id) FROM match_score_events x JOIN matches m ON m.id=x.match_id WHERE m.season_id=?) AS event_matches
-     `).bind(sid,sid,sid,sid,sid,sid,sid,sid,sid,sid);
+     `).bind(sid,sid,sid,sid,sid,sid,sid,sid,sid,sid).first();
      const discovery=await first(env.DB,"SELECT run_id,player_ids_json FROM wcba_collection_tasks WHERE season_id=? AND task_type='season_discovery' AND status='completed' ORDER BY run_id DESC LIMIT 1",[sid]);
      let rosterExpected=0,rosterMapped=0,sourceRunId=0;
      if(discovery){
