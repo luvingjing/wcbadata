@@ -5,14 +5,19 @@ const api = async path => {
   return response.json();
 };
 const requestedPlayerId = new URLSearchParams(location.search).get("id");
-if (requestedPlayerId) {
+if (requestedPlayerId || location.pathname === "/player.html") {
   const directory = document.getElementById("playerDirectoryView");
   const detail = document.getElementById("playerDetailView");
   if (directory) directory.hidden = true;
   if (detail) detail.hidden = false;
-  const script = document.createElement("script");
-  script.src = "/assets/player.js?v=20261207-foul-labels-v1";
-  document.body.appendChild(script);
+  if (requestedPlayerId) {
+    const script = document.createElement("script");
+    script.src = "/assets/player.js?v=20261207-foul-labels-v1";
+    document.body.appendChild(script);
+  } else {
+    const profile = document.getElementById("profileContent");
+    if (profile) profile.textContent = "缺少球员 ID，请从球员名录中选择球员。";
+  }
 } else {
 let seasonId = "";
 let offset = 0;
