@@ -78,7 +78,7 @@ const excluded=/^(teamtype|teamlogo|teamlogourl|logo|logourl|teamid|playerid|mat
 const output=[];
 const numeric=v=>typeof v==="number"&&Number.isFinite(v)||typeof v==="string"&&/^[-+]?\d+(\.\d+)?%?$/.test(v.trim());
 const walk=(obj,prefix="",depth=0)=>{if(!obj||typeof obj!=="object"||depth>3)return;for(const [key,v] of Object.entries(obj)){const k=statKey(key);if(excluded.test(k)||v===null||v===undefined||v==="")continue;if(numeric(v)){if(!/^https?:\/\//i.test(String(v)))output.push([prefix+key,v]);continue;}if(typeof v==="object"){const preferred=["value","total","count","number","num","ratio","rate","percent","score","made","attempted"];const entries=Object.entries(v);const picked=entries.filter(([name])=>preferred.includes(statKey(name)));if(picked.length)walk(Object.fromEntries(picked.map(([name,val])=>[name,val])),prefix+key+"_",depth+1);else walk(v,prefix+key+"_",depth+1);}}};
-walk(source);return output;
+walk(source);return output.filter(([key])=>Boolean(statLabel(key)));
 }
 function statLabel(key){
 const k=statKey(key);if(statNames[k])return statNames[k];
@@ -86,7 +86,7 @@ const aliases={teamtype:"球队类型",teamlogo:"球队标志",onepoints:"罚球
 if(aliases[k])return aliases[k];
 const parts=String(key).replace(/([a-z0-9])([A-Z])/g,"$1 $2").replace(/[_-]+/g," ").trim().split(/\\s+/);
 const zh={point:"得分",points:"得分",ratio:"命中率",rate:"比率",made:"命中",make:"命中",attempt:"出手",attempted:"出手",num:"次数",number:"次数",shot:"投篮",shots:"投篮",rebound:"篮板",rebounds:"篮板",assist:"助攻",assists:"助攻",steal:"抢断",steals:"抢断",block:"盖帽",blocks:"盖帽",foul:"犯规",fouls:"犯规",turnover:"失误",turnovers:"失误",fast:"快攻",break:"快攻",painted:"禁区",area:"区域",defend:"防守",defense:"防守",offense:"进攻",second:"二次",attack:"进攻",free:"罚球",throw:"投篮",three:"三分",two:"两分",one:"一分",total:"总",score:"得分",points:"得分"};
-return parts.map(part=>zh[part.toLowerCase()]||"").filter(Boolean).join("")||"其他统计";
+const translated=parts.map(part=>zh[part.toLowerCase()]||"").filter(Boolean).join("");return translated||"";
 }
 function displayStat(value,key){if(value===null||value===undefined||value==="")return "—";if(/pct|percent|rate|fgp|tpp|ftp/i.test(key)&&typeof value==="number"&&value<=1)return (value*100).toFixed(1)+"%";return String(value)}
 async function loadMatch(){
