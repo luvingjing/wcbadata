@@ -333,7 +333,7 @@ export default {async fetch(req,env){
     const matchPlayerSnapshots = await all(env.DB,
      "SELECT m.id AS match_id,m.official_game_id,m.match_date,m.status,"+
      "COUNT(r.id) AS snapshot_count,MAX(r.id) AS latest_snapshot_id,"+
-     "(SELECT r2.created_at FROM raw_api_snapshots r2 WHERE instr(lower(r2.endpoint),'/cbamatch/games/player/playerdata')>0 AND CAST(json_extract(r2.request_params,'$.gameId') AS TEXT)=CAST(m.official_game_id AS TEXT) ORDER BY r2.id DESC LIMIT 1) AS latest_snapshot_at,"+
+
      "(SELECT r2.parse_status FROM raw_api_snapshots r2 WHERE instr(lower(r2.endpoint),'/cbamatch/games/player/playerdata')>0 AND CAST(json_extract(r2.request_params,'$.gameId') AS TEXT)=CAST(m.official_game_id AS TEXT) ORDER BY r2.id DESC LIMIT 1) AS parse_status,"+
      "(SELECT r2.endpoint FROM raw_api_snapshots r2 WHERE instr(lower(r2.endpoint),'/cbamatch/games/player/playerdata')>0 AND CAST(json_extract(r2.request_params,'$.gameId') AS TEXT)=CAST(m.official_game_id AS TEXT) ORDER BY r2.id DESC LIMIT 1) AS endpoint,"+
      "(SELECT r2.raw_json FROM raw_api_snapshots r2 WHERE instr(lower(r2.endpoint),'/cbamatch/games/player/playerdata')>0 AND CAST(json_extract(r2.request_params,'$.gameId') AS TEXT)=CAST(m.official_game_id AS TEXT) ORDER BY r2.id DESC LIMIT 1) AS raw_json "+
