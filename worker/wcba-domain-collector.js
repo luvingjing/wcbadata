@@ -466,6 +466,42 @@ export async function runWcbaDomainTask(db, task, requestId) {
     };
   }
 
+  if (task.task_type === "player_match_data") {
+    const games = await scheduleFixtures(db, seasonId);
+    if (!games.length) throw new Error("未找到本赛季赛程原始快照；请先完成赛程采集任务");
+    const index = Number(task.next_offset || 0);
+    if (index >= games.length) return { done:true, nextOffset:index, total:games.length, cursor:{ match_count:games.length } };
+    const maxMatchesPerInvocation = 5;
+    let processedMatches = 0, rowsWritten = 0;
+    while (index + processedMatches < games.length && processedMatches < maxMatchesPerInvocation) {
+      const game = games[index + processedMatches];
+      const gameId = game.gameId;
+      if (gameId === undefined || gameId === null || String(gameId).trim() === "") throw new Error("赛程记录缺少官方 gameId，不能猜测");
+      if (!wcbaGameHasStarted(game)) { processedMatches++; continue; }
+      const match = await db.prepare("SELECT id FROM matches WHERE official_game_id=? ORDER BY id DESC LIMIT 1").bind(String(gameId)).first();
+      if (!match?.id) throw new Error("比赛尚未建立内部比赛记录，无法关联球员数据；请先完成比赛数据采集。gameId=" + gameId);
+      const matchId = game.matchId ?? game.id ?? "";
+      const detailPage = "https://www.cba.net.cn/wcbascsgqysj/index.jhtml?gameId=" + encodeURIComponent(String(gameId)) +
+        "&matchId=" + encodeURIComponent(String(matchId)) + "&seasonId=" + encodeURIComponent(seasonId) + "&competitionId=56";
+      const playerData = await runCapture("match_player_data", "match_player_data_" + gameId, detailPage, { gameId:String(gameId) });
+      const persisted = await persistWcbaPlayerMatchStats(db, match.id, playerData.data);
+      if (persisted?.pending || !Number(persisted?.rowsWritten || 0)) {
+        errorCount++;
+        errorMessages.push("球员接口未返回可入库数据 gameId=" + gameId);
+        break;
+      }
+      rowsWritten += Number(persisted.rowsWritten || 0);
+      processedMatches++;
+    }
+    const nextOffset = index + processedMatches;
+    return {
+      done:nextOffset >= games.length, nextOffset, total:games.length,
+      cursor:{ match_count:games.length }, processedMatches, rowsWritten,
+      requestCount, successCount, errorCount, errorMessage:errorMessages.join("; "),
+      snapshotCount, requestsPaused
+    };
+  }
+
   if (task.task_type === "matches") {
     const games = await scheduleFixtures(db, seasonId);
     if (!games.length) throw new Error("未找到本赛季赛程原始快照；请先完成赛程采集任务");
