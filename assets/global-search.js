@@ -12,7 +12,7 @@ async function getSeason(){try{const d=await api("/api/seasons"),rows=d.data||[]
 function close(){box.hidden=true;items=[]}
 function go(item){if(!item)return;location.href=item.href}
 function render(teams,players,q){
- items=[...teams.map(x=>({type:"team",name:x.name||x.short_name||"球队",meta:x.city||"球队",href:"/teams.html?id="+encodeURIComponent(x.id)})),...players.map(x=>({type:"player",name:x.name_zh||x.name||"球员",meta:[x.name_latin,x.team].filter(Boolean).join(" · "),href:"/players.html?id="+encodeURIComponent(x.official_player_id)}))];
+ items=[...teams.map(x=>({type:"team",name:x.name||x.short_name||"球队",meta:x.city||"球队",href:"/team.html?id="+encodeURIComponent(x.id)})),...players.map(x=>({type:"player",name:x.name_zh||x.name||"球员",meta:[x.name_latin,x.team].filter(Boolean).join(" · "),href:"/player.html?id="+encodeURIComponent(x.official_player_id)}))];
  box.innerHTML=items.length?'<div class="global-search-caption">搜索结果 · '+items.length+'</div>'+items.map((x,i)=>'<button type="button" role="option" class="global-search-result" data-index="'+i+'"><span class="global-search-kind">'+(x.type==="team"?"球队":"球员")+'</span><span class="global-search-copy"><b>'+esc(x.name)+'</b><small>'+esc(x.meta)+'</small></span><span class="global-search-arrow">↗</span></button>').join(""):'<div class="global-search-empty">没有找到匹配的球队或球员</div>';
  box.hidden=false;
 }
