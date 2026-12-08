@@ -263,3 +263,33 @@
 .leader-tabs button{flex:0 0 auto;padding:6px 11px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--muted);font:inherit;font-size:11px;cursor:pointer}
 .leader-tabs button:hover{color:var(--text);background:#ffffff08}
 .leader-tabs button.active{color:var(--accent);border-color:#c9f36a35;background:#c9f36a0d;font-weight:700}
+
+
+/* Device-aware mobile presentation: UA detection selects the mobile shell,
+   while width-based breakpoints remain the fallback for resized desktop windows. */
+html.device-mobile{--mobile-gutter:14px}
+html.device-mobile body{overflow-x:hidden}
+html.device-mobile .topbar{position:sticky;top:0;z-index:20;min-height:56px;padding:9px var(--mobile-gutter);gap:9px;backdrop-filter:blur(14px)}
+html.device-mobile .topbar nav{max-height:calc(100dvh - 70px);overflow-y:auto}
+html.device-mobile main{width:100%;max-width:100%;padding-left:var(--mobile-gutter);padding-right:var(--mobile-gutter)}
+html.device-mobile .home-main{padding-bottom:env(safe-area-inset-bottom)}
+html.device-mobile .home-intro,.device-mobile .home-discover .discover-heading{align-items:flex-start;gap:12px;flex-direction:column}
+html.device-mobile .home-intro h1{font-size:clamp(30px,9vw,42px)}
+html.device-mobile .home-status{align-items:flex-start}
+html.device-mobile .home-match-center,.device-mobile .panel{border-radius:12px}
+html.device-mobile .match-center-layout,.device-mobile .home-insights{grid-template-columns:minmax(0,1fr)}
+html.device-mobile .home-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+html.device-mobile .home-metrics article{min-width:0;padding:12px}
+html.device-mobile .home-metrics strong{font-size:23px}
+html.device-mobile .home-table-scroll,.device-mobile .table-scroll,.device-mobile .schedule-table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+html.device-mobile table{min-width:620px}
+html.device-mobile .portal-shortcuts{grid-template-columns:1fr}
+html.device-mobile .header-tools{grid-template-columns:minmax(0,1fr) auto}
+html.device-mobile .global-search{min-width:0}
+html.device-mobile .global-search input{width:100%;min-width:0}
+html.device-mobile .admin-link{display:none}
+html.device-mobile .nav-toggle{min-width:42px;min-height:40px}
+html.device-mobile a,html.device-mobile button,html.device-mobile select,input{touch-action:manipulation}
+@media(orientation:landscape) and (max-height:520px){
+ html.device-mobile .topbar nav.open{max-height:55vh}
+}
