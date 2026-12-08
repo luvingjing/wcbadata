@@ -116,7 +116,7 @@ const periods=m.periods||[],labels=periods.map((x,i)=>x.period_name||x.period||(
 const head=$("matchPeriods").closest("table").querySelector("thead");head.innerHTML="<tr><th>球队</th>"+labels.map(x=>"<th>"+esc(x)+"</th>").join("")+"<th>总分</th></tr>";
 const home=periods.map(x=>x.home_score),away=periods.map(x=>x.away_score);
 $("matchPeriods").innerHTML='<tr><th>'+esc(m.home_team||"主队")+'</th>'+home.map(v=>"<td>"+esc(v??"—")+"</td>").join("")+'<td><b>'+esc(m.home_score??"—")+"</b></td></tr><tr><th>"+esc(m.away_team||"客队")+"</th>"+away.map(v=>"<td>"+esc(v??"—")+"</td>").join("")+'<td><b>'+esc(m.away_score??"—")+"</b></td></tr>";
-const teams=m.team_stats||[],teamRows=teams.map(x=>({team:x.team||x.team_name||"球队",stats:Object.fromEntries(statEntries(x.stats_json||x.raw_json))})).filter(x=>Object.keys(x.stats).length);
+const teams=m.team_stats||[],teamRows=teams.map(x=>({team:x.team||x.team_name||"球队",stats:Object.fromEntries(statEntries(x.stats_json))})).filter(x=>Object.keys(x.stats).length);
 const allKeys=[...new Set(teamRows.flatMap(x=>Object.keys(x.stats)))];
 $("matchStats").innerHTML=teamRows.length&&allKeys.length?'<div class="table-scroll"><table class="match-compare"><thead><tr><th>技术统计</th>'+teamRows.map(x=>"<th>"+esc(x.team)+"</th>").join("")+'</tr></thead><tbody>'+allKeys.map(k=>'<tr><th>'+esc(statLabel(k))+'</th>'+teamRows.map(x=>'<td>'+esc(displayStat(x.stats[k],k))+'</td>').join("")+"</tr>").join("")+'</tbody></table></div>':'<div class="empty-block">暂无可展示的球队技术统计数据</div>';
 const players=m.player_stats||[],keys=[...new Set(players.flatMap(x=>statEntries(x.stats_json||x.raw_json).map(([k])=>k)))];
