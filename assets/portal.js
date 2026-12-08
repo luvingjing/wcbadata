@@ -72,7 +72,7 @@ pts:"得分",points:"得分",score:"得分",onepoints:"罚球得分",twopoints:"
 };
 const statKey=value=>String(value??"").replace(/[_\\s-]/g,"").toLowerCase();
 Object.assign(statNames,{
-fastbreakpoints:"快攻得分",paintedareapoints:"禁区得分",defendratio:"防守效率",defend:"防守篮板",secondattack:"二次进攻得分",turnoverspoints:"利用失误得分",freepoints:"罚球得分",
+fastbreakpoints:"快攻得分",paintedareapoints:"禁区得分",defendratio:"防守效率",defend:"防守",secondattack:"二次进攻得分",turnoverspoints:"利用失误得分",freepoints:"罚球得分",
 onepoints:"罚球得分",twopoints:"两分球得分",threepoints:"三分球得分",onepointsratio:"罚球命中率",twopointsratio:"两分球命中率",threepointsratio:"三分球命中率",freemaderatio:"罚球命中率",shotnum:"投篮次数",
 offensiverebound:"进攻篮板",defensiverebound:"防守篮板",offensiverebounds:"进攻篮板",defensiverebounds:"防守篮板",totalrebounds:"总篮板",teamfoul:"球队犯规",teamfouls:"球队犯规",
 fieldgoalsmade:"投篮命中",fieldgoalsattempted:"投篮出手",fieldgoalpercentage:"投篮命中率",fieldgoalratio:"投篮命中率",threepointersmade:"三分命中",threepointersattempted:"三分出手",threepointpercentage:"三分命中率",threepointratio:"三分命中率",freethrowsmade:"罚球命中",freethrowsattempted:"罚球出手",freethrowpercentage:"罚球命中率",freethrowratio:"罚球命中率",
