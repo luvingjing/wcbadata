@@ -496,10 +496,7 @@ export async function runWcbaDomainTask(db, task, requestId) {
         ]);
         detailsComplete = Number(periods?.n || 0) > 0 && Number(teamStats?.n || 0) >= 2 && Number(events?.n || 0) > 0 && Number(playerStats?.n || 0) > 0;
       }
-      if (gameDayDelta !== null && gameDayDelta < 0) {
-        processedMatches++;
-        continue;
-      }
+      // Backfill historical completed matches whenever any detail table is incomplete.
       if (gameDayDelta !== null && gameDayDelta > 3 && detailsComplete) {
         processedMatches++;
         continue;
