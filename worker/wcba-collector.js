@@ -586,7 +586,7 @@ export async function collectWcbaSeason(db, { seasonId = SEASON_ID, seasonName =
 
   async function capture(label,key,sourcePage,params={}) {
     const p = {...params};
-    if (!["match_scores","match_team_data","match_score_process"].includes(key) && p.seasonId === undefined) p.seasonId=seasonId;
+    if (!["match_scores","match_team_data","match_score_process","match_player_data","match_player_max_item"].includes(key) && p.seasonId === undefined) p.seasonId=seasonId;
     const requestStartedAt = Date.now();
     const result = await probeWcbaEndpoint({key,params:p,sourcePage,db});
     const raw = result.jsonValid ? JSON.stringify(result.data) : JSON.stringify({nonJsonResponse:result.rawBody.slice(0,100000)});
