@@ -501,7 +501,7 @@ export async function runWcbaDomainTask(db, task, requestId) {
         processedMatches++;
         continue;
       }
-      const detailPage = "https://www.cba.net.cn/wcbascsgqdsj/index.jhtml?gameId=" + encodeURIComponent(gameId) +
+      const detailPage = "https://www.cba.net.cn/wcbascsgqysj/index.jhtml?gameId=" + encodeURIComponent(gameId) +
         "&matchId=" + encodeURIComponent(matchId) + "&seasonId=" + encodeURIComponent(seasonId) + "&competitionId=56";
       const scores = await runCapture("match_scores", "match_scores_" + gameId, detailPage, { matchId:String(matchId), gameId:String(gameId) });
       let team = null, process = null, playerData = null, playerMaxItem = null, playerStats = null;
