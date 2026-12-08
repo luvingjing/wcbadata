@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#101827">
   <meta name="description" content="中国女子篮球国家队历史档案，规划收录国家队球员、国际赛事、比赛记录与影像资料。">
-  <title>中国女篮国家队 · SheroHoops</title>
+  <title>中国女篮国家队 · WCBA DATA</title>
   <link rel="stylesheet" href="/assets/style.css">
   <style>
     .nt-hero{padding:48px 0 28px}.nt-hero h1{font-size:clamp(32px,5vw,48px);margin:0;letter-spacing:-.04em}.nt-hero p{max-width:720px;color:var(--muted);margin:12px 0 0;line-height:1.8}
@@ -21,18 +21,15 @@
     @media(max-width:700px){.nt-grid{grid-template-columns:1fr 1fr}.nt-card{padding:15px;min-height:138px}.nt-roadmap{grid-template-columns:1fr}.nt-video{align-items:flex-start;flex-direction:column}}
     @media(max-width:460px){.nt-grid{grid-template-columns:1fr}}
   </style>
-<script src="/assets/device-mode.js?v=20261207-mobile-mode-v1"></script>
 </head>
 <body>
 <header class="topbar">
   <a class="brand" href="/" aria-label="WCBA 数据门户首页"><span class="brand-mark">W</span><span>WCBA<span class="muted">DATA</span></span></a>
   <button class="nav-toggle" id="navToggle" aria-label="打开导航" aria-expanded="false">☰</button>
-  <nav id="mainNav">
-    <a href="/">首页</a><a href="/schedule.html">赛程赛果</a><a href="/standings.html">球队排行榜</a><a href="/rankings.html">球员排行榜</a><a href="/teams.html">球队</a><a href="/players.html">球员</a><a class="active" href="/national-team.html">中国女篮</a><a href="/data.html">数据中心</a>
-  </nav>
+  <nav id="mainNav"><a href="/">首页</a><a href="/schedule.html">赛程赛果</a><a href="/teams.html">球队</a><a href="/players.html">球员</a><a href="/data.html">数据中心</a><a href="/national-team.html">国家队</a></nav>
   <div class="header-tools">
     <label class="global-search"><span>⌕</span><input id="globalSearch" type="search" placeholder="搜索球队或球员" aria-label="搜索球队或球员"></label>
-    <a class="admin-link" href="/admin.html">管理</a>
+    
   </div>
 </header>
 <main>
@@ -73,12 +70,13 @@
     <div><p class="nt-kicker">SHEROHOOPS VIDEO ARCHIVE</p><h2>影像资料</h2><p>计划将 SheroHoops 过去制作的女篮比赛集锦与对应赛事、比赛和球员档案关联，保留原始视频出处。</p></div>
     <a href="https://www.youtube.com/@SheroHoops" target="_blank" rel="noopener noreferrer">访问 SheroHoops YouTube 频道 ↗</a>
   </section>
-  <footer><span>SHEROHOOPS · 帼篮</span><span>国家队数据以可核实的赛事资料为准 · <a href="/data.html">数据来源说明</a></span></footer>
+  <footer><span>WCBA DATA · 中国女篮国家队档案</span><span>国家队数据以可核实的赛事资料为准 · <a href="/data.html">数据来源说明</a></span></footer>
 </main>
 <script>
 const nav=document.getElementById("mainNav"),toggle=document.getElementById("navToggle");
+document.querySelectorAll("#mainNav a").forEach(a=>{if(a.getAttribute("href")==="/national-team.html")a.classList.add("active")});
 toggle.addEventListener("click",()=>{const open=nav.classList.toggle("open");toggle.setAttribute("aria-expanded",String(open))});
-document.getElementById("globalSearch").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.value.trim())location.href="/search.html?q="+encodeURIComponent(e.target.value.trim())});
+
 </script>
-</body>
+<script src="/assets/global-search.js?v=20261207-ia-v1" defer></script></body>
 </html>
