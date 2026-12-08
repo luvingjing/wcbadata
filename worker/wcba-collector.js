@@ -478,10 +478,30 @@ export async function persistWcbaPlayerMatchStats(db, matchId, payload) {
   if (!players.length) throw new Error("playerdata 双方球队均没有可入库的球员记录");
   const uniquePlayerIds = [...new Set(players.map(row => row.officialPlayerId))];
   const uniqueTeamIds = [...new Set(officialTeamIds)];
+  // Match box scores can arrive before the season player directory has been
+  // imported. Create missing player identities from the official box-score rows
+  // so valid single-game stats are not discarded for lack of a pre-existing map.
   const playerRows = await db.prepare(
     "SELECT p.id,e.external_id FROM players p JOIN player_external_ids e ON e.player_id=p.id WHERE e.source='wcba' AND e.external_id IN (" + uniquePlayerIds.map(() => "?").join(",") + ")"
   ).bind(...uniquePlayerIds).all();
   const playerIdByOfficial = new Map((playerRows.results || []).map(row => [String(row.external_id), Number(row.id)]));
+  for (const item of players) {
+    if (playerIdByOfficial.has(item.officialPlayerId)) continue;
+    const row = item.row || {};
+    const name = String(row.playerName ?? row.name ?? row.player_name ?? row.athleteName ?? ("WCBA球员 " + item.officialPlayerId)).trim();
+    const jersey = row.number ?? row.jerseyNumber ?? row.jersey_number ?? null;
+    const ins = await db.prepare(
+      "INSERT INTO players(official_player_id,name,name_zh,jersey_number) VALUES(?,?,?,?) ON CONFLICT(official_player_id) DO UPDATE SET name=CASE WHEN players.name='' THEN excluded.name ELSE players.name END RETURNING id"
+    ).bind(item.officialPlayerId,name,/^[\\u3400-\\u9fff]/.test(name)?name:null,jersey===null?null:String(jersey)).first();
+    let playerId = ins?.id ?? null;
+    if (!playerId) {
+      const existing = await db.prepare("SELECT id FROM players WHERE official_player_id=?").bind(item.officialPlayerId).first();
+      playerId = existing?.id ?? null;
+    }
+    if (!playerId) throw new Error("无法建立球员身份：" + item.officialPlayerId);
+    await db.prepare("INSERT INTO player_external_ids(player_id,source,external_id) VALUES(?,'wcba',?) ON CONFLICT(source,external_id) DO UPDATE SET player_id=excluded.player_id,last_seen=CURRENT_TIMESTAMP").bind(playerId,item.officialPlayerId).run();
+    playerIdByOfficial.set(item.officialPlayerId,Number(playerId));
+  }
   const teamRows = await db.prepare(
     "SELECT id,official_team_id FROM teams WHERE official_team_id IN (" + uniqueTeamIds.map(() => "?").join(",") + ")"
   ).bind(...uniqueTeamIds).all();
