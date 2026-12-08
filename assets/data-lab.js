@@ -16,8 +16,8 @@ async function loadSeasonList(){
  $("seasonSelect").innerHTML='<option value="">选择赛季</option>'+seasons.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join("");
  $("seasonSelect").value=activeSeason;
 }
-async function rankings(seasonId,category,average){
- const q="/api/rankings?seasonId="+encodeURIComponent(seasonId)+"&category="+encodeURIComponent(category)+(average?"&average=1":"");
+async function rankings(seasonId,category,countType){
+ const q="/api/rankings?seasonId="+encodeURIComponent(seasonId)+"&category="+encodeURIComponent(category)+"&countType="+encodeURIComponent(countType??count());
  const d=await api(q);return d.data||[];
 }
 function renderHistorical(rows,category){
@@ -26,25 +26,25 @@ function renderHistorical(rows,category){
  $("recordKpis").innerHTML='<article class="lab-kpi"><small>历届单季最高 · '+esc(label)+'</small><strong>'+(best?esc(fmt(best.value)):"暂无可比数据")+'</strong></article><article class="lab-kpi"><small>纪录所属赛季</small><strong>'+(best?esc(best.seasonName):"—")+'</strong></article><article class="lab-kpi"><small>有榜单数据的赛季</small><strong>'+new Set(rows.map(x=>x.seasonId)).size+' / '+seasons.length+'</strong></article>';
  const sorted=[...rows].sort((a,b)=>Number(b.value)-Number(a.value)).slice(0,30);
  $("historicalRows").innerHTML=sorted.map((x,i)=>'<tr><td>'+esc(x.seasonName)+'</td><td>'+(i+1)+'</td><td><a href="'+playerHref(x)+'">'+esc(playerName(x))+'</a></td><td>'+esc(x.team||"—")+'</td><td><b>'+esc(fmt(x.value))+'</b></td></tr>').join("")||'<tr><td colspan="5" class="lab-state">目前没有足够的历史榜单数据。</td></tr>';
- $("historyNote").textContent=(count()==="average"?"场均":"赛季总量")+" "+label+"：按各赛季同一 API 统计口径汇总；当前覆盖 "+new Set(rows.map(x=>x.seasonId)).size+" 个有数据赛季。榜单不代表缺失赛季为零。";
+ $("historyNote").textContent="官方统计口径 countType="+count()+" · "+label+"：按各赛季相同 selector 汇总；当前覆盖 "+new Set(rows.map(x=>x.seasonId)).size+" 个有数据赛季。官方 selector 的业务定义尚待逐项核实，缺失赛季不会补零。";
 }
 async function loadHistorical(){
- const token=++historyToken,category=metric(),average=count()==="average";
+ const token=++historyToken,category=metric(),countType=count();
  $("historicalRows").innerHTML='<tr><td colspan="5" class="lab-state">正在读取 '+esc(labels[category])+' 历史数据…</td></tr>';
  $("recordKpis").innerHTML='<article class="lab-kpi"><small>历届单季最高</small><strong>读取中…</strong></article>';
  const collected=[];
  for(const s of seasons){
-  try{const rows=await rankings(s.id,category,average);if(token!==historyToken)return;
-   for(const x of rows){const expected=average?"1:1":"1:0";if(x.source_count_type&&x.source_count_type!==expected)continue;if(x.value!==null&&x.value!==undefined&&Number.isFinite(Number(x.value)))collected.push({...x,seasonId:String(s.id),seasonName:s.name})}
+  try{const rows=await rankings(s.id,category,countType);if(token!==historyToken)return;
+   for(const x of rows){const expected="1:"+countType;if(x.source_count_type&&x.source_count_type!==expected)continue;if(x.value!==null&&x.value!==undefined&&Number.isFinite(Number(x.value)))collected.push({...x,seasonId:String(s.id),seasonName:s.name})}
   }catch{}
  }
  if(token!==historyToken)return;
  renderHistorical(collected,category);
 }
 async function loadSeasonLeaders(){
- const category=metric(),average=count()==="average";
+ const category=metric(),countType=count();
  try{
-  const rows=(await rankings(activeSeason,category,average)).filter(x=>!x.source_count_type||x.source_count_type===(average?"1:1":"1:0"));
+  const rows=(await rankings(activeSeason,category,countType)).filter(x=>!x.source_count_type||x.source_count_type===("1:"+countType));
   $("seasonRows").innerHTML=rows.slice(0,15).map(x=>'<tr><td>'+esc(x.rank??"—")+'</td><td><a href="'+playerHref(x)+'">'+esc(playerName(x))+'</a></td><td>'+esc(x.team||"—")+'</td><td><b>'+esc(fmt(x.value))+'</b></td></tr>').join("")||'<tr><td colspan="4" class="lab-state">该赛季没有此项目的已入库榜单。</td></tr>';
  }catch{$("seasonRows").innerHTML='<tr><td colspan="4" class="lab-state">赛季排行榜暂时无法读取。</td></tr>'}
 }
@@ -65,7 +65,7 @@ async function loadAdvanced(){
  const token=++advancedToken;
  $("advancedRows").innerHTML='<tr><td colspan="4" class="lab-state">正在读取球员赛季基础统计…</td></tr>';
  try{
-  const leaders=await rankings(activeSeason,"pts",true);
+  const leaders=await rankings(activeSeason,"pts","1");
   if(token!==advancedToken)return;
   const candidates=leaders.slice(0,30);
   const results=await Promise.all(candidates.map(async p=>{
@@ -84,7 +84,7 @@ async function refresh(){await Promise.all([loadHistorical(),loadSeasonLeaders()
 $("metricSelect").addEventListener("change",refresh);
 $("tudPhaseSelect")?.addEventListener("change",loadOfficialTud);
 $("tudSortSelect")?.addEventListener("change",loadOfficialTud);
-$("countSelect").addEventListener("change",()=>{loadHistorical();loadSeasonLeaders()});
+$("countSelect").addEventListener("change",()=>{loadHistorical();loadSeasonLeaders();loadAdvanced()});
 $("seasonSelect").addEventListener("change",async e=>{activeSeason=e.target.value;if(activeSeason){await Promise.all([loadSeasonLeaders(),loadAdvanced(),loadOfficialTud()])}});
 $("navToggle")?.addEventListener("click",()=>{const nav=$("mainNav"),open=nav.classList.toggle("open");$("navToggle").setAttribute("aria-expanded",String(open))});
 loadSeasonList().then(refresh).catch(e=>{$("historicalRows").innerHTML='<tr><td colspan="5" class="lab-state">'+esc(e.message||"数据暂不可用")+'</td></tr>';$("seasonRows").innerHTML='<tr><td colspan="4" class="lab-state">暂无赛季数据</td></tr>'});
