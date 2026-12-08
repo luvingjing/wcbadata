@@ -160,7 +160,7 @@ async function buildImportStatements(db,p){
  return stmts;
 }
 
-const LINSHI_HTML = String.raw\`<!doctype html>
+const LINSHI_HTML = String.raw`<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WCBA 临时球员数据采集器</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#172033;font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}.wrap{max-width:1100px;margin:28px auto;padding:0 18px}.card{background:#fff;border:1px solid #e1e6ee;border-radius:14px;padding:20px;margin:16px 0;box-shadow:0 3px 14px #15223808}h1{font-size:24px;margin:0 0 6px}.muted{color:#667085}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}label{display:block;font-weight:600;font-size:13px}input{width:100%;padding:11px;border:1px solid #cbd3df;border-radius:8px;margin-top:6px;font:inherit}button{border:0;border-radius:8px;padding:10px 15px;background:#175cd3;color:white;font-weight:650;cursor:pointer}button.secondary{background:#e9eef6;color:#24324a}button:disabled{opacity:.5;cursor:wait}.actions{display:flex;gap:9px;align-items:center;margin-top:14px;flex-wrap:wrap}.status{margin-left:4px;color:#475467}.log{border:1px solid #dce3ed;border-radius:10px;margin:12px 0;overflow:hidden}.loghead{display:flex;justify-content:space-between;gap:10px;align-items:center;background:#f8fafc;padding:10px 12px}.logbody{padding:12px;overflow:auto;max-height:600px;background:#101828;color:#e6edf7;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 ui-monospace,monospace}.small{font-size:12px}@media(max-width:700px){.grid{grid-template-columns:1fr}.wrap{margin:14px auto}.card{padding:15px}}
@@ -179,7 +179,7 @@ $('run').onclick=async()=>{const gameId=$('gameId').value.trim();if(!gameId){$('
 $('refresh').onclick=()=>loadLogs().catch(e=>$('status').textContent=e.message);
 $('copyAll').onclick=()=>copyText(pretty(currentLogs));
 loadLogs().catch(e=>$('status').textContent=e.message);
-</script></body></html>\`;
+</script></body></html>`;
 
 async function ensureLinshiLogTable(db){
  await db.prepare("CREATE TABLE IF NOT EXISTS wcba_linshi_capture_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, game_id TEXT NOT NULL, match_id TEXT, season_id TEXT, outcome TEXT NOT NULL, request_json TEXT NOT NULL, endpoint_url TEXT, http_status INTEGER, api_ok INTEGER, response_body TEXT, response_json TEXT, player_count INTEGER, persisted_rows INTEGER, persisted_match_id INTEGER, persist_result_json TEXT, error_message TEXT, error_stack TEXT, duration_ms INTEGER)").run();
@@ -225,7 +225,8 @@ async function handleLinshi(req,env,u){
 }
 
 export default {async fetch(req,env){
- const u=new URL(req.url);if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors(req,env)});const cachedResponse=await readPublicCache(req);if(cachedResponse)return withCors(cachedResponse,req,env);
+ const u=new URL(req.url);if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors(req,env)});const cachedResponse=await readPublicCache(req);
+ if(u.pathname==="/linshi"||u.pathname==="/linshi/"||u.pathname.startsWith("/linshi/api/")){try{return await handleLinshi(req,env,u)}catch(e){return json({error:String(e?.message||e),stack:String(e?.stack||"")},500)}}if(cachedResponse)return withCors(cachedResponse,req,env);
  try{
   if(u.pathname.startsWith("/api/auth/")){
    if(u.pathname==="/api/auth/status"&&req.method==="GET"){const row=await first(env.DB,"SELECT COUNT(*) count FROM admin_users");return withCors(json({setupRequired:!Number(row?.count||0)}),req,env)}
