@@ -323,7 +323,7 @@ export default {async fetch(req,env){
      all(env.DB,"SELECT m.id match_id,m.official_game_id,m.match_date,s.name season,COUNT(p.match_id) AS player_rows,COUNT(DISTINCT p.team_id) AS player_teams,COUNT(DISTINCT p.player_id) AS players FROM matches m LEFT JOIN seasons s ON s.id=m.season_id LEFT JOIN player_match_stats p ON p.match_id=m.id GROUP BY m.id,m.official_game_id,m.match_date,s.name HAVING COUNT(p.match_id)>0 ORDER BY m.match_date DESC,m.id DESC LIMIT 20")
     ]);
     const recentPlayerRequests = await all(env.DB,
-     "SELECT l.id,l.run_id,l.season_id,l.stage,l.label,l.request_params,l.http_status,l.api_status,l.outcome,l.detail_json,l.snapshot_id,l.created_at,r.raw_json FROM wcba_collection_logs l LEFT JOIN raw_api_snapshots r ON r.id=l.snapshot_id WHERE l.endpoint_key='match_player_data' ORDER BY l.id DESC LIMIT 20"
+     "SELECT l.id,l.run_id,l.season_id,l.stage,l.label,l.request_params,l.http_status,l.api_status,l.outcome,l.detail_json,l.snapshot_id,l.created_at,r.raw_json FROM wcba_collection_logs l LEFT JOIN raw_api_snapshots r ON r.id=l.snapshot_id WHERE l.endpoint_key='match_player_data' AND l.season_id=(SELECT id FROM seasons WHERE name LIKE '2025-2026%' AND competition_id IN ('56','wcba') ORDER BY CASE WHEN competition_id='56' THEN 0 ELSE 1 END,id LIMIT 1) ORDER BY l.id DESC LIMIT 100"
     );
     const playerRequestDiagnostics = recentPlayerRequests.data.map(row=>{
      let payload=null,detail={};
