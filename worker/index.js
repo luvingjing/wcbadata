@@ -168,7 +168,7 @@ const LINSHI_HTML = String.raw`<!doctype html>
 <div class="grid" style="margin-top:18px"><label>官方 gameId（必填）<input id="gameId" placeholder="例如 1106563" inputmode="numeric"></label><label>官方 matchId（选填）<input id="matchId" placeholder="可从官方比赛详情页获取"></label><label>赛季 official seasonId（选填）<input id="seasonId" placeholder="例如 2092"></label></div>
 <div class="actions"><label style="display:flex;gap:8px;align-items:center;font-weight:500"><input id="persist" type="checkbox" checked style="width:auto;margin:0"> 若数据库已有该场比赛，则写入球员技术统计</label></div>
 <div class="actions"><button id="run">开始采集一场</button><button class="secondary" id="refresh">刷新日志</button><span class="status" id="status">等待操作</span></div></section>
-</section><section class="card"><h2 style="font-size:18px;margin:0 0 8px">完整采集日志</h2><div class="muted small">保留完整请求参数、官方响应原文、解析结果、入库结果和错误堆栈；日志不做截断。每条日志均可单独复制，也可复制全部日志。</div><div class="actions"><button class="secondary" id="copyAll">复制全部日志</button></div><div id="logs"></div></section></main>
+<section class="card"><h2 style="font-size:18px;margin:0 0 8px">完整采集日志</h2><div class="muted small">保留完整请求参数、官方响应原文、解析结果、入库结果和错误堆栈；日志不做截断。每条日志均可单独复制，也可复制全部日志。</div><div class="actions"><button class="secondary" id="copyAll">复制全部日志</button></div><div id="logs"></div></section></div></main>
 <script>
 const $=id=>document.getElementById(id);let currentLogs=[];
 function showCollector(){ $('loginCard').hidden=true; $('collectorApp').hidden=false; loadLogs().catch(e=>$('status').textContent=e.message) }
@@ -184,7 +184,7 @@ async function copyText(text){try{await navigator.clipboard.writeText(text);$('s
 $('run').onclick=async()=>{const gameId=$('gameId').value.trim();if(!gameId){$('status').textContent='请填写 gameId';return}const button=$('run');button.disabled=true;$('status').textContent='正在请求官方接口，请稍候…';try{const r=await fetch('/admin/linshi/api/run',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({gameId,matchId:$('matchId').value.trim(),seasonId:$('seasonId').value.trim(),persist:$('persist').checked})});const j=await r.json();if(!r.ok)throw Error(j.error||'采集失败');$('status').textContent='采集完成：接口 '+(j.apiOk?'成功':'失败')+'；球员记录 '+(j.playerCount??0)+'；入库 '+(j.persistedRows??'未执行')+' 条';await loadLogs()}catch(e){$('status').textContent='失败：'+e.message;await loadLogs().catch(()=>{})}finally{button.disabled=false}};
 $('refresh').onclick=()=>loadLogs().catch(e=>$('status').textContent=e.message);
 $('copyAll').onclick=()=>copyText(pretty(currentLogs));
-loadLogs().catch(e=>$('status').textContent=e.message);
+
 </script></body></html>`;
 
 async function ensureLinshiLogTable(db){
