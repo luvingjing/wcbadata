@@ -65,7 +65,7 @@ async function init(){
 }
 $("seasonSelect")?.addEventListener("change",async e=>{selectedSeason=e.target.value;await loadProfile()});
 $("navToggle")?.addEventListener("click",()=>{const nav=$("mainNav"),open=nav.classList.toggle("open");$("navToggle").setAttribute("aria-expanded",String(open))});
-$("globalSearch")?.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.value.trim())location.href="/search.html?q="+encodeURIComponent(e.target.value.trim())});
+
 init();
 
 })();
