@@ -316,6 +316,14 @@ export default {async fetch(req,env){
     const rows=await all(env.DB,"SELECT m.id,m.season_id,m.status,m.started_at,m.finished_at,m.discovered_run_id,m.changes_json,m.tasks_created,m.error_message,m.request_id,s.name AS season_name,s.official_season_id FROM wcba_monitor_runs m JOIN seasons s ON s.id=m.season_id ORDER BY m.id DESC LIMIT 30");
     return withCors(json({data:rows.data.map(x=>({...x,changes:JSON.parse(x.changes_json||"{}")}))}),req,env)
    }
+   if(u.pathname==="/api/admin/wcba/player-stats-audit"&&req.method==="GET"){
+    const [totals,seasons,samples]=await Promise.all([
+     first(env.DB,"SELECT COUNT(*) AS rows_total,COUNT(DISTINCT match_id) AS matches_with_stats,COUNT(DISTINCT player_id) AS players_with_stats FROM player_match_stats"),
+     all(env.DB,"SELECT s.id season_id,s.name season,COUNT(p.id) AS rows_total,COUNT(DISTINCT p.match_id) AS matches_with_stats,COUNT(DISTINCT p.player_id) AS players_with_stats FROM seasons s LEFT JOIN matches m ON m.season_id=s.id LEFT JOIN player_match_stats p ON p.match_id=m.id WHERE s.competition_id IN ('56','wcba') GROUP BY s.id,s.name ORDER BY s.id DESC"),
+     all(env.DB,"SELECT m.id match_id,m.official_game_id,m.match_date,s.name season,COUNT(p.id) AS player_rows,COUNT(DISTINCT p.team_id) AS player_teams,COUNT(DISTINCT p.player_id) AS players FROM matches m LEFT JOIN seasons s ON s.id=m.season_id LEFT JOIN player_match_stats p ON p.match_id=m.id GROUP BY m.id,m.official_game_id,m.match_date,s.name HAVING COUNT(p.id)>0 ORDER BY m.match_date DESC,m.id DESC LIMIT 20")
+    ]);
+    return withCors(json({totals:totals||{rows_total:0,matches_with_stats:0,players_with_stats:0},seasons:seasons.data,sample_matches:samples.data,checked_at:new Date().toISOString()}),req,env)
+   }
    if(u.pathname==="/api/admin/wcba/data-status"&&req.method==="GET"){
     const nowBeijing=new Date(Date.now()+8*60*60*1000).toISOString().slice(0,16).replace("T"," ");
     const seasons=await all(env.DB,"SELECT id,name,official_season_id,is_current FROM (SELECT id,name,official_season_id,is_current,ROW_NUMBER() OVER (PARTITION BY TRIM(REPLACE(name,'赛季',''))||':'||COALESCE(official_season_id,'') ORDER BY CASE WHEN competition_id='56' THEN 0 ELSE 1 END,id ASC) AS season_rank FROM seasons WHERE competition_id IN ('56','wcba')) WHERE season_rank=1 ORDER BY CAST(substr(TRIM(REPLACE(name,'赛季','')),1,4) AS INTEGER) DESC,id DESC");
