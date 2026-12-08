@@ -1,3 +1,4 @@
+(() => {
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const labels={pts:"得分",points:"得分",reb:"篮板",rebounds:"篮板",oreb:"进攻篮板",offensive_rebounds:"进攻篮板",dreb:"防守篮板",defensive_rebounds:"防守篮板",ast:"助攻",assists:"助攻",stl:"抢断",steals:"抢断",blk:"盖帽",blocks:"盖帽",tov:"失误",turnovers:"失误",pf:"犯规",fouls:"犯规",fgm:"投篮命中",fga:"投篮出手",fgp:"投篮命中率",tpm:"三分命中",tpa:"三分出手",tpp:"三分命中率",ftm:"罚球命中",fta:"罚球出手",ftp:"罚球命中率",min:"出场时间",minutes:"出场时间",games:"出场场次",gp:"出场场次",dd2:"两双",td3:"三双",eff:"效率值",efficiency:"效率值"};
@@ -63,3 +64,5 @@ $("seasonSelect")?.addEventListener("change",async e=>{selectedSeason=e.target.v
 $("navToggle")?.addEventListener("click",()=>{const nav=$("mainNav"),open=nav.classList.toggle("open");$("navToggle").setAttribute("aria-expanded",String(open))});
 $("globalSearch")?.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.value.trim())location.href="/search.html?q="+encodeURIComponent(e.target.value.trim())});
 init();
+
+})();
