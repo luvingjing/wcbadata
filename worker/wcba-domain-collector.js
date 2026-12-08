@@ -506,7 +506,11 @@ export async function runWcbaDomainTask(db, task, requestId) {
     const games = await scheduleFixtures(db, seasonId);
     if (!games.length) throw new Error("未找到本赛季赛程原始快照；请先完成赛程采集任务");
     const index = Number(task.next_offset || 0);
-    if (index >= games.length) return { done:true, nextOffset:index, total:games.length, cursor:{ match_count:games.length }, requestCount, successCount, errorCount, snapshotCount };
+    let previousCursor = {};
+    try { previousCursor = JSON.parse(task.cursor_json || "{}"); } catch {}
+    const startedMatches = games.filter(game => wcbaGameHasStarted(game)).length;
+    let completedMatches = Math.max(0, Number(previousCursor.completed_matches || 0));
+    if (index >= games.length) return { done:true, nextOffset:index, total:games.length, startedMatches, completedMatches, cursor:{ match_count:games.length, started_matches:startedMatches, completed_matches:completedMatches }, requestCount, successCount, errorCount, snapshotCount };
     // A small bounded batch amortizes HTTP invocation and GitHub polling overhead.
     // Every official request still passes through reserveWcbaRequestSlot().
     const maxMatchesPerInvocation = 5;
@@ -540,6 +544,7 @@ export async function runWcbaDomainTask(db, task, requestId) {
       }
       // Backfill historical completed matches whenever any detail table is incomplete.
       if (gameDayDelta !== null && gameDayDelta < 0 && detailsComplete) {
+        completedMatches++;
         processedMatches++;
         continue;
       }
@@ -574,6 +579,7 @@ export async function runWcbaDomainTask(db, task, requestId) {
       }
       if (errorCount === errorsBeforeMatch && !requestsPaused) {
         processedMatches++;
+        completedMatches++;
         persistedTotals.matches++;
         persistedTotals.periodsWritten += Number(persisted.periodsWritten || 0);
         persistedTotals.teamStatsWritten += Number(persisted.teamStatsWritten || 0);
@@ -588,7 +594,8 @@ export async function runWcbaDomainTask(db, task, requestId) {
     const nextOffset = index + processedMatches;
     return {
       done:nextOffset >= games.length, nextOffset, total:games.length,
-      cursor:{ match_count:games.length }, persisted:persistedTotals,
+      cursor:{ match_count:games.length, started_matches:startedMatches, completed_matches:completedMatches },
+      startedMatches, completedMatches, persisted:persistedTotals,
       processedMatches, requestCount, successCount, errorCount,
       errorMessage:errorMessages.join("; "), snapshotCount, requestsPaused
     };
