@@ -1,6 +1,6 @@
 (()=>{
 const $=id=>document.getElementById(id),esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const api=async path=>{const r=await fetch(path,{headers:{Accept:"application/json"}});if(!r.ok)throw new Error("API "+r.status);return r.json()};
+const api=async path=>{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);try{const r=await fetch(path,{headers:{Accept:"application/json"},signal:controller.signal});if(!r.ok)throw new Error("API "+r.status);return await r.json()}catch(e){if(e.name==="AbortError")throw new Error("请求超时："+path);throw e}finally{clearTimeout(timer)}};
 let seasonId="";
 const route=location.pathname.split("/").filter(Boolean).pop()||"index.html";const path=route.includes(".")?route:route+".html";
 function teamLink(id,name){return '<a class="text-link" href="/team.html?id='+encodeURIComponent(id)+'">'+esc(name||"球队")+'</a>'}
@@ -97,5 +97,7 @@ async function loadPage(){const params=new URLSearchParams(location.search),matc
 $("navToggle")?.addEventListener("click",()=>{const n=$("mainNav"),open=n.classList.toggle("open");$("navToggle").setAttribute("aria-expanded",String(open))});
 $("globalSearch")?.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.value.trim())location.href="/search.html?q="+encodeURIComponent(e.target.value.trim())});
 $("filterBtn")?.addEventListener("click",loadPage);$("groupFilter")?.addEventListener("change",loadPage);$("stageFilter")?.addEventListener("change",loadPage);$("resetBtn")?.addEventListener("click",()=>{$("dateFilter").value="";$("teamFilter").value="";$("roundFilter").value="";if($("groupFilter"))$("groupFilter").value="A组";if($("stageFilter"))$("stageFilter").value="regular";if($("groupFilter"))$("groupFilter").disabled=false;loadPage()});$("categoryFilter")?.addEventListener("change",loadPage);$("phaseFilter")?.addEventListener("change",loadPage);$("roundFilter")?.addEventListener("change",loadPage);
-initSeasons().catch(()=>{const t=$("scheduleRows")||$("standingsRows")||$("rankingRows")||$("teamGrid");if(t)t.innerHTML='<tr><td class="empty">赛季数据服务暂不可用</td></tr>'}).finally(()=>loadPage());
+// Load match detail immediately: it must not wait for the season-list API.
+if(path==="match.html")loadPage();
+initSeasons().then(()=>{if(path!=="match.html")loadPage()}).catch(()=>{const t=$("scheduleRows")||$("standingsRows")||$("rankingRows")||$("teamGrid");if(t)t.innerHTML='<tr><td class="empty">赛季数据服务暂不可用</td></tr>';if(path!=="match.html")loadPage()});
 })();
