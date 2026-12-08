@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - ".github/workflows/schedule-data-verify.yml"
+      - "worker/index.js"
   workflow_dispatch:
 
 permissions:
