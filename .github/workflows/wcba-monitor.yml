@@ -50,35 +50,54 @@ jobs:
         run: |
           set -euo pipefail
           response_file="$RUNNER_TEMP/wcba-monitor.json"
+          task_failed=0
           while IFS= read -r task; do
             run_id="$(jq -r '.runId' <<< "$task")"
             task_type="$(jq -r '.taskType' <<< "$task")"
             echo "Starting WCBA task #$run_id ($task_type)"
-            start="$(curl --silent --show-error \
+            start="$(curl --silent --show-error --fail-with-body \
               -X POST "${API_BASE_URL%/}/api/admin/tasks/action" \
               -H "Authorization: Bearer $MONITOR_TOKEN" \
               -H "Content-Type: application/json" \
-              --data "$(jq -nc --argjson id "$run_id" '{run_id:$id,action:"start"}')")"
+              --data "$(jq -nc --argjson id "$run_id" '{run_id:$id,action:"start"}')")" || {
+                echo "::error::Task #$run_id start request failed"
+                task_failed=1
+                continue
+              }
             if [[ "$(jq -r '.ok // false' <<< "$start")" != "true" ]]; then
-              echo "Task #$run_id was not started: $start"
+              echo "::error::Task #$run_id was not started: $start"
+              task_failed=1
               continue
             fi
+            completed=false
             for attempt in $(seq 1 1200); do
-              result="$(curl --silent --show-error \
+              result="$(curl --silent --show-error --fail-with-body \
                 -X POST "${API_BASE_URL%/}/api/admin/wcba/tasks/run" \
                 -H "Authorization: Bearer $MONITOR_TOKEN" \
                 -H "Content-Type: application/json" \
-                --data "$(jq -nc --argjson id "$run_id" '{run_id:$id}')")"
+                --data "$(jq -nc --argjson id "$run_id" '{run_id:$id}')")" || {
+                  echo "::error::Task #$run_id polling request failed"
+                  break
+                }
               status="$(jq -r '.status // "unknown"' <<< "$result")"
               echo "Task #$run_id attempt $attempt: $status"
               if [[ "$status" == "completed" ]]; then
+                completed=true
                 break
               fi
               if [[ "$status" == "failed" || "$status" == "paused" || "$status" == "unknown" ]]; then
-                echo "Task #$run_id stopped: $result"
+                echo "::error::Task #$run_id stopped: $result"
                 break
               fi
               # Source request pacing is enforced in the Worker; keep polling overhead low.
               sleep 0.25
             done
+            if [[ "$completed" != "true" ]]; then
+              echo "::error::Task #$run_id did not complete successfully"
+              task_failed=1
+            fi
           done < <(jq -c '.tasks[]?' "$response_file")
+          if [[ "$task_failed" == "1" ]]; then
+            echo "::error::One or more WCBA collection tasks failed or timed out"
+            exit 1
+          fi
