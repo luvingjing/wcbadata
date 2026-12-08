@@ -246,13 +246,14 @@ export async function upsertWcbaTeamStandings(db, payload, round, seasonId = SEA
 export function normalizeWcbaStandingsPhase(row) {
   const rawPhaseName = String(row?.phaseName ?? "").trim();
   const rawGroupName = String(row?.groupName ?? "").trim();
-  const combinedName = rawPhaseName || rawGroupName;
   const groupMatch = [rawGroupName, rawPhaseName]
     .map(value => value.match(/(?:^|[^A-Z])([AB])\s*组/i))
     .find(Boolean);
-  const phaseName = combinedName.replace(/\s*[AB]\s*组\s*$/i, "").trim();
+  // A/B is a team-group classification, not a competition phase.
+  // Only the official phase field may define a competition stage.
+  const phaseName = rawPhaseName.replace(/\s*[AB]\s*组\s*$/i, "").trim();
   return {
-    phaseName: phaseName || combinedName,
+    phaseName,
     groupName: groupMatch ? groupMatch[1].toUpperCase() + "组" : "",
     rawPhaseName: rawPhaseName || null,
     rawGroupName: rawGroupName || null
@@ -274,8 +275,8 @@ export async function upsertWcbaHomeTeamStandings(db, payload, seasonId = SEASON
     if (row?.teamId === undefined || row?.teamId === null || !String(row.teamName || "").trim()) continue;
     const officialPhaseId = String(row.phaseId ?? "").trim();
     const normalized = normalizeWcbaStandingsPhase(row);
-    if (!officialPhaseId || !normalized.phaseName) {
-      throw new Error("team_rank_home 排名记录缺少 phaseId 或比赛阶段名称；停止写入以避免分类错误");
+    if (!officialPhaseId) {
+      throw new Error("team_rank_home 排名记录缺少官方 phaseId；停止写入以避免分类错误");
     }
     const phaseKey = "phase:" + officialPhaseId +
       ":stage:" + encodeURIComponent(normalized.phaseName) +
