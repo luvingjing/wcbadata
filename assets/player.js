@@ -3,12 +3,12 @@ const $=id=>document.getElementById(id);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const labels={pts:"得分",points:"得分",reb:"篮板",rebounds:"篮板",oreb:"进攻篮板",offensive_rebounds:"进攻篮板",dreb:"防守篮板",defensive_rebounds:"防守篮板",ast:"助攻",assists:"助攻",stl:"抢断",steals:"抢断",blk:"盖帽",blocks:"盖帽",tov:"失误",turnovers:"失误",pf:"犯规",fouls:"犯规",fgm:"投篮命中",fga:"投篮出手",fgp:"投篮命中率",tpm:"三分命中",tpa:"三分出手",tpp:"三分命中率",ftm:"罚球命中",fta:"罚球出手",ftp:"罚球命中率",min:"出场时间",minutes:"出场时间",games:"出场场次",gp:"出场场次",dd2:"两双",td3:"三双",eff:"效率值",efficiency:"效率值"};
 const parseStats=raw=>{try{return typeof raw==="string"?JSON.parse(raw):(raw||{})}catch{return {}}};
-const countNames={"1":"总量","2":"场均","3":"其他"};
+const countNames={"0":"官方口径 0","1":"官方口径 1","2":"官方口径 2"};
 const dataNames={"1":"基础统计","2":"高级统计"};
 let selectedSeason="",playerId="";
 function metricPairs(item){const obj=parseStats(item.stats_json),metrics=obj.metrics&&typeof obj.metrics==="object"?obj.metrics:obj;return Object.entries(metrics).filter(([k,v])=>v!==null&&v!==""&&typeof v!=="object"&&k!=="dataType"&&k!=="countType")}
 function metricValue(v,k){if(typeof v==="number"&&/pct|percent|rate|fgp|tpp|ftp/i.test(k)&&v<=1)return (v*100).toFixed(1)+"%";return String(v)}
-function countLabel(item,obj){const value=item.count_type??obj.countType;return countNames[String(value)]|| (value?"统计类型 "+value:"")}
+function countLabel(item,obj){const value=item.count_type??obj.countType;return countNames[String(value)]|| (value?"官方口径 "+value:"")}
 function renderStats(items){
  const panel=$("seasonStatsPanel"),root=$("seasonStats");
  if(!items||!items.length){panel.hidden=true;root.innerHTML="";return}
@@ -34,13 +34,16 @@ function renderProfile(p){
  const stats=(p.season_stats||[]).filter(x=>!selectedSeason||String(x.season_id)===selectedSeason);
  renderStats(stats);
 }
+function gameMetric(stats,keys){for(const key of keys){const value=stats[key];if(value!==undefined&&value!==null&&value!=="")return value}return "—"}
+function renderGameLog(rows,totalCount){const root=$("playerGameLogRows"),count=$("playerGameLogCount");if(count)count.textContent=(totalCount??rows.length)+" 场";const fields=[["points",["points","pts"]],["rebound",["rebound","rebounds","reb"]],["assists",["assists","ast"]],["steals",["steals","stl"]],["blocks",["blocks","blk"]],["minutes",["minutes","minute","min"]]];root.innerHTML=rows.map(x=>{const st=parseStats(x.stats_json),home=String(x.team_id)===String(x.home_team_id),opponent=home?x.away_team:x.home_team,own=home?x.home_score:x.away_score,opp=home?x.away_score:x.home_score,hasScore=own!==null&&own!==undefined&&opp!==null&&opp!==undefined,result=hasScore?(Number(own)>Number(opp)?"胜":Number(own)<Number(opp)?"负":"平"):"—";return '<tr><td><a class="text-link" href="/match.html?id='+encodeURIComponent(x.match_id)+'">'+esc(String(x.match_date||"").slice(0,10))+'</a></td><td>'+esc(opponent||"—")+'</td><td>'+result+'</td>'+fields.map(([,keys])=>'<td>'+esc(gameMetric(st,keys))+'</td>').join("")+'</tr>'}).join("")||'<tr><td colspan="9" class="empty">暂无已采集的单场记录</td></tr>'}
+async function loadGameLog(){const root=$("playerGameLogRows");if(!root)return;try{const response=await fetch("/api/player-game-log/"+encodeURIComponent(playerId)+(selectedSeason?"?seasonId="+encodeURIComponent(selectedSeason):""));if(!response.ok)throw new Error("单场记录接口请求失败");const result=await response.json();renderGameLog(result.data||[],result.totalCount)}catch(e){root.innerHTML='<tr><td colspan="9" class="empty">单场记录暂时无法读取</td></tr>'}}
 async function loadProfile(){
  if(!playerId)return;
  $("profileContent").textContent="正在读取球员档案…";
  try{
   const response=await fetch("/api/players/"+encodeURIComponent(playerId)+(selectedSeason?"?seasonId="+encodeURIComponent(selectedSeason):""));
   if(!response.ok)throw new Error(response.status===404?"未找到该球员档案。":"球员档案读取失败。");
-  const result=await response.json();renderProfile(result.data||{});
+  const result=await response.json();renderProfile(result.data||{});await loadGameLog();
  }catch(e){$("profileContent").textContent=e.message||"球员档案读取失败。"}
 }
 async function init(){
